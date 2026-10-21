@@ -609,6 +609,15 @@ ApplicationWindow {
                 color: Theme.textPrimary
             }
 
+            // Глобальный хоткей Ctrl+F для быстрого поиска
+            Shortcut {
+                sequences: [StandardKey.Find, "Ctrl+F"]
+                onActivated: {
+                    searchInput.forceActiveFocus();
+                    searchInput.selectAll();
+                }
+            }
+
             // Поле живого поиска по библиотеке
             Rectangle {
                 Layout.fillWidth: true
@@ -643,17 +652,48 @@ ApplicationWindow {
 
                         Text {
                             anchors.fill: parent
-                            text: qsTr("Поиск треков, альбомов, артистов...")
+                            text: qsTr("Поиск треков, альбомов, артистов... (Ctrl+F)")
                             color: Theme.textTertiary
                             font.pixelSize: Theme.fontBody
                             visible: !searchInput.text && !searchInput.activeFocus
                             verticalAlignment: Text.AlignVCenter
                         }
 
+                        Keys.onEscapePressed: {
+                            if (text !== "") {
+                                text = "";
+                            } else {
+                                focus = false;
+                            }
+                        }
+
                         onTextChanged: {
                             trackModel.filterText = text;
                             albumModel.filterText = text;
                             artistModel.filterText = text;
+                            if (text.trim().length > 0 && root.currentSection > 3) {
+                                root.currentSection = 0;
+                            }
+                        }
+                    }
+
+                    // Индикатор количества найденных совпадений
+                    Rectangle {
+                        visible: searchInput.text !== ""
+                        implicitHeight: 18
+                        implicitWidth: resultCountText.implicitWidth + 10
+                        radius: 9
+                        color: Theme.accentDim
+                        border.color: Theme.accent
+                        border.width: 1
+
+                        Text {
+                            id: resultCountText
+                            anchors.centerIn: parent
+                            text: trackModel.count
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: Theme.accent
                         }
                     }
 
@@ -662,6 +702,8 @@ ApplicationWindow {
                         visible: searchInput.text !== ""
                         implicitWidth: 22
                         implicitHeight: 22
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Очистить поиск (Esc)")
                         onClicked: {
                             searchInput.text = "";
                             searchInput.forceActiveFocus();
