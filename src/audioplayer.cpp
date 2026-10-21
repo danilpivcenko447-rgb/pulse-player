@@ -717,3 +717,101 @@ QString AudioPlayer::formatTime(qint64 milliseconds) const
         .arg(minutes, 2, 10, QChar('0'))
         .arg(seconds, 2, 10, QChar('0'));
 }
+
+void AudioPlayer::handleDroppedUrls(const QList<QUrl> &urls)
+{
+    if (urls.isEmpty()) {
+        return;
+    }
+
+    const QStringList supportedExts = {
+        QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("wav"),
+        QStringLiteral("m4a"), QStringLiteral("ogg"), QStringLiteral("aac"),
+        QStringLiteral("wma"), QStringLiteral("opus")
+    };
+
+    QStringList filesToPlay;
+
+    auto collectFilesFromDir = [&](const QString &dirPath, auto &self) -> void {
+        QDir dir(dirPath);
+        const QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable, QDir::Name);
+        for (const QFileInfo &entry : entries) {
+            if (entry.isDir()) {
+                self(entry.absoluteFilePath(), self);
+            } else if (entry.isFile()) {
+                const QString ext = entry.suffix().toLower();
+                if (supportedExts.contains(ext)) {
+                    filesToPlay.append(entry.absoluteFilePath());
+                }
+            }
+        }
+    };
+
+    for (const QUrl &url : urls) {
+        const QString localPath = url.isLocalFile() ? url.toLocalFile() : url.toString();
+        const QFileInfo info(localPath);
+        if (info.isDir()) {
+            collectFilesFromDir(info.absoluteFilePath(), collectFilesFromDir);
+        } else if (info.isFile()) {
+            const QString ext = info.suffix().toLower();
+            if (supportedExts.contains(ext)) {
+                filesToPlay.append(info.absoluteFilePath());
+            }
+        }
+    }
+
+    if (filesToPlay.isEmpty()) {
+        return;
+    }
+
+    // Формируем список треков для очереди
+    QVariantList queueTracks;
+    queueTracks.reserve(filesToPlay.size());
+
+    for (const QString &filePath : filesToPlay) {
+        TrackRecord tr = DatabaseManager::instance().getTrackByPath(filePath);
+        if (tr.id <= 0) {
+            // Быстро читаем базовые теги через TagLib
+            const QFileInfo fi(filePath);
+            tr.filePath = filePath;
+            tr.title = fi.completeBaseName();
+            tr.fileSize = fi.size();
+            tr.mtime = fi.lastModified().toSecsSinceEpoch();
+
+            const std::wstring widePath = QDir::toNativeSeparators(filePath).toStdWString();
+            TagLib::FileName fileName(widePath.c_str());
+            TagLib::FileRef fileRef(fileName);
+            if (!fileRef.isNull()) {
+                if (fileRef.tag()) {
+                    TagLib::Tag *tag = fileRef.tag();
+                    const QString t = QString::fromStdWString(tag->title().toWString()).trimmed();
+                    if (!t.isEmpty()) tr.title = t;
+                    tr.artist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+                    tr.album = QString::fromStdWString(tag->album().toWString()).trimmed();
+                    tr.year = static_cast<int>(tag->year());
+                    tr.trackNumber = static_cast<int>(tag->track());
+                }
+                if (fileRef.audioProperties()) {
+                    tr.durationMs = fileRef.audioProperties()->lengthInMilliseconds();
+                }
+            }
+            // Сохраняем в базу данных
+            tr.id = DatabaseManager::instance().insertOrUpdateTrack(tr);
+        }
+
+        QVariantMap item;
+        item[QStringLiteral("id")] = tr.id;
+        item[QStringLiteral("filePath")] = tr.filePath;
+        item[QStringLiteral("title")] = tr.title.isEmpty() ? QFileInfo(tr.filePath).completeBaseName() : tr.title;
+        item[QStringLiteral("artist")] = tr.artist;
+        item[QStringLiteral("album")] = tr.album;
+        item[QStringLiteral("durationMs")] = tr.durationMs;
+        item[QStringLiteral("durationText")] = formatTime(tr.durationMs);
+        item[QStringLiteral("rating")] = tr.rating;
+        queueTracks.append(item);
+    }
+
+    // Запускаем воспроизведение первого перетащенного трека и устанавливаем всю очередь
+    setQueue(queueTracks, 0);
+}
+

@@ -4538,4 +4538,81 @@ ApplicationWindow {
             }
         }
     }
+
+    // ================== ПЕРЕТАСКИВАНИЕ ФАЙЛОВ (DRAG & DROP) ==================
+    DropArea {
+        id: mainDropArea
+        anchors.fill: parent
+
+        onEntered: (drag) => {
+            if (drag.hasUrls) {
+                drag.acceptProposedAction();
+            }
+        }
+
+        onDropped: (drop) => {
+            if (drop.hasUrls) {
+                var urlsList = [];
+                for (var i = 0; i < drop.urls.length; ++i) {
+                    urlsList.push(drop.urls[i]);
+                }
+                player.handleDroppedUrls(urlsList);
+                drop.acceptProposedAction();
+            }
+        }
+    }
+
+    // Всплывающий оверлей при перетаскивании файлов из Проводника
+    Rectangle {
+        anchors.fill: parent
+        z: 9999
+        visible: mainDropArea.containsDrag
+        color: Qt.rgba(0, 0, 0, 0.82)
+        border.color: Theme.accent
+        border.width: 3
+        radius: Theme.radiusCard
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            spacing: 14
+
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                width: 80
+                height: 80
+                radius: 40
+                color: Theme.accentDim
+                border.color: Theme.accent
+                border.width: 2
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "🎵"
+                    font.pixelSize: 40
+                }
+            }
+
+            Text {
+                text: qsTr("Отпустите файлы или папки для воспроизведения")
+                font.pixelSize: Theme.fontTitle
+                font.bold: true
+                color: Theme.textPrimary
+                Layout.alignment: Qt.AlignHCenter
+            }
+
+            Text {
+                text: qsTr("Музыка сразу добавится в очередь и начнёт играть")
+                font.pixelSize: Theme.fontBody
+                color: Theme.accent
+                Layout.alignment: Qt.AlignHCenter
+            }
+
+            Text {
+                text: qsTr("Поддерживаются форматы: MP3, FLAC, WAV, M4A, OGG, AAC, WMA")
+                font.pixelSize: Theme.fontCaption
+                color: Theme.textSecondary
+                Layout.alignment: Qt.AlignHCenter
+            }
+        }
+    }
 }

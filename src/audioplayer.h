@@ -80,6 +80,7 @@ public:
     Q_INVOKABLE QString formatTime(qint64 milliseconds) const;
     Q_INVOKABLE void saveSession();
     Q_INVOKABLE void restoreSession();
+    Q_INVOKABLE void handleDroppedUrls(const QList<QUrl> &urls);
 
 public slots:
     // Открытие аудиофайла по URL
