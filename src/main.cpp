@@ -37,7 +37,16 @@ static QIcon createAppIcon()
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
-    app.setWindowIcon(createAppIcon());
+    
+    // Установка иконки приложения из docs/ref/icon.jpg
+    QIcon appIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/icon.jpg"));
+    if (appIcon.isNull()) {
+        appIcon = QIcon(QStringLiteral("resources/icon.jpg"));
+    }
+    if (appIcon.isNull()) {
+        appIcon = createAppIcon();
+    }
+    app.setWindowIcon(appIcon);
 
     QCoreApplication::setOrganizationName(QStringLiteral("MusicPlayer"));
     QCoreApplication::setApplicationName(QStringLiteral("MusicPlayer"));

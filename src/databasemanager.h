@@ -138,6 +138,9 @@ public:
     // Получение всех треков библиотеки
     QList<TrackRecord> getAllTracks() const;
 
+    // Получение избранных треков (с оценкой "нравится")
+    QList<TrackRecord> getFavoriteTracks() const;
+
     // Получение треков конкретного альбома
     QList<TrackRecord> getTracksByAlbum(int albumId) const;
 

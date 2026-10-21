@@ -114,6 +114,8 @@ qt_add_qml_module(MusicPlayer
     QML_FILES
         qml/Theme.qml
         qml/Main.qml
+    RESOURCES
+        resources/icon.jpg
 )
 
 # Линковка зависимостей Qt и TagLib

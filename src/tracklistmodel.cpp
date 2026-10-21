@@ -119,10 +119,20 @@ void TrackListModel::reload()
         m_baseTracks = DatabaseManager::instance().getTracksByAlbum(m_filterId);
     } else if (m_mode == ViewMode::Artist) {
         m_baseTracks = DatabaseManager::instance().getTracksByArtist(m_filterId);
+    } else if (m_mode == ViewMode::Favorites) {
+        m_baseTracks = DatabaseManager::instance().getFavoriteTracks();
     } else {
         m_baseTracks = DatabaseManager::instance().getAllTracks();
     }
     applyFilter();
+}
+
+
+void TrackListModel::showFavoriteTracks()
+{
+    m_mode = ViewMode::Favorites;
+    m_filterId = 0;
+    reload();
 }
 
 void TrackListModel::showAllTracks()

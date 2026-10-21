@@ -43,6 +43,7 @@ public:
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE void showAllTracks();
+    Q_INVOKABLE void showFavoriteTracks();
     Q_INVOKABLE void showAlbumTracks(int albumId);
     Q_INVOKABLE void showArtistTracks(int artistId);
     Q_INVOKABLE QVariantMap get(int index) const;
@@ -60,7 +61,7 @@ private:
     void applyFilter();
     static QString formatDuration(qint64 ms);
 
-    enum class ViewMode { All, Album, Artist };
+    enum class ViewMode { All, Album, Artist, Favorites };
     ViewMode m_mode{ViewMode::All};
     int m_filterId{0};
     QString m_filterText;

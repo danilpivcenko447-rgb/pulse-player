@@ -617,6 +617,54 @@ QList<TrackRecord> DatabaseManager::getAllTracks() const
     return result;
 }
 
+
+QList<TrackRecord> DatabaseManager::getFavoriteTracks() const
+{
+    QList<TrackRecord> result;
+
+    QSqlDatabase db = getDatabase();
+    QSqlQuery query(db);
+    const QString sql = QStringLiteral(
+        "SELECT t.id, t.file_path, t.title, "
+        "       COALESCE(ar.name, '') AS artist_name, "
+        "       COALESCE(al.title, '') AS album_title, "
+        "       COALESCE(g.name, '') AS genre_name, "
+        "       t.album_artist, "
+        "       t.duration_ms, t.track_number, t.year, t.file_size, t.mtime, "
+        "       COALESCE(t.cover_cache_path, al.cover_cache_path, '') AS cover_path, "
+        "       COALESCE(t.rating, 0) AS rating "
+        "FROM tracks t "
+        "LEFT JOIN artists ar ON t.artist_id = ar.id "
+        "LEFT JOIN albums al ON t.album_id = al.id "
+        "LEFT JOIN genres g ON t.genre_id = g.id "
+        "WHERE t.rating = 1 "
+        "ORDER BY t.title COLLATE NOCASE ASC;"
+    );
+
+    if (query.exec(sql)) {
+        while (query.next()) {
+            TrackRecord r;
+            r.id = query.value(0).toInt();
+            r.filePath = query.value(1).toString();
+            r.title = query.value(2).toString();
+            r.artist = query.value(3).toString();
+            r.album = query.value(4).toString();
+            r.genre = query.value(5).toString();
+            r.albumArtist = query.value(6).toString();
+            r.durationMs = query.value(7).toLongLong();
+            r.trackNumber = query.value(8).toInt();
+            r.year = query.value(9).toInt();
+            r.fileSize = query.value(10).toLongLong();
+            r.mtime = query.value(11).toLongLong();
+            r.coverCachePath = query.value(12).toString();
+            r.rating = query.value(13).toInt();
+            result.append(r);
+        }
+    }
+
+    return result;
+}
+
 TrackRecord DatabaseManager::getTrackByPath(const QString &filePath) const
 {
     TrackRecord r;

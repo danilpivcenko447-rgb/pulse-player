@@ -194,6 +194,11 @@ ApplicationWindow {
         id: artistTrackModel
     }
 
+    TrackListModel {
+        id: favoriteTrackModel
+        Component.onCompleted: showFavoriteTracks()
+    }
+
     AlbumListModel {
         id: albumModel
     }
@@ -960,13 +965,14 @@ ApplicationWindow {
             spacing: 12
 
             Text {
+                id: topBarAppTitle
                 text: qsTr("Music Player")
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
                 color: Theme.textPrimary
             }
 
-            // Глобальный хоткей Ctrl+F для быстрого поиска
+            // Глобальный хоткей Ctrl+F для быстрого перехода к поиску
             Shortcut {
                 sequences: [StandardKey.Find, "Ctrl+F"]
                 onActivated: {
@@ -975,10 +981,15 @@ ApplicationWindow {
                 }
             }
 
-            // Поле живого поиска по библиотеке
-            Rectangle {
+            // Пружинный разделитель слева для центрирования строки поиска
+            Item {
                 Layout.fillWidth: true
-                Layout.maximumWidth: 380
+            }
+
+            // Поле живого поиска по библиотеке (по центру)
+            Rectangle {
+                Layout.preferredWidth: 440
+                Layout.maximumWidth: 520
                 implicitHeight: 38
                 radius: Theme.radiusMedium
                 color: Theme.surfaceVariant
@@ -989,8 +1000,8 @@ ApplicationWindow {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 8
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 10
                     spacing: 8
 
                     Text {
@@ -1009,7 +1020,7 @@ ApplicationWindow {
 
                         Text {
                             anchors.fill: parent
-                            text: qsTr("Поиск треков, альбомов, артистов... (Ctrl+F)")
+                            text: qsTr("Поиск треков, альбомов, артистов...")
                             color: Theme.textTertiary
                             font.pixelSize: Theme.fontBody
                             visible: !searchInput.text && !searchInput.activeFocus
@@ -1028,7 +1039,8 @@ ApplicationWindow {
                             trackModel.filterText = text;
                             albumModel.filterText = text;
                             artistModel.filterText = text;
-                            if (text.trim().length > 0 && root.currentSection > 3) {
+                            favoriteTrackModel.filterText = text;
+                            if (text.trim().length > 0 && root.currentSection > 3 && root.currentSection !== 8) {
                                 root.currentSection = 0;
                             }
                         }
@@ -1079,83 +1091,14 @@ ApplicationWindow {
                 }
             }
 
-            Item { Layout.fillWidth: true }
-
-            // Кнопка обновления сканера
-            Button {
-                id: rescanBtn
-                enabled: !scanner.isScanning && folderModel.count > 0
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Пересканировать папки библиотеки")
-                onClicked: scanner.rescanAll()
-
-                contentItem: Text {
-                    text: "🔄"
-                    font.pixelSize: 15
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    implicitWidth: 36
-                    implicitHeight: 36
-                    radius: Theme.radiusMedium
-                    color: rescanBtn.hovered ? Theme.surfaceHover : Theme.surface
-                    border.color: Theme.border
-                }
+            // Пружинный разделитель справа для центрирования строки поиска
+            Item {
+                Layout.fillWidth: true
             }
 
-            // Кнопка быстрого добавления папки
-            Button {
-                id: addFolderBtn
-                text: qsTr("+ Папка")
-                onClicked: folderDialog.open()
-
-                contentItem: Text {
-                    text: addFolderBtn.text
-                    font.pixelSize: Theme.fontBody
-                    font.bold: true
-                    color: Theme.textPrimary
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    implicitWidth: 92
-                    implicitHeight: 36
-                    radius: Theme.radiusMedium
-                    color: addFolderBtn.pressed
-                        ? Theme.accentPressed
-                        : (addFolderBtn.hovered ? Theme.accentHover : Theme.accent)
-
-                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                }
-            }
-
-            // Кнопка открытия отдельного файла
-            Button {
-                id: openFileBtn
-                text: qsTr("Открыть файл")
-                onClicked: fileDialog.open()
-
-                contentItem: Text {
-                    text: openFileBtn.text
-                    font.pixelSize: Theme.fontBody
-                    font.bold: true
-                    color: Theme.textPrimary
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    implicitWidth: 120
-                    implicitHeight: 36
-                    radius: Theme.radiusMedium
-                    color: openFileBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
-                    border.color: Theme.borderLight
-
-                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                }
+            // Правая симметричная заглушка равной ширины с заголовком
+            Item {
+                implicitWidth: topBarAppTitle.implicitWidth
             }
         }
 
@@ -1242,6 +1185,7 @@ ApplicationWindow {
                     Repeater {
                         model: [
                             { name: qsTr("Треки"), icon: "🎵", index: 0 },
+                            { name: qsTr("Избранное"), icon: "❤️", index: 8 },
                             { name: qsTr("Плейлист дня"), icon: "✨", index: 7 },
                             { name: qsTr("Альбомы"), icon: "💿", index: 1 },
                             { name: qsTr("Исполнители"), icon: "👤", index: 2 },
@@ -4286,7 +4230,107 @@ ApplicationWindow {
                             width: settingsFlickable.width - (settingsScrollBar.visible ? 16 : 0)
                             spacing: 16
 
-                    // Карточка: Настройки звука и Crossfade
+                    // Карточка: Управление библиотекой и папки
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: librarySettingsCol.implicitHeight + 28
+                                radius: Theme.radiusLarge
+                                color: Theme.surfaceVariant
+                                border.color: Theme.borderLight
+
+                                ColumnLayout {
+                                    id: librarySettingsCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 14
+                                    spacing: 12
+
+                                    Text {
+                                        text: qsTr("📁 Музыкальная библиотека и файлы")
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Text {
+                                        text: qsTr("Добавляйте папки для постоянного сканирования или открывайте отдельные треки с диска.")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        spacing: 10
+
+                                        Button {
+                                            id: settingsAddFolderBtn
+                                            text: qsTr("+ Добавить папку")
+                                            onClicked: folderDialog.open()
+                                            contentItem: Text {
+                                                text: settingsAddFolderBtn.text
+                                                font.pixelSize: Theme.fontCaption
+                                                font.bold: true
+                                                color: Theme.textPrimary
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            background: Rectangle {
+                                                implicitWidth: 140
+                                                implicitHeight: 34
+                                                radius: Theme.radiusMedium
+                                                color: settingsAddFolderBtn.hovered ? Theme.accentHover : Theme.accent
+                                            }
+                                        }
+
+                                        Button {
+                                            id: settingsRescanBtn
+                                            enabled: !scanner.isScanning && folderModel.count > 0
+                                            text: qsTr("🔄 Пересканировать библиотеку")
+                                            onClicked: scanner.rescanAll()
+                                            contentItem: Text {
+                                                text: settingsRescanBtn.text
+                                                font.pixelSize: Theme.fontCaption
+                                                font.bold: true
+                                                color: Theme.textPrimary
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            background: Rectangle {
+                                                implicitWidth: 190
+                                                implicitHeight: 34
+                                                radius: Theme.radiusMedium
+                                                color: settingsRescanBtn.hovered ? Theme.surfaceHover : Theme.surface
+                                                border.color: Theme.borderLight
+                                            }
+                                        }
+
+                                        Button {
+                                            id: settingsOpenFileBtn
+                                            text: qsTr("🎵 Открыть аудиофайл...")
+                                            onClicked: fileDialog.open()
+                                            contentItem: Text {
+                                                text: settingsOpenFileBtn.text
+                                                font.pixelSize: Theme.fontCaption
+                                                color: Theme.textPrimary
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            background: Rectangle {
+                                                implicitWidth: 170
+                                                implicitHeight: 34
+                                                radius: Theme.radiusMedium
+                                                color: settingsOpenFileBtn.hovered ? Theme.surfaceHover : Theme.surface
+                                                border.color: Theme.borderLight
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Карточка: Настройки звука и Crossfade
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: audioSettingsCol.implicitHeight + 28
@@ -5162,6 +5206,258 @@ ApplicationWindow {
                                     color: Theme.textTertiary
                                     Layout.preferredWidth: 38
                                     horizontalAlignment: Text.AlignRight
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ================= РАЗДЕЛ 8: ИЗБРАННОЕ =================
+                ColumnLayout {
+                    id: favoritesSection
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 12
+                    visible: root.currentSection === 8
+
+                    // Шапка раздела Избранное
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            Text {
+                                text: qsTr("Избранные треки")
+                                font.pixelSize: Theme.fontSubtitle
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
+
+                            Text {
+                                text: favoriteTrackModel.count > 0
+                                    ? qsTr("%1 любимых треков").arg(favoriteTrackModel.count)
+                                    : qsTr("Нет избранных треков")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                            }
+                        }
+
+                        // Кнопки воспроизведения
+                        Button {
+                            visible: favoriteTrackModel.count > 0
+                            text: qsTr("▶ Слушать всё")
+                            onClicked: {
+                                var list = favoriteTrackModel.getAllTracksAsList();
+                                if (list.length > 0) {
+                                    player.clearQueue();
+                                    for (var i = 0; i < list.length; ++i) {
+                                        player.addToQueue(list[i]);
+                                    }
+                                    player.playTrack(list[0].filePath);
+                                }
+                            }
+                            contentItem: Text {
+                                text: qsTr("▶ Слушать всё")
+                                font.pixelSize: Theme.fontCaption
+                                font.bold: true
+                                color: "#FFFFFF"
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                implicitWidth: 110
+                                implicitHeight: 32
+                                radius: Theme.radiusMedium
+                                color: Theme.accent
+                            }
+                        }
+
+                        Button {
+                            visible: favoriteTrackModel.count > 0
+                            text: "🔀"
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Перемешать избранное")
+                            onClicked: {
+                                var list = favoriteTrackModel.getAllTracksAsList();
+                                if (list.length > 0) {
+                                    for (var i = list.length - 1; i > 0; i--) {
+                                        var j = Math.floor(Math.random() * (i + 1));
+                                        var temp = list[i];
+                                        list[i] = list[j];
+                                        list[j] = temp;
+                                    }
+                                    player.clearQueue();
+                                    for (var k = 0; k < list.length; ++k) {
+                                        player.addToQueue(list[k]);
+                                    }
+                                    player.playTrack(list[0].filePath);
+                                }
+                            }
+                            contentItem: Text {
+                                text: "🔀"
+                                font.pixelSize: 14
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                implicitWidth: 32
+                                implicitHeight: 32
+                                radius: Theme.radiusMedium
+                                color: Theme.surface
+                                border.color: Theme.borderLight
+                            }
+                        }
+                    }
+
+                    // Список избранных треков или плейсхолдер
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        // Пустое состояние
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            spacing: 12
+                            visible: favoriteTrackModel.count === 0
+
+                            Text {
+                                text: "🤍"
+                                font.pixelSize: 48
+                                Layout.alignment: Qt.AlignHCenter
+                            }
+
+                            Text {
+                                text: qsTr("Список избранного пуст")
+                                font.pixelSize: Theme.fontSubtitle
+                                font.bold: true
+                                color: Theme.textPrimary
+                                Layout.alignment: Qt.AlignHCenter
+                            }
+
+                            Text {
+                                text: qsTr("Нажимайте на сердечко ❤️ у любых треков, чтобы добавлять их сюда")
+                                font.pixelSize: Theme.fontBody
+                                color: Theme.textSecondary
+                                Layout.alignment: Qt.AlignHCenter
+                            }
+                        }
+
+                        // Список треков
+                        ListView {
+                            id: favoriteListView
+                            anchors.fill: parent
+                            visible: favoriteTrackModel.count > 0
+                            model: favoriteTrackModel
+                            spacing: 4
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            ScrollBar.vertical: ScrollBar { active: true }
+
+                            delegate: Rectangle {
+                                width: favoriteListView.width - 8
+                                height: 52
+                                radius: Theme.radiusMedium
+                                color: (player.hasTrack && player.currentFilePath === model.filePath)
+                                    ? Theme.accentDim
+                                    : (favRowMouse.containsMouse ? Theme.surfaceHover : "transparent")
+
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                MouseArea {
+                                    id: favRowMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: (mouse) => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            trackContextMenu.openForTrack(favoriteTrackModel.get(index), mouse.x, mouse.y);
+                                        } else {
+                                            player.playTrack(model.filePath);
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 12
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 36
+                                        radius: Theme.radiusSmall
+                                        color: Theme.surfaceVariant
+                                        clip: true
+
+                                        Image {
+                                            anchors.fill: parent
+                                            source: model.coverUri || ""
+                                            fillMode: Image.PreserveAspectCrop
+                                            visible: !!model.coverUri
+                                        }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "♪"
+                                            font.pixelSize: 15
+                                            color: Theme.textTertiary
+                                            visible: !model.coverUri
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            text: model.title
+                                            font.pixelSize: Theme.fontBody
+                                            font.bold: player.currentFilePath === model.filePath && player.hasTrack
+                                            color: player.currentFilePath === model.filePath && player.hasTrack
+                                                ? Theme.accent
+                                                : Theme.textPrimary
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Text {
+                                            text: model.artist !== "" ? (model.album !== "" ? (model.artist + "  •  " + model.album) : model.artist) : (model.album || "")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    Button {
+                                        implicitWidth: 30
+                                        implicitHeight: 30
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: qsTr("Удалить из избранного")
+                                        onClicked: favoriteTrackModel.setTrackRating(model.id, 0)
+                                        contentItem: Text {
+                                            text: "❤️"
+                                            font.pixelSize: 13
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        background: Rectangle {
+                                            radius: 15
+                                            color: parent.hovered ? Theme.surfaceHover : "transparent"
+                                        }
+                                    }
+
+                                    Text {
+                                        text: model.durationText
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textTertiary
+                                    }
                                 }
                             }
                         }
