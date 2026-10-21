@@ -11,8 +11,8 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-# Поиск необходимых компонентов Qt 6
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2)
+# Поиск необходимых компонентов Qt 6 (включая Multimedia для звука)
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Multimedia)
 
 # Подавление предупреждения о структуре подпапок QML в Qt 6.8+
 if(COMMAND qt_policy)
@@ -29,11 +29,18 @@ qt_add_executable(MusicPlayer
     src/main.cpp
 )
 
-# Регистрация модуля QML и ресурсов
+target_include_directories(MusicPlayer PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+# Регистрация модуля QML, исходников C++ и ресурсов
 qt_add_qml_module(MusicPlayer
     URI MusicPlayer
     VERSION 1.0
     RESOURCE_PREFIX "/qt/qml"
+    SOURCES
+        src/audioplayer.h
+        src/audioplayer.cpp
     QML_FILES
         qml/Main.qml
 )
@@ -42,6 +49,7 @@ qt_add_qml_module(MusicPlayer
 target_link_libraries(MusicPlayer PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::Multimedia
 )
 
 # Для Windows: скрываем консольное окно в Release-сборке
