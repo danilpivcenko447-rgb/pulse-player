@@ -10,12 +10,37 @@ ApplicationWindow {
 
     width: 1060
     height: 700
-    minimumWidth: 960
-    minimumHeight: 600
+    minimumWidth: isMiniPlayer ? 320 : 960
+    minimumHeight: isMiniPlayer ? 100 : 600
+    flags: isMiniPlayer ? (Qt.Window | Qt.WindowStaysOnTopHint) : Qt.Window
     visible: true
     title: qsTr("Music Player")
 
     color: Theme.background
+
+    property bool isMiniPlayer: false
+    property int normalWidth: 1060
+    property int normalHeight: 700
+
+    function toggleMiniPlayer() {
+        if (!isMiniPlayer) {
+            normalWidth = root.width;
+            normalHeight = root.height;
+            isMiniPlayer = true;
+            root.width = 380;
+            root.height = 135;
+        } else {
+            isMiniPlayer = false;
+            root.width = normalWidth;
+            root.height = normalHeight;
+        }
+    }
+
+    // Горячая клавиша Ctrl+M для переключения режима компактного мини-плеера
+    Shortcut {
+        sequence: "Ctrl+M"
+        onActivated: root.toggleMiniPlayer()
+    }
 
     onClosing: (close) => {
         // При активном воспроизведении сворачиваем окно в системный трей вместо закрытия
@@ -61,6 +86,11 @@ ApplicationWindow {
                         root.requestActivate();
                     }
                 }
+            }
+
+            Platform.MenuItem {
+                text: root.isMiniPlayer ? qsTr("⤢ Обычный размер окна") : qsTr("🗗 Компактный мини-плеер")
+                onTriggered: root.toggleMiniPlayer()
             }
 
             Platform.MenuSeparator {}
@@ -882,10 +912,41 @@ ApplicationWindow {
         }
     }
 
+    // Мягкий эмбиент-градиент от цвета обложки (PixelPlayer ambient backdrop glow)
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
+        z: -1
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: parent.height * 0.7
+            gradient: Gradient {
+                GradientStop {
+                    position: 0.0
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                    Behavior on color { ColorAnimation { duration: 500 } }
+                }
+                GradientStop {
+                    position: 0.55
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.04)
+                    Behavior on color { ColorAnimation { duration: 500 } }
+                }
+                GradientStop {
+                    position: 1.0
+                    color: "transparent"
+                }
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
         spacing: 12
+        visible: !root.isMiniPlayer
 
         // ================== ВЕРХНЯЯ ПАНЕЛЬ ==================
         RowLayout {
@@ -5282,7 +5343,7 @@ ApplicationWindow {
 
                     // Управление громкостью
                     RowLayout {
-                        Layout.preferredWidth: 160
+                        Layout.preferredWidth: 195
                         spacing: 8
 
                         Text {
@@ -5310,6 +5371,30 @@ ApplicationWindow {
                             background: Rectangle {
                                 radius: 14
                                 color: root.currentSection === 4 ? Theme.accentDim : (miniLyricsBtn.hovered ? Theme.surfaceHover : "transparent")
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                            }
+                        }
+
+                        // Кнопка переключения в режим Компактного Мини-плеера
+                        Button {
+                            id: miniPlayerToggleBtn
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Компактный мини-плеер (Ctrl+M)")
+                            onClicked: root.toggleMiniPlayer()
+                            contentItem: Text {
+                                text: "🗗"
+                                font.pixelSize: 13
+                                color: miniPlayerToggleBtn.hovered ? Theme.textPrimary : Theme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                radius: 14
+                                color: miniPlayerToggleBtn.hovered ? Theme.surfaceHover : "transparent"
                                 Behavior on color { ColorAnimation { duration: 150 } }
                             }
                         }
@@ -5383,6 +5468,166 @@ ApplicationWindow {
                             Layout.preferredWidth: 26
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // ================== КОМПАКТНЫЙ МИНИ-ПЛЕЕР ==================
+    Rectangle {
+        id: miniPlayerView
+        anchors.fill: parent
+        visible: root.isMiniPlayer
+        color: Theme.surface
+        z: 100
+
+        // Фоновый эмбиент-отблеск от цвета обложки
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop {
+                    position: 0.0
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
+                }
+                GradientStop {
+                    position: 0.8
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.03)
+                }
+                GradientStop {
+                    position: 1.0
+                    color: "transparent"
+                }
+            }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                // Обложка трека
+                Rectangle {
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
+                    radius: Theme.radiusSmall
+                    color: Theme.surfaceVariant
+                    clip: true
+
+                    Image {
+                        anchors.fill: parent
+                        source: player.coverUri
+                        fillMode: Image.PreserveAspectCrop
+                        visible: player.hasCover
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "🎵"
+                        font.pixelSize: 22
+                        visible: !player.hasCover
+                    }
+                }
+
+                // Инфо о треке
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Text {
+                        text: player.hasTrack ? player.trackTitle : qsTr("Нет активного трека")
+                        font.pixelSize: 13
+                        font.bold: true
+                        color: Theme.textPrimary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        text: player.hasTrack ? player.artist : qsTr("Music Player")
+                        font.pixelSize: 11
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+
+                // Кнопка разворачивания обратно в полноразмерное окно
+                Button {
+                    text: "⤢"
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Развернуть в обычный размер (Ctrl+M)")
+                    onClicked: root.toggleMiniPlayer()
+                    contentItem: Text {
+                        text: "⤢"
+                        font.pixelSize: 15
+                        color: parent.hovered ? Theme.accent : Theme.textSecondary
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        radius: 15
+                        color: parent.hovered ? Theme.surfaceHover : "transparent"
+                    }
+                }
+            }
+
+            // Управление и тонкий прогресс-бар
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Button {
+                    text: "⏮"
+                    onClicked: player.playPrevious()
+                    contentItem: Text { text: "⏮"; font.pixelSize: 12; color: Theme.textPrimary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle { implicitWidth: 28; implicitHeight: 28; radius: 14; color: parent.hovered ? Theme.surfaceHover : "transparent" }
+                }
+
+                Button {
+                    text: player.isPlaying ? "⏸" : "▶"
+                    onClicked: player.togglePlayPause()
+                    contentItem: Text { text: player.isPlaying ? "⏸" : "▶"; font.pixelSize: 14; color: "#FFFFFF"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle { implicitWidth: 30; implicitHeight: 30; radius: 15; color: Theme.accent }
+                }
+
+                Button {
+                    text: "⏭"
+                    onClicked: player.playNext()
+                    contentItem: Text { text: "⏭"; font.pixelSize: 12; color: Theme.textPrimary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle { implicitWidth: 28; implicitHeight: 28; radius: 14; color: parent.hovered ? Theme.surfaceHover : "transparent" }
+                }
+
+                ProgressBar {
+                    Layout.fillWidth: true
+                    from: 0
+                    to: player.duration > 0 ? player.duration : 1
+                    value: player.position
+                    background: Rectangle {
+                        implicitHeight: 4
+                        radius: 2
+                        color: Theme.sliderGroove
+                    }
+                    contentItem: Item {
+                        implicitHeight: 4
+                        Rectangle {
+                            width: parent.parent.visualPosition * parent.parent.width
+                            height: 4
+                            radius: 2
+                            color: Theme.accent
+                        }
+                    }
+                }
+
+                Text {
+                    text: player.formatTime(player.position) + " / " + player.formatTime(player.duration)
+                    font.pixelSize: 10
+                    color: Theme.textTertiary
                 }
             }
         }
