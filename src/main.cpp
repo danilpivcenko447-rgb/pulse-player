@@ -1,12 +1,43 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QPainter>
+#include <QPixmap>
+#include <QIcon>
 #include "databasemanager.h"
 #include "coverimageprovider.h"
+
+static QIcon createAppIcon()
+{
+    QPixmap pixmap(64, 64);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing);
+
+    // Закруглённая фиолетовая подложка в стиле PixelPlayer
+    p.setBrush(QColor(QStringLiteral("#8A70D6")));
+    p.setPen(QPen(QColor(QStringLiteral("#AA91F0")), 2));
+    p.drawRoundedRect(2, 2, 60, 60, 16, 16);
+
+    // Белая музыкальная нота
+    p.setBrush(Qt::white);
+    p.setPen(Qt::NoPen);
+    p.drawEllipse(16, 36, 12, 10);
+    p.drawEllipse(36, 30, 12, 10);
+    p.drawRect(25, 16, 3, 25);
+    p.drawRect(45, 10, 3, 25);
+
+    QPolygon beam;
+    beam << QPoint(25, 16) << QPoint(48, 10) << QPoint(48, 16) << QPoint(25, 22);
+    p.drawPolygon(beam);
+
+    return QIcon(pixmap);
+}
 
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
+    app.setWindowIcon(createAppIcon());
 
     QCoreApplication::setOrganizationName(QStringLiteral("MusicPlayer"));
     QCoreApplication::setApplicationName(QStringLiteral("MusicPlayer"));

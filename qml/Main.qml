@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import Qt.labs.platform as Platform
 import MusicPlayer
 
 ApplicationWindow {
@@ -16,6 +17,17 @@ ApplicationWindow {
 
     color: Theme.background
 
+    onClosing: (close) => {
+        // При активном воспроизведении сворачиваем окно в системный трей вместо закрытия
+        if (player.isPlaying) {
+            close.accepted = false;
+            root.hide();
+            trayIcon.showMessage(qsTr("Music Player"),
+                                 qsTr("Воспроизведение продолжается в фоновом режиме"),
+                                 Platform.SystemTrayIcon.Information, 2000);
+        }
+    }
+
     // 0: Треки, 1: Альбомы, 2: Исполнители, 3: Папки
     property int currentSection: 0
 
@@ -29,6 +41,115 @@ ApplicationWindow {
 
     AudioPlayer {
         id: player
+    }
+
+    // ================== ИКОНКА В СИСТЕМНОМ ТРЕЕ WINDOWS ==================
+    Platform.SystemTrayIcon {
+        id: trayIcon
+        visible: true
+        tooltip: player.hasTrack ? (player.trackTitle + " — " + player.artist) : qsTr("Music Player")
+
+        menu: Platform.Menu {
+            Platform.MenuItem {
+                text: root.visible ? qsTr("Свернуть в трей") : qsTr("Открыть окно плеера")
+                onTriggered: {
+                    if (root.visible) {
+                        root.hide();
+                    } else {
+                        root.show();
+                        root.raise();
+                        root.requestActivate();
+                    }
+                }
+            }
+
+            Platform.MenuSeparator {}
+
+            Platform.MenuItem {
+                text: player.isPlaying ? qsTr("❚❚ Пауза") : qsTr("▶ Воспроизведение")
+                onTriggered: player.togglePlayPause()
+            }
+
+            Platform.MenuItem {
+                text: qsTr("⏭ Следующий трек")
+                enabled: player.hasTrack
+                onTriggered: player.playNext()
+            }
+
+            Platform.MenuItem {
+                text: qsTr("⏮ Предыдущий трек")
+                enabled: player.hasTrack
+                onTriggered: player.playPrevious()
+            }
+
+            Platform.MenuSeparator {}
+
+            Platform.MenuItem {
+                text: qsTr("Выход")
+                onTriggered: {
+                    player.saveSession();
+                    Qt.quit();
+                }
+            }
+        }
+
+        onActivated: (reason) => {
+            if (reason === Platform.SystemTrayIcon.Trigger || reason === Platform.SystemTrayIcon.DoubleClick) {
+                if (root.visible) {
+                    root.hide();
+                } else {
+                    root.show();
+                    root.raise();
+                    root.requestActivate();
+                }
+            }
+        }
+    }
+
+    // ================== МУЛЬТИМЕДИЙНЫЕ КЛАВИШИ КЛАВИАТУРЫ ==================
+    Shortcut {
+        sequence: "Media Play"
+        onActivated: player.play()
+    }
+    Shortcut {
+        sequence: "Media Pause"
+        onActivated: player.pause()
+    }
+    Shortcut {
+        sequence: "Media Toggle Play Pause"
+        onActivated: player.togglePlayPause()
+    }
+    Shortcut {
+        sequence: "Media Next"
+        onActivated: player.playNext()
+    }
+    Shortcut {
+        sequence: "Media Previous"
+        onActivated: player.playPrevious()
+    }
+    Shortcut {
+        sequence: "Space"
+        onActivated: {
+            if (!searchInput.activeFocus) {
+                player.togglePlayPause();
+            }
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Right"
+        onActivated: player.playNext()
+    }
+    Shortcut {
+        sequence: "Ctrl+Left"
+        onActivated: player.playPrevious()
+    }
+    Shortcut {
+        sequence: "Ctrl+Up"
+        onActivated: player.setVolume(Math.min(1.0, player.volume + 0.05))
+    }
+    Shortcut {
+        sequence: "Ctrl+Down"
+        onActivated: player.setVolume(Math.max(0.0, player.volume - 0.05))
     }
 
     TrackListModel {
