@@ -384,6 +384,138 @@ ApplicationWindow {
                 }
             }
         }
+
+        Action {
+            text: qsTr("✏ Редактировать теги...")
+            onTriggered: {
+                if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
+                    var props = player.getTrackProperties(trackContextMenu.targetTrack.filePath);
+                    tagEditorDialog.filePath = trackContextMenu.targetTrack.filePath;
+                    tagEditorDialog.editTitle = props.title || "";
+                    tagEditorDialog.editArtist = props.artist || "";
+                    tagEditorDialog.editAlbum = props.album || "";
+                    tagEditorDialog.editYear = props.year > 0 ? ("" + props.year) : "";
+                    tagEditorDialog.editGenre = props.genre || "";
+                    tagEditorDialog.editTrackNumber = props.trackNumber > 0 ? ("" + props.trackNumber) : "";
+                    tagEditorDialog.open();
+                }
+            }
+        }
+    }
+
+    // Диалог редактирования тегов через TagLib
+    Dialog {
+        id: tagEditorDialog
+        property string filePath: ""
+        property string editTitle: ""
+        property string editArtist: ""
+        property string editAlbum: ""
+        property string editYear: ""
+        property string editGenre: ""
+        property string editTrackNumber: ""
+
+        title: qsTr("Редактирование тегов (TagLib)")
+        anchors.centerIn: parent
+        modal: true
+        width: 440
+        standardButtons: Dialog.Save | Dialog.Cancel
+
+        background: Rectangle {
+            color: Theme.surface
+            border.color: Theme.borderLight
+            border.width: 1
+            radius: Theme.radiusLarge
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Text {
+                text: qsTr("Файл: %1").arg(tagEditorDialog.filePath.split("/").pop().split("\\").pop())
+                font.pixelSize: Theme.fontCaption
+                color: Theme.textSecondary
+                elide: Text.ElideMiddle
+                Layout.fillWidth: true
+            }
+
+            GridLayout {
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 8
+                Layout.fillWidth: true
+
+                Text { text: qsTr("Название:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+                TextField {
+                    id: tagTitleInput
+                    text: tagEditorDialog.editTitle
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagTitleInput.activeFocus ? Theme.accent : Theme.borderLight }
+                }
+
+                Text { text: qsTr("Исполнитель:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+                TextField {
+                    id: tagArtistInput
+                    text: tagEditorDialog.editArtist
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagArtistInput.activeFocus ? Theme.accent : Theme.borderLight }
+                }
+
+                Text { text: qsTr("Альбом:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+                TextField {
+                    id: tagAlbumInput
+                    text: tagEditorDialog.editAlbum
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagAlbumInput.activeFocus ? Theme.accent : Theme.borderLight }
+                }
+
+                Text { text: qsTr("Год:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+                TextField {
+                    id: tagYearInput
+                    text: tagEditorDialog.editYear
+                    color: Theme.textPrimary
+                    Layout.preferredWidth: 100
+                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagYearInput.activeFocus ? Theme.accent : Theme.borderLight }
+                }
+
+                Text { text: qsTr("Жанр:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+                TextField {
+                    id: tagGenreInput
+                    text: tagEditorDialog.editGenre
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagGenreInput.activeFocus ? Theme.accent : Theme.borderLight }
+                }
+
+                Text { text: qsTr("Номер трека:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
+                TextField {
+                    id: tagTrackNumInput
+                    text: tagEditorDialog.editTrackNumber
+                    color: Theme.textPrimary
+                    Layout.preferredWidth: 100
+                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagTrackNumInput.activeFocus ? Theme.accent : Theme.borderLight }
+                }
+            }
+        }
+
+        onAccepted: {
+            var y = parseInt(tagYearInput.text) || 0;
+            var num = parseInt(tagTrackNumInput.text) || 0;
+            var ok = player.updateTrackTags(
+                tagEditorDialog.filePath,
+                tagTitleInput.text,
+                tagArtistInput.text,
+                tagAlbumInput.text,
+                y,
+                tagGenreInput.text,
+                num
+            );
+            if (ok) {
+                trayIcon.showMessage(qsTr("Теги сохранены"), qsTr("Метаданные файла успешно обновлены"), Platform.SystemTrayIcon.Information, 2000);
+            }
+        }
     }
 
     // Диалог добавления трека в плейлист

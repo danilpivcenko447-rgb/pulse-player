@@ -90,6 +90,13 @@ public:
     Q_INVOKABLE void addToQueue(const QVariantMap &track);
     Q_INVOKABLE void showInExplorer(const QString &localFilePath);
     Q_INVOKABLE QVariantMap getTrackProperties(const QString &localFilePath);
+    Q_INVOKABLE bool updateTrackTags(const QString &localFilePath,
+                                     const QString &newTitle,
+                                     const QString &newArtist,
+                                     const QString &newAlbum,
+                                     int newYear,
+                                     const QString &newGenre,
+                                     int newTrackNumber);
 
 public slots:
     // Открытие аудиофайла по URL

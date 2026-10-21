@@ -979,4 +979,63 @@ QVariantMap AudioPlayer::getTrackProperties(const QString &localFilePath)
     return result;
 }
 
+bool AudioPlayer::updateTrackTags(const QString &localFilePath,
+                                  const QString &newTitle,
+                                  const QString &newArtist,
+                                  const QString &newAlbum,
+                                  int newYear,
+                                  const QString &newGenre,
+                                  int newTrackNumber)
+{
+    if (localFilePath.isEmpty() || !QFile::exists(localFilePath)) {
+        return false;
+    }
+
+    const std::wstring widePath = QDir::toNativeSeparators(localFilePath).toStdWString();
+    TagLib::FileName fileName(widePath.c_str());
+    TagLib::FileRef fileRef(fileName);
+
+    if (fileRef.isNull() || !fileRef.tag()) {
+        return false;
+    }
+
+    TagLib::Tag *tag = fileRef.tag();
+    tag->setTitle(TagLib::String(newTitle.trimmed().toStdWString()));
+    tag->setArtist(TagLib::String(newArtist.trimmed().toStdWString()));
+    tag->setAlbum(TagLib::String(newAlbum.trimmed().toStdWString()));
+    tag->setGenre(TagLib::String(newGenre.trimmed().toStdWString()));
+    tag->setYear(newYear > 0 ? newYear : 0);
+    tag->setTrack(newTrackNumber > 0 ? newTrackNumber : 0);
+
+    const bool saved = fileRef.save();
+    if (!saved) {
+        return false;
+    }
+
+    // Обновляем запись в базе данных SQLite
+    TrackRecord tr = DatabaseManager::instance().getTrackByPath(localFilePath);
+    if (tr.id > 0) {
+        tr.title = newTitle.trimmed();
+        tr.artist = newArtist.trimmed();
+        tr.album = newAlbum.trimmed();
+        tr.year = newYear;
+        tr.genre = newGenre.trimmed();
+        tr.trackNumber = newTrackNumber;
+        tr.mtime = QFileInfo(localFilePath).lastModified().toSecsSinceEpoch();
+        DatabaseManager::instance().insertOrUpdateTrack(tr);
+    }
+
+    // Если сейчас играет именно этот трек, обновляем отображение
+    if (m_currentFilePath == localFilePath) {
+        m_trackTitle = newTitle.trimmed().isEmpty() ? QFileInfo(localFilePath).completeBaseName() : newTitle.trimmed();
+        m_artist = newArtist.trimmed();
+        m_album = newAlbum.trimmed();
+        emit trackTitleChanged();
+        emit artistChanged();
+        emit albumChanged();
+    }
+
+    return true;
+}
+
 
