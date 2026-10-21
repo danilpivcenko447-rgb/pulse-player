@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QRandomGenerator>
+#include <QSettings>
 
 // Заголовочные файлы TagLib для извлечения тегов и метаданных
 #include <tag.h>
@@ -28,8 +29,10 @@ AudioPlayer::AudioPlayer(QObject *parent)
     // Привязываем аудиовыход к медиаплееру
     m_player->setAudioOutput(m_audioOutput);
 
-    // Устанавливаем громкость по умолчанию (70%)
-    m_audioOutput->setVolume(0.7f);
+    // Восстанавливаем сохранённый уровень громкости из QSettings (по умолчанию 0.7f = 70%)
+    QSettings settings;
+    const float savedVolume = settings.value(QStringLiteral("audio/volume"), 0.7f).toFloat();
+    m_audioOutput->setVolume(qBound(0.0f, savedVolume, 1.0f));
 
     // Отслеживание изменения состояния воспроизведения
     connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState) {
@@ -474,6 +477,10 @@ void AudioPlayer::setVolume(float volume)
 
     const float clampedVolume = qBound(0.0f, volume, 1.0f);
     m_audioOutput->setVolume(clampedVolume);
+
+    // Сохраняем громкость в настройки приложения
+    QSettings settings;
+    settings.setValue(QStringLiteral("audio/volume"), clampedVolume);
 }
 
 QString AudioPlayer::formatTime(qint64 milliseconds) const
