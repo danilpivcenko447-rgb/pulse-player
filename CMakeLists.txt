@@ -109,6 +109,8 @@ qt_add_qml_module(MusicPlayer
         src/dailyplaylistgenerator.cpp
         src/playlistmanager.h
         src/playlistmanager.cpp
+        src/equalizermanager.h
+        src/equalizermanager.cpp
     QML_FILES
         qml/Theme.qml
         qml/Main.qml

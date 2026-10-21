@@ -771,11 +771,19 @@ void AudioPlayer::setVolume(float volume)
     const float clampedVolume = qBound(0.0f, volume, 1.0f);
     m_userVolume = clampedVolume;
     m_fadeAnim.stop();
-    m_audioOutput->setVolume(clampedVolume);
+    m_audioOutput->setVolume(qBound(0.0f, clampedVolume * m_preampFactor, 1.0f));
 
     // Сохраняем громкость в настройки приложения
     QSettings settings;
     settings.setValue(QStringLiteral("audio/volume"), clampedVolume);
+}
+
+void AudioPlayer::setPreampFactor(float factor)
+{
+    m_preampFactor = qBound(0.1f, factor, 2.5f);
+    if (m_audioOutput) {
+        m_audioOutput->setVolume(qBound(0.0f, m_userVolume * m_preampFactor, 1.0f));
+    }
 }
 
 QString AudioPlayer::formatTime(qint64 milliseconds) const

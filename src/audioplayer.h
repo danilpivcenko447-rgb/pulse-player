@@ -121,6 +121,7 @@ public slots:
     // Управление позицией и громкостью
     void setPosition(qint64 position);
     void setVolume(float volume);
+    Q_INVOKABLE void setPreampFactor(float factor);
 
 signals:
     void isPlayingChanged();
@@ -187,6 +188,7 @@ private:
     PlaybackQueue m_playbackQueue;
 
     float m_userVolume{0.7f};
+    float m_preampFactor{1.0f};
     int m_crossfadeMs{0};
     QVariantAnimation m_fadeAnim;
 };

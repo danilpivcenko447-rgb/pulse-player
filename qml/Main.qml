@@ -222,6 +222,12 @@ ApplicationWindow {
         id: playlistManager
     }
 
+    EqualizerManager {
+        id: eqManager
+        onPreampFactorChanged: (factor) => player.setPreampFactor(factor)
+        Component.onCompleted: player.setPreampFactor(effectivePreampFactor())
+    }
+
     Connections {
         target: player
         function onCurrentFilePathChanged() {
@@ -4343,6 +4349,211 @@ ApplicationWindow {
                                                 font.bold: player.crossfadeMs === modelData.val
                                                 color: player.crossfadeMs === modelData.val ? "#FFFFFF" : Theme.textSecondary
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Карточка: Эквалайзер с пресетами и регуляторами полос частот
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: eqCol.implicitHeight + 28
+                        radius: Theme.radiusLarge
+                        color: Theme.surfaceVariant
+                        border.color: Theme.borderLight
+
+                        ColumnLayout {
+                            id: eqCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 14
+                            spacing: 12
+
+                            // Заголовок и переключатель Вкл/Выкл
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("🎚 Эквалайзер и предусиление")
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Text {
+                                        text: eqManager.enabled
+                                            ? qsTr("Активен: %1 • Предусиление %2 дБ").arg(eqManager.currentPreset).arg(eqManager.preamp >= 0 ? "+" + eqManager.preamp.toFixed(1) : eqManager.preamp.toFixed(1))
+                                            : qsTr("Эквалайзер выключен (звук без изменений)")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: eqManager.enabled ? Theme.accent : Theme.textTertiary
+                                    }
+                                }
+
+                                Button {
+                                    text: eqManager.enabled ? qsTr("ВКЛ") : qsTr("ВЫКЛ")
+                                    onClicked: eqManager.enabled = !eqManager.enabled
+                                    contentItem: Text {
+                                        text: eqManager.enabled ? qsTr("✓ ВКЛЮЧЁН") : qsTr("ВЫКЛЮЧЕН")
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: eqManager.enabled ? "#FFFFFF" : Theme.textSecondary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 95
+                                        implicitHeight: 30
+                                        radius: Theme.radiusSmall
+                                        color: eqManager.enabled ? Theme.accent : Theme.surface
+                                        border.color: eqManager.enabled ? Theme.accent : Theme.borderLight
+                                        border.width: 1
+                                    }
+                                }
+
+                                Button {
+                                    text: qsTr("Сброс")
+                                    visible: eqManager.enabled
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Сбросить все полосы в 0 дБ")
+                                    onClicked: eqManager.resetToFlat()
+                                    contentItem: Text {
+                                        text: qsTr("Сброс")
+                                        font.pixelSize: 11
+                                        color: Theme.textSecondary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 60
+                                        implicitHeight: 30
+                                        radius: Theme.radiusSmall
+                                        color: parent.hovered ? Theme.surfaceHover : Theme.surface
+                                        border.color: Theme.borderLight
+                                        border.width: 1
+                                    }
+                                }
+                            }
+
+                            // Панель пресетов
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: eqManager.enabled
+                                spacing: 6
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Repeater {
+                                        model: eqManager.presets
+
+                                        delegate: Rectangle {
+                                            width: presetText.implicitWidth + 16
+                                            height: 26
+                                            radius: 13
+                                            color: eqManager.currentPreset === modelData ? Theme.accent : (pMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                            border.color: eqManager.currentPreset === modelData ? Theme.accent : Theme.borderLight
+                                            border.width: 1
+
+                                            MouseArea {
+                                                id: pMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: eqManager.setPreset(modelData)
+                                            }
+
+                                            Text {
+                                                id: presetText
+                                                anchors.centerIn: parent
+                                                text: modelData
+                                                font.pixelSize: 11
+                                                font.bold: eqManager.currentPreset === modelData
+                                                color: eqManager.currentPreset === modelData ? "#FFFFFF" : Theme.textSecondary
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Полосы частот
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 150
+                                visible: eqManager.enabled
+                                spacing: 14
+
+                                Repeater {
+                                    model: eqManager.bands
+
+                                    delegate: ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        spacing: 4
+
+                                        // Значение дБ
+                                        Text {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: (modelData.gain > 0 ? "+" : "") + Number(modelData.gain).toFixed(1) + " dB"
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: modelData.gain !== 0 ? Theme.accent : Theme.textTertiary
+                                        }
+
+                                        // Вертикальный слайдер
+                                        Slider {
+                                            id: bandSlider
+                                            Layout.alignment: Qt.AlignHCenter
+                                            Layout.fillHeight: true
+                                            orientation: Qt.Vertical
+                                            from: -12.0
+                                            to: 12.0
+                                            stepSize: 0.5
+                                            value: modelData.gain
+                                            onMoved: eqManager.setBandGain(index, value)
+
+                                            background: Rectangle {
+                                                x: bandSlider.leftPadding + bandSlider.availableWidth / 2 - width / 2
+                                                y: bandSlider.topPadding
+                                                width: 4
+                                                height: bandSlider.availableHeight
+                                                radius: 2
+                                                color: Theme.sliderGroove
+                                            }
+
+                                            handle: Rectangle {
+                                                x: bandSlider.leftPadding + bandSlider.availableWidth / 2 - width / 2
+                                                y: bandSlider.topPadding + (1.0 - bandSlider.visualPosition) * (bandSlider.availableHeight - height)
+                                                width: 14
+                                                height: 14
+                                                radius: 7
+                                                color: bandSlider.hovered ? "#FFFFFF" : Theme.accent
+                                            }
+                                        }
+
+                                        // Частота
+                                        Text {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: modelData.freq
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+
+                                        // Название диапазона
+                                        Text {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: modelData.label
+                                            font.pixelSize: 9
+                                            color: Theme.textTertiary
                                         }
                                     }
                                 }
