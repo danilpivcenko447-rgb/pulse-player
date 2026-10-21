@@ -29,6 +29,8 @@ class AudioPlayer : public QObject
     Q_PROPERTY(bool hasTrack READ hasTrack NOTIFY hasTrackChanged)
     Q_PROPERTY(bool shuffle READ isShuffle WRITE setShuffle NOTIFY shuffleChanged)
     Q_PROPERTY(QString currentFilePath READ currentFilePath NOTIFY currentFilePathChanged)
+    Q_PROPERTY(int queueIndex READ queueIndex NOTIFY queueIndexChanged)
+    Q_PROPERTY(int queueCount READ queueCount NOTIFY queueCountChanged)
 
     // Свойства метаданных трека и обложки
     Q_PROPERTY(QString trackTitle READ trackTitle NOTIFY trackTitleChanged)
@@ -51,6 +53,8 @@ public:
     bool isShuffle() const;
     void setShuffle(bool enabled);
     QString currentFilePath() const;
+    int queueIndex() const;
+    int queueCount() const;
 
     QString trackTitle() const;
     QString artist() const;
@@ -64,6 +68,12 @@ public slots:
 
     // Воспроизведение трека из библиотеки по локальному пути
     void playTrack(const QString &localFilePath);
+
+    // Управление очередью воспроизведения
+    void setQueue(const QVariantList &tracks, int startIndex = 0);
+    void playQueueIndex(int index);
+    void playNext();
+    void playPrevious();
 
     // Управление воспроизведением
     void play();
@@ -83,6 +93,8 @@ signals:
     void hasTrackChanged();
     void shuffleChanged();
     void currentFilePathChanged();
+    void queueIndexChanged();
+    void queueCountChanged();
     void trackFinished();
 
     void trackTitleChanged();
@@ -112,4 +124,6 @@ private:
     bool m_hasCover{false};
     bool m_hasTrack{false};
     bool m_shuffle{false};
+    QVariantList m_queue;
+    int m_queueIndex{-1};
 };

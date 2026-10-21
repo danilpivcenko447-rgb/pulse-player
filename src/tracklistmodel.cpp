@@ -14,16 +14,16 @@ int TrackListModel::rowCount(const QModelIndex &parent) const
     if (parent.isValid()) {
         return 0;
     }
-    return m_tracks.size();
+    return m_filteredTracks.size();
 }
 
 QVariant TrackListModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.row() < 0 || index.row() >= m_tracks.size()) {
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_filteredTracks.size()) {
         return QVariant();
     }
 
-    const TrackRecord &track = m_tracks.at(index.row());
+    const TrackRecord &track = m_filteredTracks.at(index.row());
 
     switch (role) {
     case IdRole:
@@ -47,6 +47,8 @@ QVariant TrackListModel::data(const QModelIndex &index, int role) const
             return QStringLiteral("image://covers/") + QFileInfo(track.coverCachePath).fileName();
         }
         return QString();
+    case TrackNumberRole:
+        return track.trackNumber;
     default:
         return QVariant();
     }
@@ -63,29 +65,89 @@ QHash<int, QByteArray> TrackListModel::roleNames() const
         { GenreRole, "genre" },
         { DurationMsRole, "durationMs" },
         { DurationTextRole, "durationText" },
-        { CoverUriRole, "coverUri" }
+        { CoverUriRole, "coverUri" },
+        { TrackNumberRole, "trackNumber" }
     };
     return roles;
 }
 
 int TrackListModel::count() const
 {
-    return m_tracks.size();
+    return m_filteredTracks.size();
+}
+
+QString TrackListModel::filterText() const
+{
+    return m_filterText;
+}
+
+void TrackListModel::setFilterText(const QString &text)
+{
+    if (m_filterText != text) {
+        m_filterText = text;
+        applyFilter();
+        emit filterTextChanged();
+    }
+}
+
+void TrackListModel::applyFilter()
+{
+    beginResetModel();
+    if (m_filterText.trimmed().isEmpty()) {
+        m_filteredTracks = m_baseTracks;
+    } else {
+        const QString query = m_filterText.trimmed().toLower();
+        m_filteredTracks.clear();
+        for (const TrackRecord &t : m_baseTracks) {
+            if (t.title.toLower().contains(query)
+                || t.artist.toLower().contains(query)
+                || t.album.toLower().contains(query)) {
+                m_filteredTracks.append(t);
+            }
+        }
+    }
+    endResetModel();
+    emit countChanged();
 }
 
 void TrackListModel::reload()
 {
-    beginResetModel();
-    m_tracks = DatabaseManager::instance().getAllTracks();
-    endResetModel();
-    emit countChanged();
+    if (m_mode == ViewMode::Album) {
+        m_baseTracks = DatabaseManager::instance().getTracksByAlbum(m_filterId);
+    } else if (m_mode == ViewMode::Artist) {
+        m_baseTracks = DatabaseManager::instance().getTracksByArtist(m_filterId);
+    } else {
+        m_baseTracks = DatabaseManager::instance().getAllTracks();
+    }
+    applyFilter();
+}
+
+void TrackListModel::showAllTracks()
+{
+    m_mode = ViewMode::All;
+    m_filterId = 0;
+    reload();
+}
+
+void TrackListModel::showAlbumTracks(int albumId)
+{
+    m_mode = ViewMode::Album;
+    m_filterId = albumId;
+    reload();
+}
+
+void TrackListModel::showArtistTracks(int artistId)
+{
+    m_mode = ViewMode::Artist;
+    m_filterId = artistId;
+    reload();
 }
 
 QVariantMap TrackListModel::get(int index) const
 {
     QVariantMap map;
-    if (index >= 0 && index < m_tracks.size()) {
-        const TrackRecord &track = m_tracks.at(index);
+    if (index >= 0 && index < m_filteredTracks.size()) {
+        const TrackRecord &track = m_filteredTracks.at(index);
         map[QStringLiteral("id")] = track.id;
         map[QStringLiteral("filePath")] = track.filePath;
         map[QStringLiteral("title")] = track.title;
@@ -94,11 +156,22 @@ QVariantMap TrackListModel::get(int index) const
         map[QStringLiteral("genre")] = track.genre;
         map[QStringLiteral("durationMs")] = track.durationMs;
         map[QStringLiteral("durationText")] = formatDuration(track.durationMs);
+        map[QStringLiteral("trackNumber")] = track.trackNumber;
         map[QStringLiteral("coverUri")] = !track.coverCachePath.isEmpty()
             ? (QStringLiteral("image://covers/") + QFileInfo(track.coverCachePath).fileName())
             : QString();
     }
     return map;
+}
+
+QVariantList TrackListModel::getAllTracksAsList() const
+{
+    QVariantList list;
+    list.reserve(m_filteredTracks.size());
+    for (int i = 0; i < m_filteredTracks.size(); ++i) {
+        list.append(get(i));
+    }
+    return list;
 }
 
 void TrackListModel::onDatabaseUpdated()

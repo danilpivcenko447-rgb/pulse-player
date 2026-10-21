@@ -30,6 +30,23 @@ struct TrackFingerprint {
     bool hasCover{false};
 };
 
+struct AlbumRecord {
+    int id{0};
+    QString title;
+    QString artist;
+    int year{0};
+    int trackCount{0};
+    QString coverCachePath;
+};
+
+struct ArtistRecord {
+    int id{0};
+    QString name;
+    int albumCount{0};
+    int trackCount{0};
+    QString coverCachePath;
+};
+
 struct FolderRecord {
     int id{0};
     QString path;
@@ -48,6 +65,9 @@ public:
 
     bool init();
     void close();
+
+    // Нормализация и валидация базы: слияние дубликатов альбомов и очистка артистов
+    void consolidateLibrary();
 
     QString coverCacheDirectory() const;
 
@@ -78,6 +98,18 @@ public:
     // Получение всех треков библиотеки
     QList<TrackRecord> getAllTracks() const;
 
+    // Получение треков конкретного альбома
+    QList<TrackRecord> getTracksByAlbum(int albumId) const;
+
+    // Получение треков конкретного исполнителя
+    QList<TrackRecord> getTracksByArtist(int artistId) const;
+
+    // Получение всех альбомов со статистикой
+    QList<AlbumRecord> getAllAlbums() const;
+
+    // Получение всех исполнителей со статистикой
+    QList<ArtistRecord> getAllArtists() const;
+
     // Получение трека по пути
     TrackRecord getTrackByPath(const QString &filePath) const;
 
@@ -97,7 +129,7 @@ private:
 
     bool createTables();
     int getOrCreateArtist(QSqlDatabase &db, const QString &name);
-    int getOrCreateAlbum(QSqlDatabase &db, const QString &title, int artistId, const QString &coverCachePath);
+    int getOrCreateAlbum(QSqlDatabase &db, const QString &title, int artistId, const QString &albumArtist, const QString &coverCachePath);
     int getOrCreateGenre(QSqlDatabase &db, const QString &name);
 
     QString m_dbPath;

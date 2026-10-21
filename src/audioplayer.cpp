@@ -5,6 +5,8 @@
 #include <QAudioOutput>
 #include <QFileInfo>
 #include <QDir>
+#include <QRegularExpression>
+#include <QRandomGenerator>
 
 // Заголовочные файлы TagLib для извлечения тегов и метаданных
 #include <tag.h>
@@ -53,6 +55,9 @@ AudioPlayer::AudioPlayer(QObject *parent)
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
         if (status == QMediaPlayer::EndOfMedia) {
             emit trackFinished();
+            if (!m_queue.isEmpty()) {
+                playNext();
+            }
         }
     });
 }
@@ -115,6 +120,89 @@ void AudioPlayer::toggleShuffle()
 QString AudioPlayer::currentFilePath() const
 {
     return m_currentFilePath;
+}
+
+int AudioPlayer::queueIndex() const
+{
+    return m_queueIndex;
+}
+
+int AudioPlayer::queueCount() const
+{
+    return m_queue.size();
+}
+
+void AudioPlayer::setQueue(const QVariantList &tracks, int startIndex)
+{
+    m_queue = tracks;
+    emit queueCountChanged();
+
+    if (m_queue.isEmpty()) {
+        m_queueIndex = -1;
+        emit queueIndexChanged();
+        return;
+    }
+
+    if (startIndex < 0 || startIndex >= m_queue.size()) {
+        startIndex = 0;
+    }
+    playQueueIndex(startIndex);
+}
+
+void AudioPlayer::playQueueIndex(int index)
+{
+    if (index < 0 || index >= m_queue.size()) {
+        return;
+    }
+
+    m_queueIndex = index;
+    emit queueIndexChanged();
+
+    const QVariantMap item = m_queue.at(index).toMap();
+    const QString filePath = item.value(QStringLiteral("filePath")).toString();
+    if (!filePath.isEmpty()) {
+        openFile(QUrl::fromLocalFile(filePath));
+    }
+}
+
+void AudioPlayer::playNext()
+{
+    if (m_queue.isEmpty()) {
+        return;
+    }
+
+    if (m_shuffle) {
+        if (m_queue.size() == 1) {
+            playQueueIndex(0);
+            return;
+        }
+        int nextIndex = m_queueIndex;
+        while (nextIndex == m_queueIndex) {
+            nextIndex = QRandomGenerator::global()->bounded(m_queue.size());
+        }
+        playQueueIndex(nextIndex);
+    } else {
+        const int nextIndex = (m_queueIndex + 1) % m_queue.size();
+        playQueueIndex(nextIndex);
+    }
+}
+
+void AudioPlayer::playPrevious()
+{
+    if (m_queue.isEmpty()) {
+        return;
+    }
+
+    if (position() > 3000) {
+        setPosition(0);
+        return;
+    }
+
+    int prevIndex = m_queueIndex - 1;
+    if (prevIndex < 0) {
+        prevIndex = m_queue.size() - 1;
+    }
+    playQueueIndex(prevIndex);
 }
 
 QString AudioPlayer::trackTitle() const
@@ -201,7 +289,15 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 m_trackTitle = tagTitle;
             }
 
-            m_artist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+            QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+            static const QRegularExpression splitRegex(QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"), QRegularExpression::CaseInsensitiveOption);
+            const QStringList parts = rawArtist.split(splitRegex, Qt::SkipEmptyParts);
+            if (!parts.isEmpty()) {
+                m_artist = parts.first().trimmed();
+            } else {
+                m_artist = rawArtist;
+            }
+
             m_album = QString::fromStdWString(tag->album().toWString()).trimmed();
         }
     }

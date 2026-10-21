@@ -13,6 +13,7 @@ class TrackListModel : public QAbstractListModel
     QML_ELEMENT
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged)
 
 public:
     enum TrackRoles {
@@ -24,7 +25,8 @@ public:
         GenreRole,
         DurationMsRole,
         DurationTextRole,
-        CoverUriRole
+        CoverUriRole,
+        TrackNumberRole
     };
     Q_ENUM(TrackRoles)
 
@@ -35,18 +37,32 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int count() const;
+    QString filterText() const;
+    void setFilterText(const QString &text);
 
     Q_INVOKABLE void reload();
+    Q_INVOKABLE void showAllTracks();
+    Q_INVOKABLE void showAlbumTracks(int albumId);
+    Q_INVOKABLE void showArtistTracks(int artistId);
     Q_INVOKABLE QVariantMap get(int index) const;
+    Q_INVOKABLE QVariantList getAllTracksAsList() const;
 
 signals:
     void countChanged();
+    void filterTextChanged();
 
 private slots:
     void onDatabaseUpdated();
 
 private:
+    void applyFilter();
     static QString formatDuration(qint64 ms);
 
-    QList<TrackRecord> m_tracks;
+    enum class ViewMode { All, Album, Artist };
+    ViewMode m_mode{ViewMode::All};
+    int m_filterId{0};
+    QString m_filterText;
+
+    QList<TrackRecord> m_baseTracks;
+    QList<TrackRecord> m_filteredTracks;
 };

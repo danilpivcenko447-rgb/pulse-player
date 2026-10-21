@@ -65,6 +65,11 @@ target_compile_definitions(MusicPlayer PRIVATE
     TAGLIB_STATIC
 )
 
+# Настройка свойств QML файлов (Theme.qml - синглтон)
+set_source_files_properties(qml/Theme.qml PROPERTIES
+    QT_QML_SINGLETON_TYPE TRUE
+)
+
 # Регистрация модуля QML, исходников C++ и ресурсов
 qt_add_qml_module(MusicPlayer
     URI MusicPlayer
@@ -77,6 +82,10 @@ qt_add_qml_module(MusicPlayer
         src/databasemanager.cpp
         src/tracklistmodel.h
         src/tracklistmodel.cpp
+        src/albumlistmodel.h
+        src/albumlistmodel.cpp
+        src/artistlistmodel.h
+        src/artistlistmodel.cpp
         src/coverimageprovider.h
         src/coverimageprovider.cpp
         src/libraryscanner.h
@@ -84,6 +93,7 @@ qt_add_qml_module(MusicPlayer
         src/foldermodel.h
         src/foldermodel.cpp
     QML_FILES
+        qml/Theme.qml
         qml/Main.qml
 )
 

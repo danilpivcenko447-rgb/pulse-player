@@ -147,8 +147,7 @@ TrackRecord ScannerWorker::parseTrackFile(const QString &filePath, QMap<QString,
         const std::wstring widePath = QDir::toNativeSeparators(filePath).toStdWString();
         TagLib::FileName fileName(widePath.c_str());
 
-        // Ограничиваем область видимости FileRef блоком {}, чтобы дескриптор файла закрылся
-        // до вызова extractEmbeddedCover (иначе на Windows файл заблокирован для повторного открытия)
+        // 1. Чтение основных тегов через FileRef
         {
             TagLib::FileRef fileRef(fileName);
             if (!fileRef.isNull() && fileRef.tag()) {
@@ -161,9 +160,9 @@ TrackRecord ScannerWorker::parseTrackFile(const QString &filePath, QMap<QString,
 
                 QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
 
-                // Разбор исполнителей: разделители feat., ft., ;, &
-                // Запятую НЕ используем по умолчанию
-                static const QRegularExpression splitRegex(QStringLiteral(R"(\s+(?:feat\.?|ft\.?|&)\s+|;|\s*;\s*)"), QRegularExpression::CaseInsensitiveOption);
+                // Разбор исполнителей: разделители feat., ft., featuring, &, ;, а также слэши /
+                // Запятую НЕ используем (для сохранения имен вроде "Tyler, The Creator")
+                static const QRegularExpression splitRegex(QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"), QRegularExpression::CaseInsensitiveOption);
                 const QStringList parts = rawArtist.split(splitRegex, Qt::SkipEmptyParts);
                 if (!parts.isEmpty()) {
                     track.artist = parts.first().trimmed();
@@ -182,17 +181,37 @@ TrackRecord ScannerWorker::parseTrackFile(const QString &filePath, QMap<QString,
             }
         } // fileRef закрыт, файл освобожден
 
-        const QString albumKey = (track.artist + QStringLiteral(" - ") + track.album).trimmed();
+        // 2. Извлечение обложки и album_artist
+        QString mimeType;
+        QByteArray coverBytes = extractEmbeddedCover(filePath, mimeType, track.albumArtist);
 
-        // Если для этого альбома уже сохранена обложка во время текущего сканирования, берем из памяти
+        // Нормализация и валидация
+        if (track.title.trimmed().isEmpty()) {
+            track.title = fileInfo.completeBaseName();
+        }
+        if (track.artist.trimmed().isEmpty()) {
+            track.artist = !track.albumArtist.isEmpty() ? track.albumArtist : QStringLiteral("Неизвестный исполнитель");
+        }
+        if (track.album.trimmed().isEmpty()) {
+            track.album = QStringLiteral("Синглы");
+        }
+        if (track.year < 1900 || track.year > 2099) {
+            track.year = 0;
+        }
+        if (track.trackNumber < 0 || track.trackNumber > 999) {
+            track.trackNumber = 0;
+        }
+        if (track.durationMs < 0 || track.durationMs > 86400000) {
+            track.durationMs = 0;
+        }
+
+        // Ключ кэширования обложки альбома (все песни альбома получают одну и ту же обложку)
+        const QString albumKey = ((!track.albumArtist.isEmpty() ? track.albumArtist : track.artist) + QStringLiteral(" - ") + track.album).trimmed();
+
         if (!albumKey.isEmpty() && albumCoverCache.contains(albumKey)) {
             track.coverCachePath = albumCoverCache.value(albumKey);
         } else {
-            // Извлечение обложки из аудиофайла
-            QString mimeType;
-            QByteArray coverBytes = extractEmbeddedCover(filePath, mimeType);
-
-            // Если встроенной нет — проверяем внешнюю в папке (cover.jpg, folder.jpg и т.д.)
+            // Если встроенной нет — проверяем внешнюю в папке
             if (coverBytes.isEmpty()) {
                 const QString folderPath = fileInfo.absolutePath();
                 const QString extCover = findExternalCover(folderPath);
@@ -204,7 +223,7 @@ TrackRecord ScannerWorker::parseTrackFile(const QString &filePath, QMap<QString,
                 }
             }
 
-            // Сохраняем обложку в кэш и запоминаем для альбома
+            // Сохраняем обложку в кэш
             if (!coverBytes.isEmpty()) {
                 track.coverCachePath = DatabaseManager::instance().saveCoverThumbnail(albumKey, coverBytes);
                 if (!track.coverCachePath.isEmpty() && !albumKey.isEmpty()) {
@@ -221,7 +240,7 @@ TrackRecord ScannerWorker::parseTrackFile(const QString &filePath, QMap<QString,
     return track;
 }
 
-QByteArray ScannerWorker::extractEmbeddedCover(const QString &filePath, QString &mimeType)
+QByteArray ScannerWorker::extractEmbeddedCover(const QString &filePath, QString &mimeType, QString &albumArtist)
 {
     try {
         const QFileInfo fileInfo(filePath);
@@ -233,6 +252,9 @@ QByteArray ScannerWorker::extractEmbeddedCover(const QString &filePath, QString 
             TagLib::MPEG::File f(fileName);
             if (f.isValid() && f.ID3v2Tag()) {
                 const auto &frameMap = f.ID3v2Tag()->frameListMap();
+                if (frameMap.contains("TPE2") && !frameMap["TPE2"].isEmpty()) {
+                    albumArtist = QString::fromStdWString(frameMap["TPE2"].front()->toString().toWString()).trimmed();
+                }
                 if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
                     auto *frame = frameMap["APIC"].front();
                     if (frame && frame->frameID() == "APIC") {
@@ -247,6 +269,14 @@ QByteArray ScannerWorker::extractEmbeddedCover(const QString &filePath, QString 
         } else if (ext == QStringLiteral("flac")) {
             TagLib::FLAC::File f(fileName);
             if (f.isValid()) {
+                if (f.xiphComment()) {
+                    const auto &fieldMap = f.xiphComment()->fieldListMap();
+                    if (fieldMap.contains("ALBUMARTIST") && !fieldMap["ALBUMARTIST"].isEmpty()) {
+                        albumArtist = QString::fromStdWString(fieldMap["ALBUMARTIST"].front().toWString()).trimmed();
+                    } else if (fieldMap.contains("ALBUM ARTIST") && !fieldMap["ALBUM ARTIST"].isEmpty()) {
+                        albumArtist = QString::fromStdWString(fieldMap["ALBUM ARTIST"].front().toWString()).trimmed();
+                    }
+                }
                 const auto &pics = f.pictureList();
                 if (!pics.isEmpty()) {
                     auto *pic = pics.front();
@@ -260,6 +290,11 @@ QByteArray ScannerWorker::extractEmbeddedCover(const QString &filePath, QString 
             TagLib::Ogg::Vorbis::File f(fileName);
             if (f.isValid() && f.tag()) {
                 const auto &fieldMap = f.tag()->fieldListMap();
+                if (fieldMap.contains("ALBUMARTIST") && !fieldMap["ALBUMARTIST"].isEmpty()) {
+                    albumArtist = QString::fromStdWString(fieldMap["ALBUMARTIST"].front().toWString()).trimmed();
+                } else if (fieldMap.contains("ALBUM ARTIST") && !fieldMap["ALBUM ARTIST"].isEmpty()) {
+                    albumArtist = QString::fromStdWString(fieldMap["ALBUM ARTIST"].front().toWString()).trimmed();
+                }
                 if (fieldMap.contains("METADATA_BLOCK_PICTURE") && !fieldMap["METADATA_BLOCK_PICTURE"].isEmpty()) {
                     const auto &field = fieldMap["METADATA_BLOCK_PICTURE"].front();
                     const QByteArray base64Data = QByteArray::fromRawData(field.toCString(), field.size());
@@ -281,6 +316,9 @@ QByteArray ScannerWorker::extractEmbeddedCover(const QString &filePath, QString 
             TagLib::RIFF::WAV::File f(fileName);
             if (f.isValid() && f.ID3v2Tag()) {
                 const auto &frameMap = f.ID3v2Tag()->frameListMap();
+                if (frameMap.contains("TPE2") && !frameMap["TPE2"].isEmpty()) {
+                    albumArtist = QString::fromStdWString(frameMap["TPE2"].front()->toString().toWString()).trimmed();
+                }
                 if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
                     auto *frame = frameMap["APIC"].front();
                     if (frame && frame->frameID() == "APIC") {
@@ -296,6 +334,10 @@ QByteArray ScannerWorker::extractEmbeddedCover(const QString &filePath, QString 
             TagLib::MP4::File f(fileName);
             if (f.isValid() && f.tag()) {
                 const auto &items = f.tag()->itemMap();
+                auto aartIt = items.find("aART");
+                if (aartIt != items.end()) {
+                    albumArtist = QString::fromStdWString(aartIt->second.toStringList().front().toWString()).trimmed();
+                }
                 auto it = items.find("covr");
                 if (it != items.end()) {
                     const auto covrList = it->second.toCoverArtList();

@@ -31,7 +31,7 @@ signals:
 private:
     void scanDirectoryRecursive(const QString &dirPath, QStringList &foundFiles);
     TrackRecord parseTrackFile(const QString &filePath, QMap<QString, QString> &albumCoverCache);
-    QByteArray extractEmbeddedCover(const QString &filePath, QString &mimeType);
+    QByteArray extractEmbeddedCover(const QString &filePath, QString &mimeType, QString &albumArtist);
     QString findExternalCover(const QString &folderPath);
 
     QAtomicInt m_cancelRequested{0};
