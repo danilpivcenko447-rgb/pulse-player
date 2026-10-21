@@ -4031,6 +4031,95 @@ ApplicationWindow {
                         color: Theme.textPrimary
                     }
 
+                    // Карточка: Настройки звука и Crossfade
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: audioSettingsCol.implicitHeight + 28
+                        radius: Theme.radiusLarge
+                        color: Theme.surfaceVariant
+                        border.color: Theme.borderLight
+
+                        ColumnLayout {
+                            id: audioSettingsCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 14
+                            spacing: 12
+
+                            Text {
+                                text: qsTr("Воспроизведение и звук")
+                                font.pixelSize: 16
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+
+                                    Text {
+                                        text: qsTr("Плавный переход между треками (Crossfade)")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Text {
+                                        text: player.crossfadeMs === 0
+                                            ? qsTr("Мягкое затухание/нарастание (180 мс) без щелчков")
+                                            : qsTr("Плавное угасание и наложение треков: %1 сек").arg(player.crossfadeMs / 1000)
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.accent
+                                    }
+                                }
+
+                                RowLayout {
+                                    spacing: 6
+
+                                    Repeater {
+                                        model: [
+                                            { text: qsTr("Выкл"), val: 0 },
+                                            { text: qsTr("1 сек"), val: 1000 },
+                                            { text: qsTr("2 сек"), val: 2000 },
+                                            { text: qsTr("3 сек"), val: 3000 },
+                                            { text: qsTr("4 сек"), val: 4000 }
+                                        ]
+
+                                        delegate: Rectangle {
+                                            width: 58
+                                            height: 30
+                                            radius: Theme.radiusSmall
+                                            color: player.crossfadeMs === modelData.val ? Theme.accent : (cfMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
+                                            border.color: player.crossfadeMs === modelData.val ? Theme.accent : Theme.borderLight
+                                            border.width: 1
+
+                                            MouseArea {
+                                                id: cfMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: player.crossfadeMs = modelData.val
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: modelData.text
+                                                font.pixelSize: 11
+                                                font.bold: player.crossfadeMs === modelData.val
+                                                color: player.crossfadeMs === modelData.val ? "#FFFFFF" : Theme.textSecondary
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.preferredHeight: lyricsSettingsCol.implicitHeight + 28

@@ -5,6 +5,8 @@
 #include <QString>
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QVariantAnimation>
+#include <functional>
 #include <QtQml/qqmlregistration.h>
 #include "playbackqueue.h"
 
@@ -26,6 +28,7 @@ class AudioPlayer : public QObject
     Q_PROPERTY(qint64 position READ position WRITE setPosition NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(int crossfadeMs READ crossfadeMs WRITE setCrossfadeMs NOTIFY crossfadeMsChanged)
     Q_PROPERTY(QString positionText READ positionText NOTIFY positionChanged)
     Q_PROPERTY(QString durationText READ durationText NOTIFY durationChanged)
     Q_PROPERTY(bool hasTrack READ hasTrack NOTIFY hasTrackChanged)
@@ -52,6 +55,8 @@ public:
     qint64 position() const;
     qint64 duration() const;
     float volume() const;
+    int crossfadeMs() const;
+    void setCrossfadeMs(int ms);
     QString positionText() const;
     QString durationText() const;
     bool hasTrack() const;
@@ -115,6 +120,7 @@ signals:
     void positionChanged(qint64 position);
     void durationChanged(qint64 duration);
     void volumeChanged(float volume);
+    void crossfadeMsChanged();
     void hasTrackChanged();
     void shuffleChanged();
     void repeatModeChanged();
@@ -144,6 +150,9 @@ private:
     // Загрузка трека (с возможностью восстановить позицию без автовоспроизведения)
     void loadTrack(const QString &localFilePath, qint64 startPosition = 0, bool autoPlay = false);
 
+    // Плавное изменение громкости (fade in / fade out / crossfade)
+    void fadeVolume(float targetVolume, int durationMs, std::function<void()> onFinished = nullptr);
+
     QMediaPlayer *m_player{nullptr};
     QAudioOutput *m_audioOutput{nullptr};
 
@@ -169,4 +178,8 @@ private:
     qint64 m_pendingRestorePosition{0};
 
     PlaybackQueue m_playbackQueue;
+
+    float m_userVolume{0.7f};
+    int m_crossfadeMs{0};
+    QVariantAnimation m_fadeAnim;
 };

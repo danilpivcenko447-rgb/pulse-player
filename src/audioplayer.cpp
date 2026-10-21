@@ -40,7 +40,9 @@ AudioPlayer::AudioPlayer(QObject *parent)
     // Восстанавливаем сохранённый уровень громкости из QSettings (по умолчанию 0.7f = 70%)
     QSettings settings;
     const float savedVolume = settings.value(QStringLiteral("audio/volume"), 0.7f).toFloat();
-    m_audioOutput->setVolume(qBound(0.0f, savedVolume, 1.0f));
+    m_userVolume = qBound(0.0f, savedVolume, 1.0f);
+    m_crossfadeMs = settings.value(QStringLiteral("audio/crossfadeMs"), 0).toInt();
+    m_audioOutput->setVolume(m_userVolume);
 
     // Отслеживание изменения состояния воспроизведения для фиксации реально сыгранного времени
     connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState state) {
@@ -240,7 +242,14 @@ void AudioPlayer::playNext()
     if (m_playbackQueue.isEmpty()) {
         return;
     }
-    m_playbackQueue.playNext(false);
+    if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
+        const int fadeTime = m_crossfadeMs > 0 ? m_crossfadeMs : 150;
+        fadeVolume(0.0f, fadeTime, [this]() {
+            m_playbackQueue.playNext(false);
+        });
+    } else {
+        m_playbackQueue.playNext(false);
+    }
 }
 
 void AudioPlayer::playPrevious()
@@ -254,7 +263,14 @@ void AudioPlayer::playPrevious()
         return;
     }
 
-    m_playbackQueue.playPrevious();
+    if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
+        const int fadeTime = m_crossfadeMs > 0 ? m_crossfadeMs : 150;
+        fadeVolume(0.0f, fadeTime, [this]() {
+            m_playbackQueue.playPrevious();
+        });
+    } else {
+        m_playbackQueue.playPrevious();
+    }
 }
 
 QString AudioPlayer::trackTitle() const
@@ -577,17 +593,81 @@ void AudioPlayer::setCoverArt(const QByteArray &data, QString mimeType)
     m_hasCover = true;
 }
 
+int AudioPlayer::crossfadeMs() const
+{
+    return m_crossfadeMs;
+}
+
+void AudioPlayer::setCrossfadeMs(int ms)
+{
+    const int clamped = qBound(0, ms, 5000);
+    if (m_crossfadeMs != clamped) {
+        m_crossfadeMs = clamped;
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/crossfadeMs"), m_crossfadeMs);
+        emit crossfadeMsChanged();
+    }
+}
+
+void AudioPlayer::fadeVolume(float targetVolume, int durationMs, std::function<void()> onFinished)
+{
+    m_fadeAnim.stop();
+    m_fadeAnim.disconnect();
+
+    if (durationMs <= 0 || !m_audioOutput) {
+        if (m_audioOutput) {
+            m_audioOutput->setVolume(targetVolume);
+        }
+        if (onFinished) onFinished();
+        return;
+    }
+
+    m_fadeAnim.setStartValue(m_audioOutput->volume());
+    m_fadeAnim.setEndValue(targetVolume);
+    m_fadeAnim.setDuration(durationMs);
+    m_fadeAnim.setEasingCurve(QEasingCurve::InOutQuad);
+
+    connect(&m_fadeAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant &val) {
+        if (m_audioOutput) {
+            m_audioOutput->setVolume(val.toFloat());
+        }
+    });
+
+    if (onFinished) {
+        connect(&m_fadeAnim, &QVariantAnimation::finished, this, [onFinished]() {
+            onFinished();
+        });
+    }
+
+    m_fadeAnim.start();
+}
+
 void AudioPlayer::play()
 {
     if (m_player) {
-        m_player->play();
+        if (m_player->playbackState() != QMediaPlayer::PlayingState) {
+            m_fadeAnim.stop();
+            if (m_audioOutput) {
+                m_audioOutput->setVolume(0.0f);
+            }
+            m_player->play();
+            fadeVolume(m_userVolume, m_crossfadeMs > 0 ? m_crossfadeMs : 180);
+        }
     }
 }
 
 void AudioPlayer::pause()
 {
-    if (m_player) {
-        m_player->pause();
+    if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
+        const int fadeTime = m_crossfadeMs > 0 ? qMin(m_crossfadeMs, 400) : 150;
+        fadeVolume(0.0f, fadeTime, [this]() {
+            if (m_player) {
+                m_player->pause();
+                if (m_audioOutput) {
+                    m_audioOutput->setVolume(m_userVolume);
+                }
+            }
+        });
     }
 }
 
@@ -689,6 +769,8 @@ void AudioPlayer::setVolume(float volume)
     }
 
     const float clampedVolume = qBound(0.0f, volume, 1.0f);
+    m_userVolume = clampedVolume;
+    m_fadeAnim.stop();
     m_audioOutput->setVolume(clampedVolume);
 
     // Сохраняем громкость в настройки приложения
