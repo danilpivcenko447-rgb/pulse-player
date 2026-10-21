@@ -78,6 +78,8 @@ public:
     Q_INVOKABLE void setRating(int rating);
     Q_INVOKABLE void setTrackRating(int trackId, int rating);
     Q_INVOKABLE QString formatTime(qint64 milliseconds) const;
+    Q_INVOKABLE void saveSession();
+    Q_INVOKABLE void restoreSession();
 
 public slots:
     // Открытие аудиофайла по URL
@@ -134,6 +136,9 @@ private:
     // Вспомогательный метод установки обложки из сырых байтов
     void setCoverArt(const QByteArray &data, QString mimeType);
 
+    // Загрузка трека (с возможностью восстановить позицию без автовоспроизведения)
+    void loadTrack(const QString &localFilePath, qint64 startPosition = 0, bool autoPlay = false);
+
     QMediaPlayer *m_player{nullptr};
     QAudioOutput *m_audioOutput{nullptr};
 
@@ -155,6 +160,8 @@ private:
     QString m_playbackSource{QStringLiteral("library")};
     QElapsedTimer m_activePlayTimer;
     bool m_hasActivePlaySession{false};
+    bool m_isRestoringSession{false};
+    qint64 m_pendingRestorePosition{0};
 
     PlaybackQueue m_playbackQueue;
 };

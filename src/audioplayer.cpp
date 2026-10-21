@@ -10,6 +10,11 @@
 #include <QSettings>
 #include <QThreadPool>
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QCoreApplication>
+#include <QTimer>
 
 // Заголовочные файлы TagLib для извлечения тегов и метаданных
 #include <tag.h>
@@ -56,6 +61,10 @@ AudioPlayer::AudioPlayer(QObject *parent)
 
     // Отслеживание общей длительности трека
     connect(m_player, &QMediaPlayer::durationChanged, this, [this](qint64 duration) {
+        if (m_pendingRestorePosition > 0 && duration > 0) {
+            setPosition(m_pendingRestorePosition);
+            m_pendingRestorePosition = 0;
+        }
         emit durationChanged(duration);
     });
 
@@ -78,9 +87,23 @@ AudioPlayer::AudioPlayer(QObject *parent)
     connect(&m_playbackQueue, &PlaybackQueue::currentTrackChanged, this, [this](const QVariantMap &item) {
         const QString filePath = item.value(QStringLiteral("filePath")).toString();
         if (!filePath.isEmpty()) {
-            openFile(QUrl::fromLocalFile(filePath));
+            if (m_isRestoringSession) {
+                loadTrack(filePath, m_pendingRestorePosition, false);
+            } else {
+                openFile(QUrl::fromLocalFile(filePath));
+            }
         }
     });
+
+    // Сохранение сессии при нормальном завершении приложения
+    if (qApp) {
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() {
+            saveSession();
+        });
+    }
+
+    // Восстановление предыдущей сессии воспроизведения после инициализации UI
+    QTimer::singleShot(50, this, &AudioPlayer::restoreSession);
 
     // Синхронизация рейтинга трека из базы данных
     connect(&DatabaseManager::instance(), &DatabaseManager::trackRatingChanged, this, [this](int trackId, int rating) {
@@ -104,6 +127,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
 
 AudioPlayer::~AudioPlayer()
 {
+    saveSession();
     flushCurrentPlaySession(true);
 }
 
@@ -264,22 +288,90 @@ void AudioPlayer::openFile(const QUrl &fileUrl)
     }
 
     const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+    loadTrack(localPath, 0, true);
+}
+
+void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, bool autoPlay)
+{
+    if (localFilePath.isEmpty()) {
+        return;
+    }
 
     // 1. Сначала читаем метаданные через TagLib (заполняются trackTitle, artist, album, duration, обложка)
-    readMetadata(localPath);
+    readMetadata(localFilePath);
 
     // 2. Только после заполнения всех метаданных обновляем путь к треку и эмитим сигнал
-    m_currentFilePath = localPath;
+    m_currentFilePath = localFilePath;
     emit currentFilePathChanged();
 
     // 3. Передаём источник плееру
-    m_player->setSource(fileUrl);
+    m_player->setSource(QUrl::fromLocalFile(localFilePath));
 
     m_hasTrack = true;
     emit hasTrackChanged();
 
-    // Запускаем воспроизведение
-    play();
+    if (startPosition > 0) {
+        m_pendingRestorePosition = startPosition;
+    }
+
+    if (autoPlay) {
+        play();
+    } else {
+        m_player->pause();
+    }
+}
+
+void AudioPlayer::saveSession()
+{
+    if (m_currentFilePath.isEmpty() && m_playbackQueue.isEmpty()) {
+        return;
+    }
+
+    QSettings settings;
+    settings.setValue(QStringLiteral("session/lastFilePath"), m_currentFilePath);
+    settings.setValue(QStringLiteral("session/lastPosition"), position());
+    settings.setValue(QStringLiteral("session/shuffle"), m_playbackQueue.isShuffle());
+    settings.setValue(QStringLiteral("session/repeatMode"), static_cast<int>(m_playbackQueue.repeatMode()));
+    settings.setValue(QStringLiteral("session/queueIndex"), m_playbackQueue.currentIndex());
+
+    const QVariantList tracks = m_playbackQueue.tracks();
+    const int maxSaved = qMin(tracks.size(), 500);
+    QJsonArray array;
+    for (int i = 0; i < maxSaved; ++i) {
+        array.append(QJsonObject::fromVariantMap(tracks.at(i).toMap()));
+    }
+    settings.setValue(QStringLiteral("session/queueJson"), QJsonDocument(array).toJson(QJsonDocument::Compact));
+}
+
+void AudioPlayer::restoreSession()
+{
+    QSettings settings;
+    const QString lastFile = settings.value(QStringLiteral("session/lastFilePath")).toString();
+    const qint64 lastPos = settings.value(QStringLiteral("session/lastPosition"), 0).toLongLong();
+    const bool shuffle = settings.value(QStringLiteral("session/shuffle"), false).toBool();
+    const int repeat = settings.value(QStringLiteral("session/repeatMode"), 0).toInt();
+    const int queueIndex = settings.value(QStringLiteral("session/queueIndex"), 0).toInt();
+    const QByteArray queueJson = settings.value(QStringLiteral("session/queueJson")).toByteArray();
+
+    m_playbackQueue.setShuffle(shuffle);
+    m_playbackQueue.setRepeatMode(static_cast<PlaybackQueue::RepeatMode>(repeat));
+
+    QVariantList restoredQueue;
+    if (!queueJson.isEmpty()) {
+        const QJsonDocument doc = QJsonDocument::fromJson(queueJson);
+        if (doc.isArray()) {
+            restoredQueue = doc.array().toVariantList();
+        }
+    }
+
+    if (!restoredQueue.isEmpty()) {
+        m_isRestoringSession = true;
+        m_pendingRestorePosition = lastPos;
+        m_playbackQueue.setTracks(restoredQueue, queueIndex);
+        m_isRestoringSession = false;
+    } else if (!lastFile.isEmpty() && QFile::exists(lastFile)) {
+        loadTrack(lastFile, lastPos, false);
+    }
 }
 
 void AudioPlayer::playTrack(const QString &localFilePath)

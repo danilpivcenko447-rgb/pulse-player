@@ -124,6 +124,10 @@ ApplicationWindow {
         }
     }
 
+    Component.onDestruction: {
+        player.saveSession();
+    }
+
     // Системный диалог выбора отдельного файла
     FileDialog {
         id: fileDialog
