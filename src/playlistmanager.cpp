@@ -3,6 +3,12 @@
 #include <QFileInfo>
 #include <QDate>
 #include <QRandomGenerator>
+#include <QFile>
+#include <QTextStream>
+#include <QDir>
+#include <QStringConverter>
+#include <tag.h>
+#include <fileref.h>
 
 PlaylistManager::PlaylistManager(QObject *parent)
     : QObject(parent)
@@ -241,4 +247,115 @@ int PlaylistManager::createPlaylist(const QString &name)
         emit playlistsChanged();
     }
     return newId;
+}
+
+bool PlaylistManager::exportPlaylistToM3u(int playlistId, const QUrl &fileUrl)
+{
+    QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+    if (localPath.isEmpty()) {
+        return false;
+    }
+
+    QFile file(localPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        qWarning() << "Failed to open M3U file for writing:" << localPath;
+        return false;
+    }
+
+    QTextStream out(&file);
+    out.setEncoding(QStringConverter::Utf8);
+    out << "#EXTM3U\n";
+
+    const auto items = DatabaseManager::instance().getPlaylistTracks(playlistId);
+    for (const auto &item : items) {
+        const TrackRecord &t = item.track;
+        const int sec = static_cast<int>(t.durationMs / 1000);
+        const QString artist = t.artist.isEmpty() ? QStringLiteral("Unknown") : t.artist;
+        const QString title = t.title.isEmpty() ? QFileInfo(t.filePath).completeBaseName() : t.title;
+        out << QStringLiteral("#EXTINF:%1,%2 - %3\n").arg(sec).arg(artist, title);
+        out << QDir::toNativeSeparators(t.filePath) << "\n";
+    }
+
+    file.close();
+    return true;
+}
+
+int PlaylistManager::importPlaylistFromM3u(const QUrl &fileUrl)
+{
+    QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+    if (localPath.isEmpty() || !QFile::exists(localPath)) {
+        return -1;
+    }
+
+    QFile file(localPath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        qWarning() << "Failed to open M3U file for reading:" << localPath;
+        return -1;
+    }
+
+    const QFileInfo playlistFileInfo(localPath);
+    const QDir playlistDir = playlistFileInfo.dir();
+    QString playlistName = playlistFileInfo.completeBaseName();
+    if (playlistName.isEmpty()) {
+        playlistName = QStringLiteral("Импортированный плейлист");
+    }
+
+    const int playlistId = DatabaseManager::instance().createPlaylist(playlistName, false);
+    if (playlistId <= 0) {
+        return -1;
+    }
+
+    QTextStream in(&file);
+    in.setEncoding(QStringConverter::Utf8);
+
+    while (!in.atEnd()) {
+        QString line = in.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) {
+            continue;
+        }
+
+        // line - это путь к треку (абсолютный или относительный к плейлисту)
+        QString trackPath = line;
+        if (QFileInfo(trackPath).isRelative()) {
+            trackPath = playlistDir.absoluteFilePath(trackPath);
+        }
+        trackPath = QDir::cleanPath(trackPath);
+
+        if (!QFile::exists(trackPath)) {
+            continue;
+        }
+
+        TrackRecord tr = DatabaseManager::instance().getTrackByPath(trackPath);
+        if (tr.id <= 0) {
+            tr.filePath = trackPath;
+            const std::wstring widePath = QDir::toNativeSeparators(trackPath).toStdWString();
+            TagLib::FileName tagFileName(widePath.c_str());
+            TagLib::FileRef fileRef(tagFileName);
+            if (!fileRef.isNull()) {
+                if (fileRef.tag()) {
+                    TagLib::Tag *tag = fileRef.tag();
+                    tr.title = QString::fromStdWString(tag->title().toWString()).trimmed();
+                    tr.artist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+                    tr.album = QString::fromStdWString(tag->album().toWString()).trimmed();
+                    tr.year = static_cast<int>(tag->year());
+                    tr.trackNumber = static_cast<int>(tag->track());
+                }
+                if (fileRef.audioProperties()) {
+                    tr.durationMs = fileRef.audioProperties()->lengthInMilliseconds();
+                }
+            }
+            if (tr.title.isEmpty()) {
+                tr.title = QFileInfo(trackPath).completeBaseName();
+            }
+            tr.id = DatabaseManager::instance().insertOrUpdateTrack(tr);
+        }
+
+        if (tr.id > 0) {
+            DatabaseManager::instance().addTrackToPlaylist(playlistId, tr.id);
+        }
+    }
+
+    file.close();
+    emit playlistsChanged();
+    return playlistId;
 }

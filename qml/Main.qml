@@ -239,6 +239,43 @@ ApplicationWindow {
         onAccepted: lyricsManager.saveLrcToFile(selectedFile)
     }
 
+    // Диалог экспорта плейлиста в файл .m3u8
+    FileDialog {
+        id: exportPlaylistDialog
+        title: qsTr("Экспорт плейлиста в .m3u8")
+        nameFilters: [
+            qsTr("Файлы плейлистов (*.m3u8 *.m3u)"),
+            qsTr("Все файлы (*.*)")
+        ]
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "m3u8"
+        property int playlistIdToExport: 1
+        onAccepted: {
+            if (playlistManager.exportPlaylistToM3u(playlistIdToExport, selectedFile)) {
+                dailyPlaylistSection.statusMessage = qsTr("✓ Плейлист успешно экспортирован в .m3u8!");
+                statusTimer.restart();
+            }
+        }
+    }
+
+    // Диалог импорта плейлиста из файла .m3u8
+    FileDialog {
+        id: importPlaylistDialog
+        title: qsTr("Импорт плейлиста из .m3u8 / .m3u")
+        nameFilters: [
+            qsTr("Файлы плейлистов (*.m3u8 *.m3u)"),
+            qsTr("Все файлы (*.*)")
+        ]
+        fileMode: FileDialog.OpenFile
+        onAccepted: {
+            var newId = playlistManager.importPlaylistFromM3u(selectedFile);
+            if (newId > 0) {
+                dailyPlaylistSection.statusMessage = qsTr("✓ Плейлист успешно импортирован!");
+                statusTimer.restart();
+            }
+        }
+    }
+
     Component.onCompleted: {
         if (folderModel.count > 0) {
             scanner.rescanAll();
@@ -4596,6 +4633,51 @@ ApplicationWindow {
                                     }
                                     background: Rectangle {
                                         implicitWidth: 34
+                                        implicitHeight: 34
+                                        radius: Theme.radiusMedium
+                                        color: Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+
+                                Button {
+                                    text: qsTr("📤 Экспорт")
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Экспортировать в файл .m3u8")
+                                    onClicked: {
+                                        exportPlaylistDialog.playlistIdToExport = 1;
+                                        exportPlaylistDialog.open();
+                                    }
+                                    contentItem: Text {
+                                        text: qsTr("📤 Экспорт")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textPrimary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 90
+                                        implicitHeight: 34
+                                        radius: Theme.radiusMedium
+                                        color: Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+
+                                Button {
+                                    text: qsTr("📥 Импорт")
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Импортировать плейлист из файла .m3u8 / .m3u")
+                                    onClicked: importPlaylistDialog.open()
+                                    contentItem: Text {
+                                        text: qsTr("📥 Импорт")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textPrimary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 90
                                         implicitHeight: 34
                                         radius: Theme.radiusMedium
                                         color: Theme.surface

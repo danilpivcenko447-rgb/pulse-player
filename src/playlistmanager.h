@@ -62,6 +62,12 @@ public:
     // Создание нового пользовательского плейлиста
     Q_INVOKABLE int createPlaylist(const QString &name);
 
+    // Экспорт плейлиста в стандартный формат .m3u8
+    Q_INVOKABLE bool exportPlaylistToM3u(int playlistId, const QUrl &fileUrl);
+
+    // Импорт плейлиста из файла .m3u / .m3u8
+    Q_INVOKABLE int importPlaylistFromM3u(const QUrl &fileUrl);
+
 signals:
     void dailyPlaylistChanged();
     void playlistsChanged();
