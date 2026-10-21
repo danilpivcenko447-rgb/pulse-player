@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QCoreApplication>
 #include <QTimer>
+#include <QProcess>
 
 // Заголовочные файлы TagLib для извлечения тегов и метаданных
 #include <tag.h>
@@ -814,4 +815,86 @@ void AudioPlayer::handleDroppedUrls(const QList<QUrl> &urls)
     // Запускаем воспроизведение первого перетащенного трека и устанавливаем всю очередь
     setQueue(queueTracks, 0);
 }
+
+void AudioPlayer::playNextInQueue(const QVariantMap &track)
+{
+    if (track.isEmpty()) return;
+    const int curIdx = m_playbackQueue.currentIndex();
+    if (curIdx >= 0 && curIdx < m_playbackQueue.count()) {
+        m_playbackQueue.insertTrack(curIdx + 1, track);
+    } else {
+        m_playbackQueue.addTrack(track);
+    }
+}
+
+void AudioPlayer::addToQueue(const QVariantMap &track)
+{
+    if (track.isEmpty()) return;
+    m_playbackQueue.addTrack(track);
+}
+
+void AudioPlayer::showInExplorer(const QString &localFilePath)
+{
+    if (localFilePath.isEmpty()) return;
+    const QString nativePath = QDir::toNativeSeparators(localFilePath);
+    // Открываем проводник с фокусом и выделением файла
+    QProcess::startDetached(QStringLiteral("explorer.exe"), { QStringLiteral("/select,"), nativePath });
+}
+
+QVariantMap AudioPlayer::getTrackProperties(const QString &localFilePath)
+{
+    QVariantMap result;
+    if (localFilePath.isEmpty() || !QFile::exists(localFilePath)) {
+        return result;
+    }
+
+    const QFileInfo fi(localFilePath);
+    result[QStringLiteral("filePath")] = QDir::toNativeSeparators(localFilePath);
+    result[QStringLiteral("fileName")] = fi.fileName();
+    result[QStringLiteral("format")] = fi.suffix().toUpper();
+
+    // Размер файла
+    const qint64 bytes = fi.size();
+    if (bytes >= 1024 * 1024) {
+        result[QStringLiteral("fileSizeText")] = QStringLiteral("%1 МБ").arg(QString::number(bytes / (1024.0 * 1024.0), 'f', 2));
+    } else {
+        result[QStringLiteral("fileSizeText")] = QStringLiteral("%1 КБ").arg(QString::number(bytes / 1024.0, 'f', 1));
+    }
+
+    result[QStringLiteral("lastModified")] = fi.lastModified().toString(QStringLiteral("dd.MM.yyyy hh:mm"));
+
+    // Извлекаем свойства аудио через TagLib
+    const std::wstring widePath = QDir::toNativeSeparators(localFilePath).toStdWString();
+    TagLib::FileName fileName(widePath.c_str());
+    TagLib::FileRef fileRef(fileName);
+
+    if (!fileRef.isNull()) {
+        if (fileRef.tag()) {
+            TagLib::Tag *tag = fileRef.tag();
+            result[QStringLiteral("title")] = QString::fromStdWString(tag->title().toWString()).trimmed();
+            result[QStringLiteral("artist")] = QString::fromStdWString(tag->artist().toWString()).trimmed();
+            result[QStringLiteral("album")] = QString::fromStdWString(tag->album().toWString()).trimmed();
+            result[QStringLiteral("genre")] = QString::fromStdWString(tag->genre().toWString()).trimmed();
+            result[QStringLiteral("year")] = static_cast<int>(tag->year());
+            result[QStringLiteral("trackNumber")] = static_cast<int>(tag->track());
+        }
+        if (fileRef.audioProperties()) {
+            TagLib::AudioProperties *props = fileRef.audioProperties();
+            const int durMs = props->lengthInMilliseconds();
+            result[QStringLiteral("durationText")] = formatTime(durMs);
+            result[QStringLiteral("bitrate")] = QStringLiteral("%1 кбит/с").arg(props->bitrate());
+            result[QStringLiteral("sampleRate")] = QStringLiteral("%1 Гц").arg(props->sampleRate());
+            result[QStringLiteral("channels")] = QStringLiteral("%1 (%2)")
+                .arg(props->channels())
+                .arg(props->channels() == 2 ? QStringLiteral("Стерео") : (props->channels() == 1 ? QStringLiteral("Моно") : QStringLiteral("Многоканальный")));
+        }
+    }
+
+    if (result.value(QStringLiteral("title")).toString().isEmpty()) {
+        result[QStringLiteral("title")] = fi.completeBaseName();
+    }
+
+    return result;
+}
+
 

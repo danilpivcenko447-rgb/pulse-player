@@ -179,6 +179,7 @@ public:
     QList<PlaylistRecord> getAllPlaylists(bool includeSystem = true) const;
     bool deletePlaylist(int playlistId);
     bool setPlaylistTracks(int playlistId, const QList<QPair<int, QString>> &trackReasons);
+    bool addTrackToPlaylist(int playlistId, int trackId);
     QList<PlaylistTrackRecord> getPlaylistTracks(int playlistId) const;
     int duplicatePlaylist(int sourcePlaylistId, const QString &newName);
 

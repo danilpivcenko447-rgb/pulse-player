@@ -56,6 +56,12 @@ public:
     // Удаление пользовательского плейлиста
     Q_INVOKABLE bool deleteUserPlaylist(int playlistId);
 
+    // Добавление трека в плейлист
+    Q_INVOKABLE bool addTrackToPlaylist(int playlistId, int trackId);
+
+    // Создание нового пользовательского плейлиста
+    Q_INVOKABLE int createPlaylist(const QString &name);
+
 signals:
     void dailyPlaylistChanged();
     void playlistsChanged();

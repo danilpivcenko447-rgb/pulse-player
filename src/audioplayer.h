@@ -81,6 +81,10 @@ public:
     Q_INVOKABLE void saveSession();
     Q_INVOKABLE void restoreSession();
     Q_INVOKABLE void handleDroppedUrls(const QList<QUrl> &urls);
+    Q_INVOKABLE void playNextInQueue(const QVariantMap &track);
+    Q_INVOKABLE void addToQueue(const QVariantMap &track);
+    Q_INVOKABLE void showInExplorer(const QString &localFilePath);
+    Q_INVOKABLE QVariantMap getTrackProperties(const QString &localFilePath);
 
 public slots:
     // Открытие аудиофайла по URL

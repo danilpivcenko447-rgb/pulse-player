@@ -224,3 +224,21 @@ QString PlaylistManager::formatDuration(qint64 ms)
         .arg(minutes, 2, 10, QLatin1Char('0'))
         .arg(seconds, 2, 10, QLatin1Char('0'));
 }
+
+bool PlaylistManager::addTrackToPlaylist(int playlistId, int trackId)
+{
+    const bool ok = DatabaseManager::instance().addTrackToPlaylist(playlistId, trackId);
+    if (ok) {
+        emit playlistsChanged();
+    }
+    return ok;
+}
+
+int PlaylistManager::createPlaylist(const QString &name)
+{
+    const int newId = DatabaseManager::instance().createPlaylist(name, false);
+    if (newId > 0) {
+        emit playlistsChanged();
+    }
+    return newId;
+}

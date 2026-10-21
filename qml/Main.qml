@@ -154,6 +154,362 @@ ApplicationWindow {
         }
     }
 
+    // ================== ГЛОБАЛЬНОЕ КОНТЕКСТНОЕ МЕНЮ ТРЕКА (ПКМ) ==================
+    Menu {
+        id: trackContextMenu
+        property var targetTrack: null
+
+        function openForTrack(trackData, xPos, yPos) {
+            targetTrack = trackData;
+            popup(xPos, yPos);
+        }
+
+        background: Rectangle {
+            implicitWidth: 230
+            color: Theme.surface
+            border.color: Theme.borderLight
+            border.width: 1
+            radius: Theme.radiusMedium
+        }
+
+        delegate: MenuItem {
+            id: menuItem
+            implicitWidth: 230
+            implicitHeight: 34
+
+            contentItem: Text {
+                text: menuItem.text
+                font.pixelSize: Theme.fontBody
+                color: menuItem.highlighted ? Theme.accent : Theme.textPrimary
+                verticalAlignment: Text.AlignVCenter
+                leftPadding: 12
+                rightPadding: 12
+            }
+
+            background: Rectangle {
+                radius: Theme.radiusSmall
+                color: menuItem.highlighted ? Theme.surfaceHover : "transparent"
+            }
+        }
+
+        Action {
+            text: qsTr("▶ Воспроизвести сейчас")
+            onTriggered: {
+                if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
+                    player.playTrack(trackContextMenu.targetTrack.filePath);
+                }
+            }
+        }
+
+        Action {
+            text: qsTr("⏭ Воспроизвести следующим")
+            onTriggered: {
+                if (trackContextMenu.targetTrack) {
+                    player.playNextInQueue(trackContextMenu.targetTrack);
+                }
+            }
+        }
+
+        Action {
+            text: qsTr("➕ Добавить в очередь")
+            onTriggered: {
+                if (trackContextMenu.targetTrack) {
+                    player.addToQueue(trackContextMenu.targetTrack);
+                }
+            }
+        }
+
+        MenuSeparator {
+            contentItem: Rectangle {
+                implicitWidth: parent.width
+                implicitHeight: 1
+                color: Theme.divider
+            }
+        }
+
+        Action {
+            text: qsTr("📁 Добавить в плейлист...")
+            onTriggered: {
+                if (trackContextMenu.targetTrack) {
+                    addToPlaylistDialog.trackToAdd = trackContextMenu.targetTrack;
+                    addToPlaylistDialog.open();
+                }
+            }
+        }
+
+        MenuSeparator {
+            contentItem: Rectangle {
+                implicitWidth: parent.width
+                implicitHeight: 1
+                color: Theme.divider
+            }
+        }
+
+        Action {
+            text: qsTr("📂 Показать в Проводнике")
+            onTriggered: {
+                if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
+                    player.showInExplorer(trackContextMenu.targetTrack.filePath);
+                }
+            }
+        }
+
+        Action {
+            text: qsTr("ℹ Свойства файла...")
+            onTriggered: {
+                if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
+                    propertiesDialog.trackData = player.getTrackProperties(trackContextMenu.targetTrack.filePath);
+                    propertiesDialog.open();
+                }
+            }
+        }
+    }
+
+    // Диалог добавления трека в плейлист
+    Dialog {
+        id: addToPlaylistDialog
+        property var trackToAdd: null
+        title: qsTr("Добавить в плейлист")
+        anchors.centerIn: parent
+        modal: true
+        width: 360
+        standardButtons: Dialog.Close
+
+        background: Rectangle {
+            color: Theme.surface
+            border.color: Theme.borderLight
+            border.width: 1
+            radius: Theme.radiusLarge
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Text {
+                text: addToPlaylistDialog.trackToAdd ? (addToPlaylistDialog.trackToAdd.title || "") : ""
+                font.pixelSize: Theme.fontBody
+                font.bold: true
+                color: Theme.textPrimary
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+
+            // Быстрое создание нового плейлиста
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                TextField {
+                    id: newPlaylistInput
+                    placeholderText: qsTr("Имя нового плейлиста...")
+                    Layout.fillWidth: true
+                    color: Theme.textPrimary
+                    background: Rectangle {
+                        color: Theme.surfaceVariant
+                        radius: Theme.radiusSmall
+                        border.color: newPlaylistInput.activeFocus ? Theme.accent : Theme.borderLight
+                    }
+                }
+
+                Button {
+                    text: qsTr("Создать")
+                    enabled: newPlaylistInput.text.trim().length > 0
+                    onClicked: {
+                        var newId = playlistManager.createPlaylist(newPlaylistInput.text.trim());
+                        if (newId > 0 && addToPlaylistDialog.trackToAdd && addToPlaylistDialog.trackToAdd.id > 0) {
+                            playlistManager.addTrackToPlaylist(newId, addToPlaylistDialog.trackToAdd.id);
+                        }
+                        newPlaylistInput.text = "";
+                        addToPlaylistDialog.close();
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: Theme.divider
+            }
+
+            Text {
+                text: qsTr("Существующие плейлисты:")
+                font.pixelSize: Theme.fontCaption
+                color: Theme.textSecondary
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(200, Math.max(40, count * 36))
+                clip: true
+                model: playlistManager.allPlaylists
+
+                delegate: Rectangle {
+                    width: parent ? parent.width : 300
+                    height: 34
+                    radius: Theme.radiusSmall
+                    color: plItemMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+                    MouseArea {
+                        id: plItemMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (addToPlaylistDialog.trackToAdd && addToPlaylistDialog.trackToAdd.id > 0) {
+                                playlistManager.addTrackToPlaylist(modelData.id, addToPlaylistDialog.trackToAdd.id);
+                            }
+                            addToPlaylistDialog.close();
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+
+                        Text {
+                            text: "🎵 " + (modelData.name || "")
+                            font.pixelSize: Theme.fontBody
+                            color: Theme.textPrimary
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            text: qsTr("%1 тр.").arg(modelData.trackCount || 0)
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.textTertiary
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Диалог детальных свойств аудиофайла
+    Dialog {
+        id: propertiesDialog
+        property var trackData: null
+        title: qsTr("Свойства аудиофайла")
+        anchors.centerIn: parent
+        modal: true
+        width: 480
+        standardButtons: Dialog.Close
+
+        background: Rectangle {
+            color: Theme.surface
+            border.color: Theme.borderLight
+            border.width: 1
+            radius: Theme.radiusLarge
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            RowLayout {
+                spacing: 12
+                Layout.fillWidth: true
+
+                Rectangle {
+                    width: 50
+                    height: 50
+                    radius: Theme.radiusMedium
+                    color: Theme.surfaceVariant
+                    border.color: Theme.borderLight
+                    border.width: 1
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: propertiesDialog.trackData ? (propertiesDialog.trackData.format || "MP3") : "🎵"
+                        font.pixelSize: 14
+                        font.bold: true
+                        color: Theme.accent
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Text {
+                        text: propertiesDialog.trackData ? (propertiesDialog.trackData.title || "") : ""
+                        font.pixelSize: Theme.fontSubtitle
+                        font.bold: true
+                        color: Theme.textPrimary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        text: propertiesDialog.trackData ? (propertiesDialog.trackData.artist || qsTr("Неизвестный исполнитель")) : ""
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: Theme.divider
+            }
+
+            GridLayout {
+                columns: 2
+                columnSpacing: 16
+                rowSpacing: 6
+                Layout.fillWidth: true
+
+                Text { text: qsTr("Альбом:"); color: Theme.textTertiary; font.pixelSize: Theme.fontCaption }
+                Text { text: propertiesDialog.trackData ? (propertiesDialog.trackData.album || "—") : "—"; color: Theme.textPrimary; font.pixelSize: Theme.fontCaption; elide: Text.ElideRight; Layout.fillWidth: true }
+
+                Text { text: qsTr("Длительность:"); color: Theme.textTertiary; font.pixelSize: Theme.fontCaption }
+                Text { text: propertiesDialog.trackData ? (propertiesDialog.trackData.durationText || "—") : "—"; color: Theme.textPrimary; font.pixelSize: Theme.fontCaption }
+
+                Text { text: qsTr("Формат / Битрейт:"); color: Theme.textTertiary; font.pixelSize: Theme.fontCaption }
+                Text { text: propertiesDialog.trackData ? (propertiesDialog.trackData.format + "  •  " + propertiesDialog.trackData.bitrate) : "—"; color: Theme.textPrimary; font.pixelSize: Theme.fontCaption }
+
+                Text { text: qsTr("Частота / Каналы:"); color: Theme.textTertiary; font.pixelSize: Theme.fontCaption }
+                Text { text: propertiesDialog.trackData ? (propertiesDialog.trackData.sampleRate + "  •  " + propertiesDialog.trackData.channels) : "—"; color: Theme.textPrimary; font.pixelSize: Theme.fontCaption }
+
+                Text { text: qsTr("Размер файла:"); color: Theme.textTertiary; font.pixelSize: Theme.fontCaption }
+                Text { text: propertiesDialog.trackData ? (propertiesDialog.trackData.fileSizeText || "—") : "—"; color: Theme.textPrimary; font.pixelSize: Theme.fontCaption }
+
+                Text { text: qsTr("Изменён:"); color: Theme.textTertiary; font.pixelSize: Theme.fontCaption }
+                Text { text: propertiesDialog.trackData ? (propertiesDialog.trackData.lastModified || "—") : "—"; color: Theme.textPrimary; font.pixelSize: Theme.fontCaption }
+
+                Text { text: qsTr("Путь к файлу:"); color: Theme.textTertiary; font.pixelSize: Theme.fontCaption }
+                TextEdit {
+                    text: propertiesDialog.trackData ? (propertiesDialog.trackData.filePath || "") : ""
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontCaption
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.WrapAnywhere
+                    Layout.fillWidth: true
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: Theme.divider
+            }
+
+            Button {
+                text: qsTr("📂 Открыть папку с файлом в Проводнике")
+                Layout.alignment: Qt.AlignRight
+                onClicked: {
+                    if (propertiesDialog.trackData && propertiesDialog.trackData.filePath) {
+                        player.showInExplorer(propertiesDialog.trackData.filePath);
+                    }
+                }
+            }
+        }
+    }
+
     // Диалог подтверждения очистки истории прослушиваний
     Dialog {
         id: clearStatsConfirmDialog
@@ -934,12 +1290,18 @@ ApplicationWindow {
                                 id: trackRowMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                // Двойной клик запускает воспроизведение с формированием очереди из текущего списка
-                                onDoubleClicked: {
-                                    player.setQueue(trackModel.getAllTracksAsList(), index);
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onDoubleClicked: (mouse) => {
+                                    if (mouse.button === Qt.LeftButton) {
+                                        player.setQueue(trackModel.getAllTracksAsList(), index);
+                                    }
                                 }
-                                onClicked: {
-                                    player.setQueue(trackModel.getAllTracksAsList(), index);
+                                onClicked: (mouse) => {
+                                    if (mouse.button === Qt.RightButton) {
+                                        trackContextMenu.openForTrack(trackModel.get(index), mouse.x, mouse.y);
+                                    } else {
+                                        player.setQueue(trackModel.getAllTracksAsList(), index);
+                                    }
                                 }
                             }
 
@@ -1270,11 +1632,18 @@ ApplicationWindow {
                                     id: albumTrackRowMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    onDoubleClicked: {
-                                        player.setQueue(albumTrackModel.getAllTracksAsList(), index);
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onDoubleClicked: (mouse) => {
+                                        if (mouse.button === Qt.LeftButton) {
+                                            player.setQueue(albumTrackModel.getAllTracksAsList(), index);
+                                        }
                                     }
-                                    onClicked: {
-                                        player.setQueue(albumTrackModel.getAllTracksAsList(), index);
+                                    onClicked: (mouse) => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            trackContextMenu.openForTrack(albumTrackModel.get(index), mouse.x, mouse.y);
+                                        } else {
+                                            player.setQueue(albumTrackModel.getAllTracksAsList(), index);
+                                        }
                                     }
                                 }
 
@@ -1545,11 +1914,18 @@ ApplicationWindow {
                                     id: artistTrackRowMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    onDoubleClicked: {
-                                        player.setQueue(artistTrackModel.getAllTracksAsList(), index);
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onDoubleClicked: (mouse) => {
+                                        if (mouse.button === Qt.LeftButton) {
+                                            player.setQueue(artistTrackModel.getAllTracksAsList(), index);
+                                        }
                                     }
-                                    onClicked: {
-                                        player.setQueue(artistTrackModel.getAllTracksAsList(), index);
+                                    onClicked: (mouse) => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            trackContextMenu.openForTrack(artistTrackModel.get(index), mouse.x, mouse.y);
+                                        } else {
+                                            player.setQueue(artistTrackModel.getAllTracksAsList(), index);
+                                        }
                                     }
                                 }
 
@@ -3896,7 +4272,14 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: playlistManager.playTrackAt(index, player)
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: (mouse) => {
+                                    if (mouse.button === Qt.RightButton) {
+                                        trackContextMenu.openForTrack(modelData, mouse.x, mouse.y);
+                                    } else {
+                                        playlistManager.playTrackAt(index, player);
+                                    }
+                                }
                             }
 
                             RowLayout {

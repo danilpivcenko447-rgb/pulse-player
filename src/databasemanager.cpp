@@ -1565,6 +1565,40 @@ bool DatabaseManager::setPlaylistTracks(int playlistId, const QList<QPair<int, Q
     return true;
 }
 
+bool DatabaseManager::addTrackToPlaylist(int playlistId, int trackId)
+{
+    if (playlistId <= 0 || trackId <= 0) return false;
+    QSqlDatabase db = getDatabase();
+
+    // Проверяем, нет ли уже такого трека в плейлисте (чтобы не дублировать)
+    QSqlQuery check(db);
+    check.prepare(QStringLiteral("SELECT 1 FROM playlist_tracks WHERE playlist_id = :pid AND track_id = :tid LIMIT 1;"));
+    check.bindValue(QStringLiteral(":pid"), playlistId);
+    check.bindValue(QStringLiteral(":tid"), trackId);
+    if (check.exec() && check.next()) {
+        return true; // Уже добавлен
+    }
+
+    QSqlQuery countQuery(db);
+    countQuery.prepare(QStringLiteral("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_tracks WHERE playlist_id = :pid;"));
+    countQuery.bindValue(QStringLiteral(":pid"), playlistId);
+    int nextPos = 0;
+    if (countQuery.exec() && countQuery.next()) {
+        nextPos = countQuery.value(0).toInt();
+    }
+
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (:pid, :tid, :pos);"));
+    q.bindValue(QStringLiteral(":pid"), playlistId);
+    q.bindValue(QStringLiteral(":tid"), trackId);
+    q.bindValue(QStringLiteral(":pos"), nextPos);
+    const bool ok = q.exec();
+    if (ok) {
+        emit databaseUpdated();
+    }
+    return ok;
+}
+
 QList<PlaylistTrackRecord> DatabaseManager::getPlaylistTracks(int playlistId) const
 {
     QList<PlaylistTrackRecord> result;
