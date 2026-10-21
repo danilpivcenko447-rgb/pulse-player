@@ -2,25 +2,26 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import QtQuick.Effects
 import MusicPlayer
 
 ApplicationWindow {
     id: root
 
     width: 800
-    height: 520
+    height: 540
     minimumWidth: 640
-    minimumHeight: 440
+    minimumHeight: 460
     visible: true
     title: qsTr("Music Player")
 
     // Тёмный цвет окна
     color: "#121212"
 
-    // Основной цвет акцента (в духе PixelPlayer, фиолетовый акцент по умолчанию)
+    // Основной цвет акцента (в духе PixelPlayer)
     property color accentColor: "#8A70D6"
 
-    // Экземпляр C++ класса воспроизведения
+    // Экземпляр C++ класса воспроизведения и метаданных
     AudioPlayer {
         id: player
     }
@@ -67,7 +68,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
 
-            // Кнопка открытия файла с закругленными углами и плавной анимацией
+            // Кнопка открытия файла
             Button {
                 id: openButton
                 text: qsTr("Открыть файл")
@@ -97,7 +98,7 @@ ApplicationWindow {
             }
         }
 
-        // Центральная карточка: информация о текущем треке
+        // Центральная карточка: обложка и информация о треке
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -109,48 +110,107 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 14
-                width: Math.min(parent.width - 48, 500)
+                width: Math.min(parent.width - 48, 520)
 
-                // Иконка трека
-                Rectangle {
+                // Контейнер обложки / заглушки с нотой
+                Item {
                     Layout.alignment: Qt.AlignHCenter
-                    width: 90
-                    height: 90
-                    radius: 45
-                    color: "#242424"
+                    width: 150
+                    height: 150
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "♪"
-                        font.pixelSize: 42
-                        color: player.hasTrack ? root.accentColor : "#555555"
+                    // 1. Заглушка с нотой (отображается, если обложки нет)
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 14
+                        color: "#242424"
+                        visible: !player.hasCover
 
-                        Behavior on color {
-                            ColorAnimation { duration: 250 }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "♪"
+                            font.pixelSize: 58
+                            color: player.hasTrack ? root.accentColor : "#555555"
+
+                            Behavior on color {
+                                ColorAnimation { duration: 250 }
+                            }
+                        }
+
+                        scale: player.isPlaying ? 1.05 : 1.0
+                        Behavior on scale {
+                            NumberAnimation { duration: 300; easing.type: Easing.OutQuad }
                         }
                     }
 
-                    scale: player.isPlaying ? 1.05 : 1.0
-                    Behavior on scale {
-                        NumberAnimation { duration: 300; easing.type: Easing.OutQuad }
+                    // 2. Исходный компонент изображения (скрыт, служит источником маски)
+                    Image {
+                        id: coverSource
+                        anchors.fill: parent
+                        visible: false
+                        source: player.coverArtUrl
+                        fillMode: Image.PreserveAspectCrop
+                        smooth: true
+                        mipmap: true
+                    }
+
+                    // 3. Форма маски с закругленными углами
+                    Rectangle {
+                        id: coverMask
+                        anchors.fill: parent
+                        radius: 14
+                        visible: false
+                    }
+
+                    // 4. Эффект отображения скругленной обложки
+                    MultiEffect {
+                        anchors.fill: parent
+                        visible: player.hasCover
+                        source: coverSource
+                        maskEnabled: true
+                        maskSource: coverMask
+
+                        scale: player.isPlaying ? 1.03 : 1.0
+                        Behavior on scale {
+                            NumberAnimation { duration: 300; easing.type: Easing.OutQuad }
+                        }
                     }
                 }
 
-                // Название текущего трека
+                // Крупное название текущего трека (или имя файла без расширения)
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideMiddle
                     text: player.hasTrack ? player.trackTitle : qsTr("Файл не выбран")
-                    font.pixelSize: 17
+                    font.pixelSize: 20
                     font.bold: true
                     color: player.hasTrack ? "#F0F0F0" : "#777777"
                 }
 
-                // Статус трека
+                // Исполнитель и альбом под названием
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideMiddle
+                    visible: player.hasTrack && (player.artist !== "" || player.album !== "")
+                    text: {
+                        if (player.artist !== "" && player.album !== "") {
+                            return player.artist + "  •  " + player.album
+                        } else if (player.artist !== "") {
+                            return player.artist
+                        } else {
+                            return player.album
+                        }
+                    }
+                    font.pixelSize: 14
+                    color: "#A0A0A0"
+                }
+
+                // Статус трека (отображается при невыбранном файле или отсутствии тегов исполнителя/альбома)
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    visible: !player.hasTrack || (player.artist === "" && player.album === "")
                     text: player.hasTrack
                         ? (player.isPlaying ? qsTr("Воспроизведение") : qsTr("Пауза"))
                         : qsTr("Нажмите «Открыть файл» для выбора трека")

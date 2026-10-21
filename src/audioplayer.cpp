@@ -3,6 +3,19 @@
 #include <QMediaPlayer>
 #include <QAudioOutput>
 #include <QFileInfo>
+#include <QDir>
+
+// Заголовочные файлы TagLib для извлечения тегов и метаданных
+#include <tag.h>
+#include <fileref.h>
+#include <mpegfile.h>
+#include <id3v2tag.h>
+#include <attachedpictureframe.h>
+#include <flacfile.h>
+#include <flacpicture.h>
+#include <vorbisfile.h>
+#include <xiphcomment.h>
+#include <wavfile.h>
 
 AudioPlayer::AudioPlayer(QObject *parent)
     : QObject(parent)
@@ -15,7 +28,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
     // Устанавливаем громкость по умолчанию (70%)
     m_audioOutput->setVolume(0.7f);
 
-    // Отслеживание изменения состояния воспроизведения (Play / Pause / Stop)
+    // Отслеживание изменения состояния воспроизведения
     connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState) {
         emit isPlayingChanged();
     });
@@ -58,11 +71,6 @@ float AudioPlayer::volume() const
     return m_audioOutput ? m_audioOutput->volume() : 0.0f;
 }
 
-QString AudioPlayer::trackTitle() const
-{
-    return m_trackTitle;
-}
-
 QString AudioPlayer::positionText() const
 {
     return formatTime(position());
@@ -78,27 +86,176 @@ bool AudioPlayer::hasTrack() const
     return m_hasTrack;
 }
 
+QString AudioPlayer::trackTitle() const
+{
+    return m_trackTitle;
+}
+
+QString AudioPlayer::artist() const
+{
+    return m_artist;
+}
+
+QString AudioPlayer::album() const
+{
+    return m_album;
+}
+
+QString AudioPlayer::coverArtUrl() const
+{
+    return m_coverArtUrl;
+}
+
+bool AudioPlayer::hasCover() const
+{
+    return m_hasCover;
+}
+
 void AudioPlayer::openFile(const QUrl &fileUrl)
 {
     if (fileUrl.isEmpty()) {
         return;
     }
 
+    const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+
+    // Читаем метаданные через TagLib
+    readMetadata(localPath);
+
+    // Передаём источник плееру
     m_player->setSource(fileUrl);
-
-    // Извлекаем читаемое имя файла для отображения
-    const QString fileName = fileUrl.isLocalFile()
-        ? QFileInfo(fileUrl.toLocalFile()).fileName()
-        : fileUrl.fileName();
-
-    m_trackTitle = fileName.isEmpty() ? fileUrl.toString() : fileName;
-    emit trackTitleChanged();
 
     m_hasTrack = true;
     emit hasTrackChanged();
 
-    // Автоматически запускаем воспроизведение после выбора файла
+    // Запускаем воспроизведение
     play();
+}
+
+void AudioPlayer::readMetadata(const QString &localFilePath)
+{
+    const QFileInfo fileInfo(localFilePath);
+
+    // Имя файла без расширения по умолчанию (если тегов нет или название пустое)
+    m_trackTitle = fileInfo.completeBaseName();
+    m_artist.clear();
+    m_album.clear();
+    m_coverArtUrl.clear();
+    m_hasCover = false;
+
+    // В Windows пути открываем через wchar_t для корректной поддержки любых символов и кириллицы
+    const std::wstring widePath = QDir::toNativeSeparators(localFilePath).toStdWString();
+    TagLib::FileName fileName(widePath.c_str());
+
+    // 1. Чтение общих тегов через FileRef (название, исполнитель, альбом)
+    TagLib::FileRef fileRef(fileName);
+    if (!fileRef.isNull() && fileRef.tag()) {
+        TagLib::Tag *tag = fileRef.tag();
+
+        const QString tagTitle = QString::fromStdWString(tag->title().toWString()).trimmed();
+        if (!tagTitle.isEmpty()) {
+            m_trackTitle = tagTitle;
+        }
+
+        m_artist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+        m_album = QString::fromStdWString(tag->album().toWString()).trimmed();
+    }
+
+    // 2. Чтение встроенной обложки в зависимости от формата аудио
+    const QString ext = fileInfo.suffix().toLower();
+
+    if (ext == QStringLiteral("mp3")) {
+        TagLib::MPEG::File mpegFile(fileName);
+        if (mpegFile.isValid() && mpegFile.ID3v2Tag()) {
+            const auto &frameMap = mpegFile.ID3v2Tag()->frameListMap();
+            if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
+                auto *picFrame = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(frameMap["APIC"].front());
+                if (picFrame && !picFrame->picture().isEmpty()) {
+                    setCoverArt(
+                        QByteArray(picFrame->picture().data(), picFrame->picture().size()),
+                        QString::fromStdWString(picFrame->mimeType().toWString())
+                    );
+                }
+            }
+        }
+    } else if (ext == QStringLiteral("flac")) {
+        TagLib::FLAC::File flacFile(fileName);
+        if (flacFile.isValid()) {
+            const auto &pics = flacFile.pictureList();
+            if (!pics.isEmpty()) {
+                auto *pic = pics.front();
+                if (pic && !pic->data().isEmpty()) {
+                    setCoverArt(
+                        QByteArray(pic->data().data(), pic->data().size()),
+                        QString::fromStdWString(pic->mimeType().toWString())
+                    );
+                }
+            }
+        }
+    } else if (ext == QStringLiteral("ogg")) {
+        TagLib::Ogg::Vorbis::File oggFile(fileName);
+        if (oggFile.isValid() && oggFile.tag()) {
+            const auto &fieldMap = oggFile.tag()->fieldListMap();
+            if (fieldMap.contains("METADATA_BLOCK_PICTURE") && !fieldMap["METADATA_BLOCK_PICTURE"].isEmpty()) {
+                const auto &field = fieldMap["METADATA_BLOCK_PICTURE"].front();
+                const QByteArray base64Data = QByteArray::fromRawData(field.toCString(), field.size());
+                const QByteArray rawBlock = QByteArray::fromBase64(base64Data);
+                TagLib::ByteVector byteVector(rawBlock.constData(), rawBlock.size());
+                TagLib::FLAC::Picture pic;
+                if (pic.parse(byteVector) && !pic.data().isEmpty()) {
+                    setCoverArt(
+                        QByteArray(pic.data().data(), pic.data().size()),
+                        QString::fromStdWString(pic.mimeType().toWString())
+                    );
+                }
+            } else if (fieldMap.contains("COVERART") && !fieldMap["COVERART"].isEmpty()) {
+                const auto &field = fieldMap["COVERART"].front();
+                const QByteArray base64Data = QByteArray::fromRawData(field.toCString(), field.size());
+                setCoverArt(QByteArray::fromBase64(base64Data), QStringLiteral("image/jpeg"));
+            }
+        }
+    } else if (ext == QStringLiteral("wav")) {
+        TagLib::RIFF::WAV::File wavFile(fileName);
+        if (wavFile.isValid() && wavFile.ID3v2Tag()) {
+            const auto &frameMap = wavFile.ID3v2Tag()->frameListMap();
+            if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
+                auto *picFrame = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(frameMap["APIC"].front());
+                if (picFrame && !picFrame->picture().isEmpty()) {
+                    setCoverArt(
+                        QByteArray(picFrame->picture().data(), picFrame->picture().size()),
+                        QString::fromStdWString(picFrame->mimeType().toWString())
+                    );
+                }
+            }
+        }
+    }
+
+    emit trackTitleChanged();
+    emit artistChanged();
+    emit albumChanged();
+    emit coverArtUrlChanged();
+    emit hasCoverChanged();
+}
+
+void AudioPlayer::setCoverArt(const QByteArray &data, QString mimeType)
+{
+    if (data.isEmpty()) {
+        return;
+    }
+
+    // Автоопределение MIME-типа по сигнатуре байтов, если он пуст
+    if (mimeType.isEmpty() || mimeType == QStringLiteral("image/")) {
+        if (data.startsWith("\x89PNG")) {
+            mimeType = QStringLiteral("image/png");
+        } else {
+            mimeType = QStringLiteral("image/jpeg");
+        }
+    }
+
+    // Формируем Data URL для прямого использования в QML компоненте Image
+    m_coverArtUrl = QStringLiteral("data:%1;base64,%2")
+        .arg(mimeType, QString::fromLatin1(data.toBase64()));
+    m_hasCover = true;
 }
 
 void AudioPlayer::play()
@@ -141,7 +298,6 @@ void AudioPlayer::setVolume(float volume)
         return;
     }
 
-    // Ограничиваем диапазон громкости от 0.0 до 1.0
     const float clampedVolume = qBound(0.0f, volume, 1.0f);
     m_audioOutput->setVolume(clampedVolume);
 }

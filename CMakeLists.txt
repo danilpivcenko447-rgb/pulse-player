@@ -24,6 +24,20 @@ if(COMMAND qt_standard_project_setup)
     qt_standard_project_setup()
 endif()
 
+# Подключение TagLib через FetchContent (статическая библиотека)
+include(FetchContent)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build TagLib as static library" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "Disable TagLib tests" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "Disable TagLib examples" FORCE)
+
+FetchContent_Declare(
+    taglib
+    GIT_REPOSITORY https://github.com/taglib/taglib.git
+    GIT_TAG        v2.0.2
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(taglib)
+
 # Исполняемый файл приложения
 qt_add_executable(MusicPlayer
     src/main.cpp
@@ -31,6 +45,23 @@ qt_add_executable(MusicPlayer
 
 target_include_directories(MusicPlayer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${taglib_SOURCE_DIR}
+    ${taglib_SOURCE_DIR}/taglib
+    ${taglib_SOURCE_DIR}/taglib/toolkit
+    ${taglib_SOURCE_DIR}/taglib/mpeg
+    ${taglib_SOURCE_DIR}/taglib/mpeg/id3v2
+    ${taglib_SOURCE_DIR}/taglib/mpeg/id3v2/frames
+    ${taglib_SOURCE_DIR}/taglib/flac
+    ${taglib_SOURCE_DIR}/taglib/ogg
+    ${taglib_SOURCE_DIR}/taglib/ogg/vorbis
+    ${taglib_SOURCE_DIR}/taglib/riff
+    ${taglib_SOURCE_DIR}/taglib/riff/wav
+    ${taglib_BINARY_DIR}
+)
+
+# Определение для статической линковки TagLib (отключает __declspec(dllimport))
+target_compile_definitions(MusicPlayer PRIVATE
+    TAGLIB_STATIC
 )
 
 # Регистрация модуля QML, исходников C++ и ресурсов
@@ -45,11 +76,12 @@ qt_add_qml_module(MusicPlayer
         qml/Main.qml
 )
 
-# Линковка зависимостей Qt
+# Линковка зависимостей Qt и TagLib
 target_link_libraries(MusicPlayer PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Multimedia
+    tag
 )
 
 # Для Windows: скрываем консольное окно в Release-сборке
