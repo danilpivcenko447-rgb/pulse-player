@@ -77,6 +77,7 @@ public:
     Q_INVOKABLE void toggleDislike();
     Q_INVOKABLE void setRating(int rating);
     Q_INVOKABLE void setTrackRating(int trackId, int rating);
+    Q_INVOKABLE QString formatTime(qint64 milliseconds) const;
 
 public slots:
     // Открытие аудиофайла по URL
@@ -132,9 +133,6 @@ private:
 
     // Вспомогательный метод установки обложки из сырых байтов
     void setCoverArt(const QByteArray &data, QString mimeType);
-
-    // Форматирование миллисекунд в строку "мм:сс" или "ч:мм:сс"
-    QString formatTime(qint64 milliseconds) const;
 
     QMediaPlayer *m_player{nullptr};
     QAudioOutput *m_audioOutput{nullptr};

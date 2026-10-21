@@ -67,6 +67,10 @@ ApplicationWindow {
         id: statsManager
     }
 
+    PlaylistManager {
+        id: playlistManager
+    }
+
     Connections {
         target: player
         function onCurrentFilePathChanged() {
@@ -479,6 +483,7 @@ ApplicationWindow {
                     Repeater {
                         model: [
                             { name: qsTr("Треки"), icon: "🎵", index: 0 },
+                            { name: qsTr("Плейлист дня"), icon: "✨", index: 7 },
                             { name: qsTr("Альбомы"), icon: "💿", index: 1 },
                             { name: qsTr("Исполнители"), icon: "👤", index: 2 },
                             { name: qsTr("Папки"), icon: "📁", index: 3 },
@@ -683,6 +688,182 @@ ApplicationWindow {
                     anchors.margins: 14
                     spacing: 10
                     visible: root.currentSection === 0
+
+                    // Карточка «Плейлист дня» на главной странице
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 96
+                        radius: Theme.radiusLarge
+                        color: Theme.surfaceVariant
+                        border.color: dailyHeroMouse.containsMouse ? Theme.accent : Theme.borderLight
+                        border.width: 1
+                        clip: true
+
+                        Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+
+                        MouseArea {
+                            id: dailyHeroMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.currentSection = 7
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 14
+
+                            // Коллаж 2x2 из обложек треков
+                            Rectangle {
+                                Layout.preferredWidth: 72
+                                Layout.preferredHeight: 72
+                                radius: Theme.radiusMedium
+                                color: Theme.surface
+                                clip: true
+
+                                Grid {
+                                    anchors.fill: parent
+                                    columns: 2
+                                    rows: 2
+
+                                    Repeater {
+                                        model: 4
+                                        delegate: Rectangle {
+                                            width: 36
+                                            height: 36
+                                            color: Theme.cardBorder
+                                            clip: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: (index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
+                                                visible: source !== ""
+                                                fillMode: Image.PreserveAspectCrop
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: index === 0 ? "✨" : (index === 1 ? "🎵" : (index === 2 ? "🎧" : "💿"))
+                                                font.pixelSize: 12
+                                                visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
+                                                color: Theme.textTertiary
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Описание плейлиста дня
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                RowLayout {
+                                    spacing: 6
+                                    Rectangle {
+                                        implicitHeight: 18
+                                        implicitWidth: dailyTagText.implicitWidth + 10
+                                        radius: 9
+                                        color: Theme.accentDim
+
+                                        Text {
+                                            id: dailyTagText
+                                            anchors.centerIn: parent
+                                            text: qsTr("✨ ПЕРСОНАЛЬНЫЙ МИКС")
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                            color: Theme.accent
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "•  " + playlistManager.dailyDateFormatted
+                                        font.pixelSize: 10
+                                        color: Theme.textTertiary
+                                    }
+                                }
+
+                                Text {
+                                    text: qsTr("Плейлист дня")
+                                    font.pixelSize: 17
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+
+                                Text {
+                                    text: qsTr("%1 треков • %2 • Обновляется ежедневно").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            // Кнопки быстрых действий
+                            RowLayout {
+                                spacing: 8
+
+                                Button {
+                                    text: qsTr("▶ Слушать")
+                                    onClicked: playlistManager.playDailyPlaylist(player)
+                                    contentItem: Text {
+                                        text: qsTr("▶ Слушать")
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: "#FFFFFF"
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 90
+                                        implicitHeight: 32
+                                        radius: Theme.radiusMedium
+                                        color: Theme.accent
+                                    }
+                                }
+
+                                Button {
+                                    text: "🔀"
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Перемешать и включить")
+                                    onClicked: playlistManager.shuffleDailyPlaylist(player)
+                                    contentItem: Text {
+                                        text: "🔀"
+                                        font.pixelSize: 13
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 32
+                                        implicitHeight: 32
+                                        radius: Theme.radiusMedium
+                                        color: Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+
+                                Button {
+                                    text: qsTr("Открыть")
+                                    onClicked: root.currentSection = 7
+                                    contentItem: Text {
+                                        text: qsTr("Открыть")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textPrimary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 74
+                                        implicitHeight: 32
+                                        radius: Theme.radiusMedium
+                                        color: Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -2310,7 +2491,7 @@ ApplicationWindow {
                             }
                         }
 
-                        // 5. Синхронизированный текст (Караоке с автопрокруткой и перемоткой по клику)
+                        // 5. Синхронизированный текст (Караоке с плавной автопрокруткой и перемоткой по клику)
                         ListView {
                             id: lyricsListView
                             anchors.fill: parent
@@ -2323,6 +2504,8 @@ ApplicationWindow {
                             preferredHighlightBegin: height * 0.35
                             preferredHighlightEnd: height * 0.45
                             highlightRangeMode: ListView.ApplyRange
+                            highlightMoveDuration: 350
+                            currentIndex: lyricsManager.currentLineIndex
 
                             ScrollBar.vertical: ScrollBar { active: true }
 
@@ -2330,7 +2513,7 @@ ApplicationWindow {
                                 target: lyricsManager
                                 function onCurrentLineIndexChanged() {
                                     if (lyricsManager.currentLineIndex >= 0 && lyricsListView.count > lyricsManager.currentLineIndex) {
-                                        lyricsListView.positionViewAtIndex(lyricsManager.currentLineIndex, ListView.Center);
+                                        lyricsListView.currentIndex = lyricsManager.currentLineIndex;
                                     }
                                 }
                             }
@@ -3446,6 +3629,388 @@ ApplicationWindow {
 
                     Item { Layout.fillHeight: true }
                 }
+
+                // ================= РАЗДЕЛ 7: ПЛЕЙЛИСТ ДНЯ =================
+                ColumnLayout {
+                    id: dailyPlaylistSection
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 12
+                    visible: root.currentSection === 7
+
+                    property string statusMessage: ""
+
+                    Timer {
+                        id: statusTimer
+                        interval: 3500
+                        onTriggered: dailyPlaylistSection.statusMessage = ""
+                    }
+
+                    // Верхняя hero-панель плейлиста дня
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 120
+                        radius: Theme.radiusLarge
+                        color: Theme.surfaceVariant
+                        border.color: Theme.borderLight
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 18
+
+                            // Коллаж 2x2
+                            Rectangle {
+                                Layout.preferredWidth: 88
+                                Layout.preferredHeight: 88
+                                radius: Theme.radiusMedium
+                                color: Theme.surface
+                                clip: true
+
+                                Grid {
+                                    anchors.fill: parent
+                                    columns: 2
+                                    rows: 2
+
+                                    Repeater {
+                                        model: 4
+                                        delegate: Rectangle {
+                                            width: 44
+                                            height: 44
+                                            color: Theme.cardBorder
+                                            clip: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: (index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
+                                                visible: source !== ""
+                                                fillMode: Image.PreserveAspectCrop
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: index === 0 ? "✨" : (index === 1 ? "🎵" : (index === 2 ? "🎧" : "💿"))
+                                                font.pixelSize: 14
+                                                visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
+                                                color: Theme.textTertiary
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Информация о плейлисте
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                RowLayout {
+                                    spacing: 8
+                                    Rectangle {
+                                        implicitHeight: 20
+                                        implicitWidth: dailyTagText2.implicitWidth + 12
+                                        radius: 10
+                                        color: Theme.accentDim
+
+                                        Text {
+                                            id: dailyTagText2
+                                            anchors.centerIn: parent
+                                            text: qsTr("✨ ПЕРСОНАЛЬНЫЙ МИКС")
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: Theme.accent
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "•  " + playlistManager.dailyDateFormatted
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textTertiary
+                                    }
+                                }
+
+                                Text {
+                                    text: qsTr("Плейлист дня")
+                                    font.pixelSize: 22
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+
+                                Text {
+                                    text: qsTr("%1 треков • %2 • 60% любимое, 20% переоткрытие, 20% новинки").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            // Кнопки действий
+                            RowLayout {
+                                spacing: 8
+
+                                Button {
+                                    text: qsTr("▶ Слушать всё")
+                                    onClicked: playlistManager.playDailyPlaylist(player)
+                                    contentItem: Text {
+                                        text: qsTr("▶ Слушать всё")
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: "#FFFFFF"
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 110
+                                        implicitHeight: 34
+                                        radius: Theme.radiusMedium
+                                        color: Theme.accent
+                                    }
+                                }
+
+                                Button {
+                                    text: "🔀"
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Перемешать и слушать")
+                                    onClicked: playlistManager.shuffleDailyPlaylist(player)
+                                    contentItem: Text {
+                                        text: "🔀"
+                                        font.pixelSize: 14
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 34
+                                        implicitHeight: 34
+                                        radius: Theme.radiusMedium
+                                        color: Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+
+                                Button {
+                                    text: qsTr("💾 Сохранить копию")
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Сохранить в ваши плейлисты")
+                                    onClicked: {
+                                        if (playlistManager.saveDailyPlaylistCopy()) {
+                                            dailyPlaylistSection.statusMessage = qsTr("✓ Копия сохранена в ваши плейлисты!");
+                                            statusTimer.restart();
+                                        }
+                                    }
+                                    contentItem: Text {
+                                        text: qsTr("💾 Сохранить копию")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textPrimary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 130
+                                        implicitHeight: 34
+                                        radius: Theme.radiusMedium
+                                        color: Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+
+                                Button {
+                                    text: "🔄"
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Сгенерировать новый набор на сегодня")
+                                    onClicked: {
+                                        playlistManager.refreshDailyPlaylist(true);
+                                        dailyPlaylistSection.statusMessage = qsTr("✓ Плейлист дня обновлён новым миксом!");
+                                        statusTimer.restart();
+                                    }
+                                    contentItem: Text {
+                                        text: "🔄"
+                                        font.pixelSize: 14
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 34
+                                        implicitHeight: 34
+                                        radius: Theme.radiusMedium
+                                        color: Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Плашка уведомления об успешном действии (например, сохранении копии)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: dailyPlaylistSection.statusMessage !== "" ? 34 : 0
+                        visible: dailyPlaylistSection.statusMessage !== ""
+                        radius: Theme.radiusMedium
+                        color: Theme.accentDim
+                        border.color: Theme.accent
+                        border.width: 1
+                        clip: true
+
+                        Behavior on implicitHeight { NumberAnimation { duration: Theme.animFast } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: dailyPlaylistSection.statusMessage
+                            font.pixelSize: Theme.fontCaption
+                            font.bold: true
+                            color: Theme.accent
+                        }
+                    }
+
+                    // Список треков плейлиста дня
+                    ListView {
+                        id: dailyListView
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        model: playlistManager.dailyTracks
+                        spacing: 4
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        ScrollBar.vertical: ScrollBar { active: true }
+
+                        delegate: Rectangle {
+                            id: dailyTrackRow
+                            width: dailyListView.width - 8
+                            height: 52
+                            radius: Theme.radiusMedium
+                            color: (player.hasTrack && player.currentFilePath === modelData.filePath)
+                                ? Theme.accentDim
+                                : (dailyRowMouse.containsMouse ? Theme.surfaceHover : "transparent")
+
+                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                            MouseArea {
+                                id: dailyRowMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: playlistManager.playTrackAt(index, player)
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 14
+                                spacing: 12
+
+                                // Номер позиции в плейлисте
+                                Text {
+                                    text: "#" + (index + 1)
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: (player.hasTrack && player.currentFilePath === modelData.filePath) ? Theme.accent : Theme.textTertiary
+                                    Layout.preferredWidth: 26
+                                }
+
+                                // Обложка трека
+                                Rectangle {
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
+                                    radius: Theme.radiusSmall
+                                    color: Theme.surfaceVariant
+                                    clip: true
+
+                                    Image {
+                                        anchors.fill: parent
+                                        source: modelData.coverUri || ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        visible: !!modelData.coverUri
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "♪"
+                                        font.pixelSize: 15
+                                        color: Theme.textTertiary
+                                        visible: !modelData.coverUri
+                                    }
+                                }
+
+                                // Название и артист
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: modelData.title || qsTr("Неизвестный трек")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: (player.hasTrack && player.currentFilePath === modelData.filePath)
+                                            ? Theme.accent
+                                            : Theme.textPrimary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        text: (modelData.artist || qsTr("Неизвестный исполнитель")) +
+                                              (modelData.album ? "  •  " + modelData.album : "")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                // Бейдж причины отбора
+                                Rectangle {
+                                    implicitHeight: 22
+                                    implicitWidth: reasonBadgeText.implicitWidth + 16
+                                    radius: 11
+                                    color: {
+                                        if (modelData.reason === "Любимое") return Theme.accentDim;
+                                        if (modelData.reason === "Давно не слушали") return "#33FF9800";
+                                        if (modelData.reason === "Новое по вкусам") return "#334CAF50";
+                                        return Theme.surfaceVariant;
+                                    }
+
+                                    Text {
+                                        id: reasonBadgeText
+                                        anchors.centerIn: parent
+                                        text: {
+                                            if (modelData.reason === "Любимое") return "💜 " + modelData.reason;
+                                            if (modelData.reason === "Давно не слушали") return "⏳ " + modelData.reason;
+                                            if (modelData.reason === "Новое по вкусам") return "✨ " + modelData.reason;
+                                            return "🎲 " + modelData.reason;
+                                        }
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: {
+                                            if (modelData.reason === "Любимое") return Theme.accent;
+                                            if (modelData.reason === "Давно не слушали") return "#FFA726";
+                                            if (modelData.reason === "Новое по вкусам") return "#66BB6A";
+                                            return Theme.textTertiary;
+                                        }
+                                    }
+                                }
+
+                                // Оценка (лайк/дизлайк) если есть
+                                Text {
+                                    text: modelData.rating === 1 ? "❤️" : (modelData.rating === -1 ? "👎" : "")
+                                    font.pixelSize: 12
+                                    visible: modelData.rating !== 0
+                                }
+
+                                // Длительность
+                                Text {
+                                    text: modelData.durationText || ""
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textTertiary
+                                    Layout.preferredWidth: 38
+                                    horizontalAlignment: Text.AlignRight
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -3472,49 +4037,164 @@ ApplicationWindow {
                     spacing: 10
 
                     Text {
-                        text: player.positionText
+                        text: positionSlider.pressed ? player.formatTime(positionSlider.value) : player.positionText
                         font.pixelSize: Theme.fontCaption
-                        color: Theme.textSecondary
+                        color: positionSlider.pressed ? Theme.textPrimary : Theme.textSecondary
+                        font.bold: positionSlider.pressed
                         Layout.preferredWidth: 38
                         horizontalAlignment: Text.AlignRight
                     }
 
-                    Slider {
-                        id: positionSlider
+                    Item {
                         Layout.fillWidth: true
-                        from: 0
-                        to: player.duration > 0 ? player.duration : 1
-                        value: player.position
-                        enabled: player.hasTrack && player.duration > 0
-                        onMoved: player.setPosition(value)
+                        Layout.preferredHeight: 24
 
-                        background: Rectangle {
-                            x: positionSlider.leftPadding
-                            y: positionSlider.topPadding + positionSlider.availableHeight / 2 - height / 2
-                            width: positionSlider.availableWidth
-                            height: 4
-                            radius: 2
-                            color: Theme.surfaceVariant
-
-                            Rectangle {
-                                width: positionSlider.visualPosition * parent.width
-                                height: parent.height
-                                radius: 2
-                                color: Theme.accent
+                        // Таймер троттлинга перемотки для разгрузки декодера при непрерывном перетаскивании
+                        Timer {
+                            id: seekThrottleTimer
+                            interval: 70
+                            repeat: false
+                            onTriggered: {
+                                if (positionSlider.pressed) {
+                                    player.setPosition(positionSlider.value);
+                                }
                             }
                         }
 
-                        handle: Rectangle {
-                            x: positionSlider.leftPadding + positionSlider.visualPosition * (positionSlider.availableWidth - width)
-                            y: positionSlider.topPadding + positionSlider.availableHeight / 2 - height / 2
-                            width: positionSlider.pressed ? 14 : (positionSlider.hovered ? 12 : 10)
-                            height: width
-                            radius: width / 2
-                            color: positionSlider.hovered ? "#FFFFFF" : Theme.accent
-                            border.color: "#FFFFFF"
-                            border.width: positionSlider.pressed ? 2 : 0
+                        // Всплывающая подсказка с временем при наведении на шкалу трека
+                        Rectangle {
+                            id: hoverTooltip
+                            visible: positionSlider.hovered && !positionSlider.pressed && player.hasTrack && player.duration > 0
+                            z: 20
+                            width: hoverTimeText.implicitWidth + 12
+                            height: 20
+                            radius: 4
+                            color: Theme.surfaceVariant
+                            border.color: Theme.borderLight
+                            border.width: 1
+                            opacity: visible ? 1.0 : 0.0
 
-                            Behavior on width { NumberAnimation { duration: Theme.animFast } }
+                            Behavior on opacity { NumberAnimation { duration: 150 } }
+
+                            x: {
+                                var clampedX = Math.max(0, Math.min(positionSlider.availableWidth, hoverMouseArea.mouseX - positionSlider.leftPadding));
+                                return Math.max(0, Math.min(parent.width - width, positionSlider.leftPadding + clampedX - width / 2));
+                            }
+                            y: -22
+
+                            Text {
+                                id: hoverTimeText
+                                anchors.centerIn: parent
+                                text: {
+                                    if (player.duration <= 0 || positionSlider.availableWidth <= 0) return "";
+                                    var ratio = Math.max(0, Math.min(1.0, (hoverMouseArea.mouseX - positionSlider.leftPadding) / positionSlider.availableWidth));
+                                    return player.formatTime(ratio * player.duration);
+                                }
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textPrimary
+                            }
+                        }
+
+                        Slider {
+                            id: positionSlider
+                            anchors.fill: parent
+                            from: 0
+                            to: player.duration > 0 ? player.duration : 1
+                            enabled: player.hasTrack && player.duration > 0
+
+                            // Привязка позиции только когда пользователь НЕ перетаскивает ползунок вручную
+                            Binding on value {
+                                when: !positionSlider.pressed
+                                value: player.position
+                                restoreMode: Binding.RestoreBinding
+                            }
+
+                            // Плавный троттлинг запросов к декодеру при перетаскивании
+                            onMoved: {
+                                if (!seekThrottleTimer.running) {
+                                    seekThrottleTimer.start();
+                                }
+                            }
+
+                            // Мгновенная фиксация точной позиции при отпускании или клике
+                            onPressedChanged: {
+                                if (!pressed) {
+                                    seekThrottleTimer.stop();
+                                    player.setPosition(value);
+                                }
+                            }
+
+                            // Область отслеживания координат курсора для предпросмотра времени
+                            MouseArea {
+                                id: hoverMouseArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.NoButton
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
+                            background: Rectangle {
+                                id: trackBg
+                                x: positionSlider.leftPadding
+                                y: positionSlider.topPadding + positionSlider.availableHeight / 2 - height / 2
+                                width: positionSlider.availableWidth
+                                height: (positionSlider.hovered || positionSlider.pressed) ? 6 : 4
+                                radius: height / 2
+                                color: Theme.surfaceVariant
+
+                                Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                                // Полоса предпросмотра при наведении курсора
+                                Rectangle {
+                                    visible: positionSlider.hovered && !positionSlider.pressed && (hoverMouseArea.mouseX - positionSlider.leftPadding) > 0
+                                    x: 0
+                                    y: 0
+                                    width: Math.min(trackBg.width, Math.max(0, hoverMouseArea.mouseX - positionSlider.leftPadding))
+                                    height: parent.height
+                                    radius: parent.radius
+                                    color: Qt.rgba(1, 1, 1, 0.18)
+                                }
+
+                                // Полоса сыгранного времени
+                                Rectangle {
+                                    width: Math.min(parent.width, Math.max(0, positionSlider.visualPosition * parent.width))
+                                    height: parent.height
+                                    radius: parent.radius
+                                    color: (positionSlider.hovered || positionSlider.pressed) ? Theme.accentHover : Theme.accent
+
+                                    Behavior on width {
+                                        enabled: !positionSlider.pressed && player.isPlaying
+                                        NumberAnimation {
+                                            duration: 200
+                                            easing.type: Easing.Linear
+                                        }
+                                    }
+
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
+                            }
+
+                            handle: Rectangle {
+                                x: positionSlider.leftPadding + positionSlider.visualPosition * (positionSlider.availableWidth - width)
+                                y: positionSlider.topPadding + positionSlider.availableHeight / 2 - height / 2
+                                width: positionSlider.pressed ? 16 : (positionSlider.hovered ? 14 : 10)
+                                height: width
+                                radius: width / 2
+                                color: (positionSlider.hovered || positionSlider.pressed) ? "#FFFFFF" : Theme.accent
+                                border.color: Theme.accent
+                                border.width: positionSlider.pressed ? 2 : 0
+
+                                Behavior on x {
+                                    enabled: !positionSlider.pressed && player.isPlaying
+                                    NumberAnimation {
+                                        duration: 200
+                                        easing.type: Easing.Linear
+                                    }
+                                }
+
+                                Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                            }
                         }
                     }
 
@@ -3584,8 +4264,10 @@ ApplicationWindow {
                         Button {
                             id: likeBtn
                             visible: player.hasTrack
-                            implicitWidth: 26
-                            implicitHeight: 26
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                             ToolTip.visible: hovered
                             ToolTip.text: player.currentTrackRating === 1 ? qsTr("Вам нравится этот трек") : qsTr("Нравится")
                             onClicked: player.toggleLike()
@@ -3596,8 +4278,9 @@ ApplicationWindow {
                                 verticalAlignment: Text.AlignVCenter
                             }
                             background: Rectangle {
-                                radius: 13
+                                radius: 14
                                 color: player.currentTrackRating === 1 ? Theme.accentDim : (likeBtn.hovered ? Theme.surfaceHover : "transparent")
+                                Behavior on color { ColorAnimation { duration: 150 } }
                             }
                         }
 
@@ -3605,8 +4288,10 @@ ApplicationWindow {
                         Button {
                             id: dislikeBtn
                             visible: player.hasTrack
-                            implicitWidth: 26
-                            implicitHeight: 26
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                             ToolTip.visible: hovered
                             ToolTip.text: player.currentTrackRating === -1 ? qsTr("Вам не нравится этот трек") : qsTr("Не нравится")
                             onClicked: player.toggleDislike()
@@ -3618,8 +4303,9 @@ ApplicationWindow {
                                 verticalAlignment: Text.AlignVCenter
                             }
                             background: Rectangle {
-                                radius: 13
+                                radius: 14
                                 color: player.currentTrackRating === -1 ? "#33E57373" : (dislikeBtn.hovered ? Theme.surfaceHover : "transparent")
+                                Behavior on color { ColorAnimation { duration: 150 } }
                             }
                         }
                     }
@@ -3629,6 +4315,10 @@ ApplicationWindow {
                     // Кнопка перемешивания (Shuffle)
                     Button {
                         id: shuffleBtn
+                        implicitWidth: 34
+                        implicitHeight: 34
+                        scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                         ToolTip.visible: hovered
                         ToolTip.text: player.shuffle ? qsTr("Перемешивание: включено") : qsTr("Перемешивание: выключено")
                         onClicked: player.toggleShuffle()
@@ -3642,11 +4332,11 @@ ApplicationWindow {
                         }
 
                         background: Rectangle {
-                            implicitWidth: 34
-                            implicitHeight: 34
                             radius: 17
                             color: player.shuffle ? Theme.accentDim : (shuffleBtn.hovered ? Theme.surfaceHover : "transparent")
                             border.color: player.shuffle ? Theme.accent : "transparent"
+                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on border.color { ColorAnimation { duration: 150 } }
                         }
                     }
 
@@ -3654,6 +4344,10 @@ ApplicationWindow {
                     Button {
                         id: prevBtn
                         enabled: player.hasTrack
+                        implicitWidth: 34
+                        implicitHeight: 34
+                        scale: pressed ? 0.90 : (hovered && enabled ? 1.08 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Предыдущий трек")
                         onClicked: player.playPrevious()
@@ -3667,10 +4361,9 @@ ApplicationWindow {
                         }
 
                         background: Rectangle {
-                            implicitWidth: 34
-                            implicitHeight: 34
                             radius: 17
                             color: prevBtn.hovered && prevBtn.enabled ? Theme.surfaceHover : "transparent"
+                            Behavior on color { ColorAnimation { duration: 150 } }
                         }
                     }
 
@@ -3678,6 +4371,10 @@ ApplicationWindow {
                     Button {
                         id: playPauseButton
                         enabled: player.hasTrack || trackModel.count > 0
+                        implicitWidth: 44
+                        implicitHeight: 44
+                        scale: playPauseButton.pressed ? 0.92 : (playPauseButton.hovered ? 1.06 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                         onClicked: {
                             if (!player.hasTrack && trackModel.count > 0) {
                                 player.setQueue(trackModel.getAllTracksAsList(), 0);
@@ -3695,13 +4392,9 @@ ApplicationWindow {
                         }
 
                         background: Rectangle {
-                            implicitWidth: 44
-                            implicitHeight: 44
                             radius: 22
                             color: playPauseButton.hovered ? Theme.accentHover : Theme.accent
-                            scale: playPauseButton.pressed ? 0.94 : (playPauseButton.hovered ? 1.05 : 1.0)
-
-                            Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                            Behavior on color { ColorAnimation { duration: 150 } }
                         }
                     }
 
@@ -3709,6 +4402,10 @@ ApplicationWindow {
                     Button {
                         id: nextBtn
                         enabled: player.hasTrack
+                        implicitWidth: 34
+                        implicitHeight: 34
+                        scale: pressed ? 0.90 : (hovered && enabled ? 1.08 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Следующий трек")
                         onClicked: player.playNext()
@@ -3722,10 +4419,9 @@ ApplicationWindow {
                         }
 
                         background: Rectangle {
-                            implicitWidth: 34
-                            implicitHeight: 34
                             radius: 17
                             color: nextBtn.hovered && nextBtn.enabled ? Theme.surfaceHover : "transparent"
+                            Behavior on color { ColorAnimation { duration: 150 } }
                         }
                     }
 
@@ -3744,6 +4440,10 @@ ApplicationWindow {
                         // Кнопка быстрого перехода к тексту в мини-плеере
                         Button {
                             id: miniLyricsBtn
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Текст песни")
                             onClicked: root.currentSection = (root.currentSection === 4 ? 0 : 4)
@@ -3755,10 +4455,9 @@ ApplicationWindow {
                                 verticalAlignment: Text.AlignVCenter
                             }
                             background: Rectangle {
-                                implicitWidth: 28
-                                implicitHeight: 28
                                 radius: 14
                                 color: root.currentSection === 4 ? Theme.accentDim : (miniLyricsBtn.hovered ? Theme.surfaceHover : "transparent")
+                                Behavior on color { ColorAnimation { duration: 150 } }
                             }
                         }
 
@@ -3767,13 +4466,20 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             from: 0.0
                             to: 1.0
-                            value: player.volume
+
+                            Binding on value {
+                                when: !volumeSlider.pressed
+                                value: player.volume
+                                restoreMode: Binding.RestoreBinding
+                            }
+
                             onMoved: player.setVolume(value)
 
                             // Регулировка громкости колесиком мыши при наведении на шкалу
                             MouseArea {
                                 anchors.fill: parent
                                 acceptedButtons: Qt.NoButton
+                                cursorShape: Qt.PointingHandCursor
                                 onWheel: (wheel) => {
                                     var step = 0.05;
                                     var delta = wheel.angleDelta.y > 0 ? step : -step;
@@ -3786,25 +4492,34 @@ ApplicationWindow {
                                 x: volumeSlider.leftPadding
                                 y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
                                 width: volumeSlider.availableWidth
-                                height: 4
-                                radius: 2
+                                height: (volumeSlider.hovered || volumeSlider.pressed) ? 6 : 4
+                                radius: height / 2
                                 color: Theme.surfaceVariant
 
+                                Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
                                 Rectangle {
-                                    width: volumeSlider.visualPosition * parent.width
+                                    width: Math.min(parent.width, Math.max(0, volumeSlider.visualPosition * parent.width))
                                     height: parent.height
-                                    radius: 2
-                                    color: Theme.accent
+                                    radius: parent.radius
+                                    color: (volumeSlider.hovered || volumeSlider.pressed) ? Theme.accentHover : Theme.accent
+
+                                    Behavior on color { ColorAnimation { duration: 150 } }
                                 }
                             }
 
                             handle: Rectangle {
                                 x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
                                 y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
-                                width: 10
-                                height: 10
-                                radius: 5
-                                color: volumeSlider.hovered ? "#FFFFFF" : Theme.accent
+                                width: volumeSlider.pressed ? 14 : (volumeSlider.hovered ? 12 : 10)
+                                height: width
+                                radius: width / 2
+                                color: (volumeSlider.hovered || volumeSlider.pressed) ? "#FFFFFF" : Theme.accent
+                                border.color: Theme.accent
+                                border.width: volumeSlider.pressed ? 2 : 0
+
+                                Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 150 } }
                             }
                         }
 

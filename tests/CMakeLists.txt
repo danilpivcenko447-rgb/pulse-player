@@ -82,3 +82,10 @@ add_player_test(test_stats
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/statsmanager.cpp
 )
+
+# 7. Тесты генератора «Плейлист дня»
+add_player_test(test_daily_playlist
+    test_daily_playlist.cpp
+    ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/dailyplaylistgenerator.cpp
+)

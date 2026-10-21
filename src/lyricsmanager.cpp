@@ -53,11 +53,7 @@ LyricsManager::~LyricsManager()
     if (m_notificationTimer) {
         m_notificationTimer->stop();
     }
-    if (m_currentReply) {
-        m_currentReply->abort();
-        m_currentReply->deleteLater();
-        m_currentReply = nullptr;
-    }
+    abortCurrentReply();
 }
 
 bool LyricsManager::isLoading() const
@@ -135,6 +131,14 @@ void LyricsManager::setFetchOnline(bool enabled)
     }
 }
 
+void LyricsManager::setNetworkAccessManager(QNetworkAccessManager *manager)
+{
+    if (m_networkManager && m_networkManager->parent() == this) {
+        m_networkManager->deleteLater();
+    }
+    m_networkManager = manager ? manager : new QNetworkAccessManager(this);
+}
+
 bool LyricsManager::canSaveBeside() const
 {
     return m_hasLyrics && !m_currentFilePath.isEmpty() && QFile::exists(m_currentFilePath);
@@ -201,11 +205,7 @@ void LyricsManager::clear()
         m_debounceTimer->disconnect();
     }
 
-    if (m_currentReply) {
-        m_currentReply->abort();
-        m_currentReply->deleteLater();
-        m_currentReply = nullptr;
-    }
+    abortCurrentReply();
 
     m_isLoading = false;
     m_hasLyrics = false;
@@ -416,11 +416,7 @@ void LyricsManager::retrySearch()
     if (m_debounceTimer) {
         m_debounceTimer->stop();
     }
-    if (m_currentReply) {
-        m_currentReply->abort();
-        m_currentReply->deleteLater();
-        m_currentReply = nullptr;
-    }
+    abortCurrentReply();
 
     // Сбрасываем кэш "не найдено" для этого трека
     const int durationSec = static_cast<int>(m_currentDurationMs / 1000);
@@ -467,11 +463,7 @@ void LyricsManager::searchCustom(const QString &customArtist, const QString &cus
     if (m_debounceTimer) {
         m_debounceTimer->stop();
     }
-    if (m_currentReply) {
-        m_currentReply->abort();
-        m_currentReply->deleteLater();
-        m_currentReply = nullptr;
-    }
+    abortCurrentReply();
 
     m_isLoading = true;
     m_searchResults.clear();
@@ -504,6 +496,9 @@ void LyricsManager::searchCustom(const QString &customArtist, const QString &cus
 
     connect(reply, &QNetworkReply::finished, this, [self, replyPtr, gen, customArtist, customTitle]() {
         if (!replyPtr) return;
+        if (self && self->m_currentReply == replyPtr) {
+            self->m_currentReply = nullptr;
+        }
         const int statusCode = replyPtr->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray responseData = replyPtr->readAll();
         replyPtr->deleteLater();
@@ -601,11 +596,7 @@ void LyricsManager::executeCascadeStep(int step,
         return;
     }
 
-    if (m_currentReply) {
-        m_currentReply->abort();
-        m_currentReply->deleteLater();
-        m_currentReply = nullptr;
-    }
+    abortCurrentReply();
 
     QUrl url;
     QUrlQuery query;
@@ -731,6 +722,9 @@ void LyricsManager::executeCascadeStep(int step,
 
     connect(reply, &QNetworkReply::finished, this, [self, replyPtr, step, gen, filePath, artist, title, album, durationSec]() {
         if (!replyPtr) return;
+        if (self && self->m_currentReply == replyPtr) {
+            self->m_currentReply = nullptr;
+        }
 
         const int statusCode = replyPtr->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray responseData = replyPtr->readAll();
@@ -1768,3 +1762,16 @@ bool LyricsManager::saveLrcToFile(const QUrl &fileUrl)
     saveToAppCache(cacheKey, content, m_isSynced, false, QStringLiteral("Сохранённый .lrc"), fileName, m_currentLyricsId);
     return true;
 }
+
+void LyricsManager::abortCurrentReply()
+{
+    if (m_currentReply) {
+        QPointer<QNetworkReply> replyToAbort = m_currentReply;
+        m_currentReply = nullptr;
+        if (replyToAbort) {
+            replyToAbort->abort();
+            replyToAbort->deleteLater();
+        }
+    }
+}
+

@@ -105,6 +105,10 @@ qt_add_qml_module(MusicPlayer
         src/lyricsmanager.cpp
         src/statsmanager.h
         src/statsmanager.cpp
+        src/dailyplaylistgenerator.h
+        src/dailyplaylistgenerator.cpp
+        src/playlistmanager.h
+        src/playlistmanager.cpp
     QML_FILES
         qml/Theme.qml
         qml/Main.qml

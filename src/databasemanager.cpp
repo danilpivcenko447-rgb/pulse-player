@@ -178,11 +178,37 @@ bool DatabaseManager::createTables()
             "  source TEXT DEFAULT 'library'"
             ");"
         ),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS playlists ("
+            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "  name TEXT NOT NULL,"
+            "  created_at TEXT NOT NULL,"
+            "  is_system INTEGER DEFAULT 0"
+            ");"
+        ),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS playlist_tracks ("
+            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "  playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,"
+            "  track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,"
+            "  position INTEGER NOT NULL,"
+            "  reason TEXT"
+            ");"
+        ),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS daily_playlist_history ("
+            "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "  track_id INTEGER NOT NULL,"
+            "  generated_date TEXT NOT NULL"
+            ");"
+        ),
         QStringLiteral("CREATE INDEX IF NOT EXISTS idx_tracks_file_path ON tracks(file_path);"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS idx_tracks_artist_id ON tracks(artist_id);"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id);"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS idx_plays_track_id ON plays(track_id);"),
-        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_plays_started_at ON plays(started_at);")
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_plays_started_at ON plays(started_at);"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_playlist_tracks_playlist ON playlist_tracks(playlist_id);"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_daily_history_date ON daily_playlist_history(generated_date);")
     };
 
     for (const QString &stmt : statements) {
@@ -1395,5 +1421,259 @@ QVariantList DatabaseManager::getGenreShares(int periodDays, int limit) const
     }
 
     return list;
+}
+
+int DatabaseManager::createPlaylist(const QString &name, bool isSystem)
+{
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO playlists (name, created_at, is_system) "
+        "VALUES (:name, :created_at, :is_system);"
+    ));
+    q.bindValue(QStringLiteral(":name"), name.trimmed());
+    q.bindValue(QStringLiteral(":created_at"), QDateTime::currentDateTime().toString(Qt::ISODate));
+    q.bindValue(QStringLiteral(":is_system"), isSystem ? 1 : 0);
+    if (q.exec()) {
+        const int id = q.lastInsertId().toInt();
+        emit databaseUpdated();
+        return id;
+    }
+    return 0;
+}
+
+PlaylistRecord DatabaseManager::getPlaylist(int playlistId) const
+{
+    PlaylistRecord rec;
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT p.id, p.name, p.created_at, p.is_system, COUNT(pt.id) AS track_count "
+        "FROM playlists p "
+        "LEFT JOIN playlist_tracks pt ON p.id = pt.playlist_id "
+        "WHERE p.id = :id "
+        "GROUP BY p.id;"
+    ));
+    q.bindValue(QStringLiteral(":id"), playlistId);
+    if (q.exec() && q.next()) {
+        rec.id = q.value(0).toInt();
+        rec.name = q.value(1).toString();
+        rec.createdAt = q.value(2).toString();
+        rec.isSystem = q.value(3).toInt() == 1;
+        rec.trackCount = q.value(4).toInt();
+    }
+    return rec;
+}
+
+PlaylistRecord DatabaseManager::getPlaylistByName(const QString &name) const
+{
+    PlaylistRecord rec;
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT p.id, p.name, p.created_at, p.is_system, COUNT(pt.id) AS track_count "
+        "FROM playlists p "
+        "LEFT JOIN playlist_tracks pt ON p.id = pt.playlist_id "
+        "WHERE p.name = :name "
+        "GROUP BY p.id "
+        "ORDER BY p.is_system DESC, p.id DESC LIMIT 1;"
+    ));
+    q.bindValue(QStringLiteral(":name"), name.trimmed());
+    if (q.exec() && q.next()) {
+        rec.id = q.value(0).toInt();
+        rec.name = q.value(1).toString();
+        rec.createdAt = q.value(2).toString();
+        rec.isSystem = q.value(3).toInt() == 1;
+        rec.trackCount = q.value(4).toInt();
+    }
+    return rec;
+}
+
+QList<PlaylistRecord> DatabaseManager::getAllPlaylists(bool includeSystem) const
+{
+    QList<PlaylistRecord> result;
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT p.id, p.name, p.created_at, p.is_system, COUNT(pt.id) AS track_count "
+        "FROM playlists p "
+        "LEFT JOIN playlist_tracks pt ON p.id = pt.playlist_id "
+        "WHERE (:inc_sys = 1 OR p.is_system = 0) "
+        "GROUP BY p.id "
+        "ORDER BY p.is_system DESC, p.name COLLATE NOCASE ASC;"
+    ));
+    q.bindValue(QStringLiteral(":inc_sys"), includeSystem ? 1 : 0);
+    if (q.exec()) {
+        while (q.next()) {
+            PlaylistRecord r;
+            r.id = q.value(0).toInt();
+            r.name = q.value(1).toString();
+            r.createdAt = q.value(2).toString();
+            r.isSystem = q.value(3).toInt() == 1;
+            r.trackCount = q.value(4).toInt();
+            result.append(r);
+        }
+    }
+    return result;
+}
+
+bool DatabaseManager::deletePlaylist(int playlistId)
+{
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("DELETE FROM playlists WHERE id = :id;"));
+    q.bindValue(QStringLiteral(":id"), playlistId);
+    if (q.exec()) {
+        emit databaseUpdated();
+        return true;
+    }
+    return false;
+}
+
+bool DatabaseManager::setPlaylistTracks(int playlistId, const QList<QPair<int, QString>> &trackReasons)
+{
+    QSqlDatabase db = getDatabase();
+    db.transaction();
+
+    QSqlQuery del(db);
+    del.prepare(QStringLiteral("DELETE FROM playlist_tracks WHERE playlist_id = :pid;"));
+    del.bindValue(QStringLiteral(":pid"), playlistId);
+    if (!del.exec()) {
+        db.rollback();
+        return false;
+    }
+
+    QSqlQuery ins(db);
+    ins.prepare(QStringLiteral(
+        "INSERT INTO playlist_tracks (playlist_id, track_id, position, reason) "
+        "VALUES (:pid, :tid, :pos, :reason);"
+    ));
+
+    for (int i = 0; i < trackReasons.size(); ++i) {
+        ins.bindValue(QStringLiteral(":pid"), playlistId);
+        ins.bindValue(QStringLiteral(":tid"), trackReasons.at(i).first);
+        ins.bindValue(QStringLiteral(":pos"), i);
+        ins.bindValue(QStringLiteral(":reason"), trackReasons.at(i).second);
+        if (!ins.exec()) {
+            db.rollback();
+            return false;
+        }
+    }
+
+    db.commit();
+    emit databaseUpdated();
+    return true;
+}
+
+QList<PlaylistTrackRecord> DatabaseManager::getPlaylistTracks(int playlistId) const
+{
+    QList<PlaylistTrackRecord> result;
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT pt.id, pt.playlist_id, pt.track_id, pt.position, COALESCE(pt.reason, ''), "
+        "       t.id, t.file_path, t.title, "
+        "       COALESCE(ar.name, '') AS artist_name, "
+        "       COALESCE(al.title, '') AS album_title, "
+        "       COALESCE(g.name, '') AS genre_name, "
+        "       t.album_artist, "
+        "       t.duration_ms, t.track_number, t.year, t.file_size, t.mtime, "
+        "       COALESCE(t.cover_cache_path, al.cover_cache_path, '') AS cover_path, "
+        "       COALESCE(t.rating, 0) AS rating "
+        "FROM playlist_tracks pt "
+        "JOIN tracks t ON pt.track_id = t.id "
+        "LEFT JOIN artists ar ON t.artist_id = ar.id "
+        "LEFT JOIN albums al ON t.album_id = al.id "
+        "LEFT JOIN genres g ON t.genre_id = g.id "
+        "WHERE pt.playlist_id = :pid "
+        "ORDER BY pt.position ASC;"
+    ));
+    q.bindValue(QStringLiteral(":pid"), playlistId);
+    if (q.exec()) {
+        while (q.next()) {
+            PlaylistTrackRecord ptr;
+            ptr.id = q.value(0).toInt();
+            ptr.playlistId = q.value(1).toInt();
+            ptr.trackId = q.value(2).toInt();
+            ptr.position = q.value(3).toInt();
+            ptr.reason = q.value(4).toString();
+
+            TrackRecord &r = ptr.track;
+            r.id = q.value(5).toInt();
+            r.filePath = q.value(6).toString();
+            r.title = q.value(7).toString();
+            r.artist = q.value(8).toString();
+            r.album = q.value(9).toString();
+            r.genre = q.value(10).toString();
+            r.albumArtist = q.value(11).toString();
+            r.durationMs = q.value(12).toLongLong();
+            r.trackNumber = q.value(13).toInt();
+            r.year = q.value(14).toInt();
+            r.fileSize = q.value(15).toLongLong();
+            r.mtime = q.value(16).toLongLong();
+            r.coverCachePath = q.value(17).toString();
+            r.rating = q.value(18).toInt();
+
+            result.append(ptr);
+        }
+    }
+    return result;
+}
+
+int DatabaseManager::duplicatePlaylist(int sourcePlaylistId, const QString &newName)
+{
+    const PlaylistRecord src = getPlaylist(sourcePlaylistId);
+    if (src.id == 0) return 0;
+
+    const QString finalName = newName.isEmpty() ? (src.name + QStringLiteral(" (Копия)")) : newName;
+    const int newId = createPlaylist(finalName, false);
+    if (newId <= 0) return 0;
+
+    const auto tracks = getPlaylistTracks(sourcePlaylistId);
+    QList<QPair<int, QString>> trackReasons;
+    trackReasons.reserve(tracks.size());
+    for (const auto &item : tracks) {
+        trackReasons.append(qMakePair(item.trackId, item.reason));
+    }
+    setPlaylistTracks(newId, trackReasons);
+    return newId;
+}
+
+bool DatabaseManager::recordDailyPlaylistHistory(const QList<int> &trackIds, const QString &dateStr)
+{
+    if (trackIds.isEmpty()) return true;
+
+    QSqlDatabase db = getDatabase();
+    db.transaction();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "INSERT INTO daily_playlist_history (track_id, generated_date) "
+        "VALUES (:tid, :dt);"
+    ));
+    for (int tid : trackIds) {
+        q.bindValue(QStringLiteral(":tid"), tid);
+        q.bindValue(QStringLiteral(":dt"), dateStr);
+        q.exec();
+    }
+    db.commit();
+    return true;
+}
+
+QSet<int> DatabaseManager::getRecentDailyPlaylistTrackIds(int daysLimit) const
+{
+    QSet<int> result;
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT DISTINCT track_id FROM daily_playlist_history "
+        "WHERE generated_date >= date('now', :mod);"
+    ));
+    q.bindValue(QStringLiteral(":mod"), QStringLiteral("-%1 days").arg(daysLimit));
+    if (q.exec()) {
+        while (q.next()) {
+            result.insert(q.value(0).toInt());
+        }
+    }
+    return result;
 }
 

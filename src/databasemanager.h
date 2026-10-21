@@ -44,6 +44,23 @@ struct StatsSummary {
     QString favoriteTimeOfDay; // "Утро", "День", "Вечер", "Ночь"
 };
 
+struct PlaylistRecord {
+    int id{0};
+    QString name;
+    QString createdAt;
+    bool isSystem{false};
+    int trackCount{0};
+};
+
+struct PlaylistTrackRecord {
+    int id{0};
+    int playlistId{0};
+    int trackId{0};
+    int position{0};
+    QString reason; // "Любимое", "Давно не слушали", "Новое по вкусам", "Из библиотеки"
+    TrackRecord track;
+};
+
 struct TrackFingerprint {
     qint64 mtime{0};
     qint64 fileSize{0};
@@ -154,6 +171,20 @@ public:
     QVariantList getTopArtists(int periodDays, int limit = 10) const;
     QVariantList getTopAlbums(int periodDays, int limit = 10) const;
     QVariantList getGenreShares(int periodDays, int limit = 8) const;
+
+    // Управление плейлистами
+    int createPlaylist(const QString &name, bool isSystem = false);
+    PlaylistRecord getPlaylist(int playlistId) const;
+    PlaylistRecord getPlaylistByName(const QString &name) const;
+    QList<PlaylistRecord> getAllPlaylists(bool includeSystem = true) const;
+    bool deletePlaylist(int playlistId);
+    bool setPlaylistTracks(int playlistId, const QList<QPair<int, QString>> &trackReasons);
+    QList<PlaylistTrackRecord> getPlaylistTracks(int playlistId) const;
+    int duplicatePlaylist(int sourcePlaylistId, const QString &newName);
+
+    // История треков «Плейлиста дня» (для предотвращения повторов за последние N дней)
+    bool recordDailyPlaylistHistory(const QList<int> &trackIds, const QString &dateStr);
+    QSet<int> getRecentDailyPlaylistTrackIds(int daysLimit) const;
 
     // Принудительное оповещение об изменении данных
     void notifyDatabaseUpdated();

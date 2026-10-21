@@ -23,6 +23,7 @@ private slots:
     void test1000RapidTrackSwitchesInQueue();
     void testRapidClearAndLyricsSearchWithoutLeaks();
     void testQueueHeavyChurnAddRemove();
+    void testLyricsMockNetworkRapidCancellationAndRetry();
 
 private:
     QTemporaryDir m_tempDir;
@@ -178,6 +179,112 @@ void TestStress::testQueueHeavyChurnAddRemove()
 
     QVERIFY(queue.count() > 0);
     QVERIFY(queue.currentIndex() >= 0 && queue.currentIndex() < queue.count());
+}
+
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+
+class MockReply : public QNetworkReply {
+    Q_OBJECT
+public:
+    MockReply(const QByteArray &data, const QNetworkRequest &request, QObject *parent = nullptr)
+        : QNetworkReply(parent), m_data(data)
+    {
+        setRequest(request);
+        setUrl(request.url());
+        setOperation(QNetworkAccessManager::GetOperation);
+        open(QIODevice::ReadOnly);
+        setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, 200);
+        QTimer::singleShot(2, this, [this]() {
+            if (!isRunning()) return;
+            setFinished(true);
+            emit readyRead();
+            emit finished();
+        });
+    }
+
+    void abort() override {
+        close();
+        setError(QNetworkReply::OperationCanceledError, "Aborted");
+        emit errorOccurred(QNetworkReply::OperationCanceledError);
+        setFinished(true);
+        QTimer::singleShot(0, this, [this]() {
+            emit finished();
+        });
+    }
+
+    qint64 bytesAvailable() const override {
+        return m_data.size() - m_offset + QNetworkReply::bytesAvailable();
+    }
+
+protected:
+    qint64 readData(char *data, qint64 maxlen) override {
+        const qint64 available = m_data.size() - m_offset;
+        const qint64 bytesToRead = qMin(maxlen, available);
+        if (bytesToRead <= 0) return 0;
+        memcpy(data, m_data.constData() + m_offset, bytesToRead);
+        m_offset += bytesToRead;
+        return bytesToRead;
+    }
+
+private:
+    QByteArray m_data;
+    qint64 m_offset{0};
+};
+
+class MockNetworkManager : public QNetworkAccessManager {
+    Q_OBJECT
+public:
+    explicit MockNetworkManager(QObject *parent = nullptr) : QNetworkAccessManager(parent) {}
+
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &request, QIODevice *outgoingData) override {
+        Q_UNUSED(op);
+        Q_UNUSED(outgoingData);
+        const QByteArray dummyJson = "{\"id\":999,\"trackName\":\"Stress Track\",\"artistName\":\"Stress Artist\",\"duration\":180,\"syncedLyrics\":\"[00:01.00]Line 1\\n[00:05.00]Line 2\"}";
+        return new MockReply(dummyJson, request, this);
+    }
+};
+
+void TestStress::testLyricsMockNetworkRapidCancellationAndRetry()
+{
+    LyricsManager lyricsManager;
+    auto *mockNam = new MockNetworkManager(&lyricsManager);
+    lyricsManager.setNetworkAccessManager(mockNam);
+    lyricsManager.setFetchOnline(true);
+
+    QElapsedTimer timer;
+    timer.start();
+
+    // 250 быстрых переключений треков с активным mock-сетевым клиентом
+    for (int i = 0; i < 250; ++i) {
+        lyricsManager.loadLyricsForTrack(
+            QStringLiteral("C:/Music/stress_online_%1.mp3").arg(i),
+            QStringLiteral("Artist %1").arg(i % 10),
+            QStringLiteral("Title %1").arg(i),
+            QStringLiteral("Album %1").arg(i % 5),
+            180000
+        );
+
+        if (i % 3 == 0) {
+            lyricsManager.retrySearch();
+        }
+
+        if (i % 4 == 0) {
+            lyricsManager.clear();
+        }
+
+        if (i % 5 == 0) {
+            QCoreApplication::processEvents();
+        }
+    }
+
+    // Даем завершиться всем отложенным событиям таймеров
+    QTest::qWait(50);
+    qDebug() << "250 mock network lyrics rapid cancel/retry iterations completed in" << timer.elapsed() << "ms";
+    QVERIFY(true);
 }
 
 QTEST_MAIN(TestStress)

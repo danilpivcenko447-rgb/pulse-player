@@ -75,6 +75,9 @@ public:
     qint64 offsetMs() const;
     bool fetchOnline() const;
     void setFetchOnline(bool enabled);
+
+    // Установка кастомного QNetworkAccessManager (для тестирования с сетевыми заглушками)
+    void setNetworkAccessManager(QNetworkAccessManager *manager);
     bool canSaveBeside() const;
     QString saveNotification() const;
     bool saveNotificationIsError() const;
@@ -217,6 +220,7 @@ private:
                      const QString &source,
                      const QString &matchedInfo = QString(),
                      int candidateId = -1);
+    void abortCurrentReply();
 
 private:
     QNetworkAccessManager *m_networkManager = nullptr;
