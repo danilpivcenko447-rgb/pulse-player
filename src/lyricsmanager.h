@@ -49,6 +49,9 @@ class LyricsManager : public QObject
     Q_PROPERTY(bool canSaveBeside READ canSaveBeside NOTIFY lyricsChanged)
     Q_PROPERTY(QString saveNotification READ saveNotification NOTIFY saveNotificationChanged)
     Q_PROPERTY(bool saveNotificationIsError READ saveNotificationIsError NOTIFY saveNotificationChanged)
+    Q_PROPERTY(QUrl suggestedFolderUrl READ suggestedFolderUrl NOTIFY lyricsChanged)
+    Q_PROPERTY(QUrl suggestedFileUrl READ suggestedFileUrl NOTIFY lyricsChanged)
+    Q_PROPERTY(QString suggestedFileName READ suggestedFileName NOTIFY lyricsChanged)
 
     // Варианты из онлайн-поиска для ручного выбора
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
@@ -75,6 +78,9 @@ public:
     bool canSaveBeside() const;
     QString saveNotification() const;
     bool saveNotificationIsError() const;
+    QUrl suggestedFolderUrl() const;
+    QUrl suggestedFileUrl() const;
+    QString suggestedFileName() const;
 
     QVariantList searchResults() const;
     bool hasSearchResults() const;
@@ -143,6 +149,12 @@ public:
      */
     Q_INVOKABLE void clear();
 
+    // Публичные статические утилиты для парсинга и тестов
+    static QString normalizeText(const QString &input);
+    static QString cleanArtistName(const QString &artist);
+    static QString cleanTrackTitle(const QString &title);
+    static bool parseLrcString(const QString &content, QList<LyricLineEntry> &outLines, qint64 &outLrcOffsetMs);
+
 signals:
     void isLoadingChanged();
     void lyricsChanged();
@@ -154,13 +166,6 @@ signals:
     void saveNotificationChanged();
 
 private:
-    // Очистка и нормализация строк
-    static QString normalizeText(const QString &input);
-    static QString cleanArtistName(const QString &artist);
-    static QString cleanTrackTitle(const QString &title);
-
-    // Парсер LRC-формата
-    bool parseLrcString(const QString &content, QList<LyricLineEntry> &outLines, qint64 &outLrcOffsetMs);
     void rebuildLinesVariant();
 
     // 1. Поиск локального .lrc рядом с треком

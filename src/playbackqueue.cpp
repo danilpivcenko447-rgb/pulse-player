@@ -1,0 +1,450 @@
+#include "playbackqueue.h"
+#include <algorithm>
+#include <random>
+
+PlaybackQueue::PlaybackQueue(QObject *parent)
+    : QObject(parent)
+{
+}
+
+int PlaybackQueue::count() const
+{
+    return m_items.size();
+}
+
+bool PlaybackQueue::isEmpty() const
+{
+    return m_items.isEmpty();
+}
+
+int PlaybackQueue::currentIndex() const
+{
+    return m_currentIndex;
+}
+
+QVariantMap PlaybackQueue::currentItem() const
+{
+    if (m_currentIndex >= 0 && m_currentIndex < m_items.size()) {
+        return m_items.at(m_currentIndex).toMap();
+    }
+    return QVariantMap();
+}
+
+QString PlaybackQueue::currentFilePath() const
+{
+    return currentItem().value(QStringLiteral("filePath")).toString();
+}
+
+PlaybackQueue::RepeatMode PlaybackQueue::repeatMode() const
+{
+    return m_repeatMode;
+}
+
+void PlaybackQueue::setRepeatMode(RepeatMode mode)
+{
+    if (m_repeatMode != mode) {
+        m_repeatMode = mode;
+        emit repeatModeChanged(m_repeatMode);
+    }
+}
+
+void PlaybackQueue::cycleRepeatMode()
+{
+    switch (m_repeatMode) {
+    case RepeatMode::Off:
+        setRepeatMode(RepeatMode::All);
+        break;
+    case RepeatMode::All:
+        setRepeatMode(RepeatMode::One);
+        break;
+    case RepeatMode::One:
+        setRepeatMode(RepeatMode::Off);
+        break;
+    }
+}
+
+bool PlaybackQueue::isShuffle() const
+{
+    return m_shuffle;
+}
+
+void PlaybackQueue::setShuffle(bool enabled)
+{
+    if (m_shuffle == enabled) {
+        return;
+    }
+
+    m_shuffle = enabled;
+    if (m_shuffle && !m_items.isEmpty()) {
+        rebuildShuffleList(m_currentIndex);
+    }
+
+    emit shuffleChanged(m_shuffle);
+}
+
+void PlaybackQueue::setTracks(const QVariantList &tracks, int startIndex)
+{
+    m_items = tracks;
+
+    if (m_items.isEmpty()) {
+        m_currentIndex = -1;
+        m_shufflePos = -1;
+        m_shuffledIndices.clear();
+        emit queueChanged();
+        emit currentIndexChanged(-1);
+        emit currentTrackChanged(QVariantMap());
+        return;
+    }
+
+    if (startIndex < 0 || startIndex >= m_items.size()) {
+        startIndex = 0;
+    }
+
+    m_currentIndex = startIndex;
+
+    if (m_shuffle) {
+        rebuildShuffleList(m_currentIndex);
+    }
+
+    emit queueChanged();
+    emit currentIndexChanged(m_currentIndex);
+    emit currentTrackChanged(currentItem());
+}
+
+void PlaybackQueue::addTrack(const QVariantMap &track)
+{
+    insertTrack(m_items.size(), track);
+}
+
+void PlaybackQueue::insertTrack(int index, const QVariantMap &track)
+{
+    if (index < 0) {
+        index = 0;
+    }
+    if (index > m_items.size()) {
+        index = m_items.size();
+    }
+
+    m_items.insert(index, track);
+
+    // Корректировка m_currentIndex при вставке перед текущим элементом
+    if (m_currentIndex >= 0 && index <= m_currentIndex) {
+        m_currentIndex++;
+    } else if (m_currentIndex < 0) {
+        m_currentIndex = 0;
+    }
+
+    if (m_shuffle) {
+        rebuildShuffleList(m_currentIndex);
+    }
+
+    emit queueChanged();
+    emit currentIndexChanged(m_currentIndex);
+    if (m_items.size() == 1) {
+        emit currentTrackChanged(currentItem());
+    }
+}
+
+bool PlaybackQueue::removeTrack(int index)
+{
+    if (index < 0 || index >= m_items.size()) {
+        return false;
+    }
+
+    const bool removingCurrent = (index == m_currentIndex);
+    m_items.removeAt(index);
+
+    if (m_items.isEmpty()) {
+        m_currentIndex = -1;
+        m_shufflePos = -1;
+        m_shuffledIndices.clear();
+        emit queueChanged();
+        emit currentIndexChanged(-1);
+        emit currentTrackChanged(QVariantMap());
+        return true;
+    }
+
+    if (removingCurrent) {
+        // Если удален последний элемент очереди, переходим к новому последнему
+        if (m_currentIndex >= m_items.size()) {
+            m_currentIndex = m_items.size() - 1;
+        }
+        if (m_shuffle) {
+            rebuildShuffleList(m_currentIndex);
+        }
+        emit queueChanged();
+        emit currentIndexChanged(m_currentIndex);
+        emit currentTrackChanged(currentItem());
+    } else {
+        if (index < m_currentIndex) {
+            m_currentIndex--;
+        }
+
+        // Обновление карты индексов перемешивания
+        int removedShufflePos = -1;
+        for (int i = 0; i < m_shuffledIndices.size(); ++i) {
+            if (m_shuffledIndices[i] == index) {
+                removedShufflePos = i;
+            } else if (m_shuffledIndices[i] > index) {
+                m_shuffledIndices[i]--;
+            }
+        }
+
+        if (removedShufflePos >= 0) {
+            m_shuffledIndices.removeAt(removedShufflePos);
+            if (removedShufflePos < m_shufflePos) {
+                m_shufflePos--;
+            } else if (m_shufflePos >= m_shuffledIndices.size()) {
+                m_shufflePos = m_shuffledIndices.size() - 1;
+            }
+        }
+
+        emit queueChanged();
+        emit currentIndexChanged(m_currentIndex);
+    }
+
+    return true;
+}
+
+bool PlaybackQueue::removeCurrentTrack()
+{
+    return removeTrack(m_currentIndex);
+}
+
+void PlaybackQueue::clear()
+{
+    m_items.clear();
+    m_currentIndex = -1;
+    m_shufflePos = -1;
+    m_shuffledIndices.clear();
+
+    emit queueChanged();
+    emit currentIndexChanged(-1);
+    emit currentTrackChanged(QVariantMap());
+}
+
+int PlaybackQueue::nextIndex() const
+{
+    if (m_items.isEmpty()) {
+        return -1;
+    }
+
+    if (m_repeatMode == RepeatMode::One) {
+        return m_currentIndex;
+    }
+
+    if (m_shuffle) {
+        if (m_shuffledIndices.isEmpty()) {
+            return -1;
+        }
+        const int nextPos = m_shufflePos + 1;
+        if (nextPos >= m_shuffledIndices.size()) {
+            if (m_repeatMode == RepeatMode::All) {
+                return m_shuffledIndices.first();
+            }
+            return -1;
+        }
+        return m_shuffledIndices.at(nextPos);
+    }
+
+    const int next = m_currentIndex + 1;
+    if (next >= m_items.size()) {
+        if (m_repeatMode == RepeatMode::All) {
+            return 0;
+        }
+        return -1;
+    }
+    return next;
+}
+
+int PlaybackQueue::previousIndex() const
+{
+    if (m_items.isEmpty()) {
+        return -1;
+    }
+
+    if (m_shuffle) {
+        if (m_shuffledIndices.isEmpty()) {
+            return -1;
+        }
+        int prevPos = m_shufflePos - 1;
+        if (prevPos < 0) {
+            if (m_repeatMode == RepeatMode::All) {
+                prevPos = m_shuffledIndices.size() - 1;
+            } else {
+                prevPos = 0;
+            }
+        }
+        return m_shuffledIndices.value(prevPos, 0);
+    }
+
+    int prev = m_currentIndex - 1;
+    if (prev < 0) {
+        if (m_repeatMode == RepeatMode::All) {
+            prev = m_items.size() - 1;
+        } else {
+            prev = 0;
+        }
+    }
+    return prev;
+}
+
+bool PlaybackQueue::playNext(bool isAutomaticFinish)
+{
+    if (m_items.isEmpty()) {
+        return false;
+    }
+
+    // При окончании трека в режиме повтора одного трека - повторяем его
+    if (isAutomaticFinish && m_repeatMode == RepeatMode::One) {
+        emit currentIndexChanged(m_currentIndex);
+        emit currentTrackChanged(currentItem());
+        return true;
+    }
+
+    if (m_shuffle) {
+        if (m_shuffledIndices.isEmpty()) {
+            return false;
+        }
+
+        const int nextPos = m_shufflePos + 1;
+        if (nextPos >= m_shuffledIndices.size()) {
+            if (m_repeatMode == RepeatMode::All) {
+                const int lastPlayed = m_shuffledIndices.last();
+                rebuildShuffleList(-1);
+                // Предотвращение немедленного повторения трека на стыке циклов
+                if (m_shuffledIndices.size() > 1 && m_shuffledIndices.first() == lastPlayed) {
+                    m_shuffledIndices.swapItemsAt(0, 1);
+                }
+                m_shufflePos = 0;
+                m_currentIndex = m_shuffledIndices.at(0);
+            } else {
+                return false;
+            }
+        } else {
+            m_shufflePos = nextPos;
+            m_currentIndex = m_shuffledIndices.at(m_shufflePos);
+        }
+    } else {
+        const int next = m_currentIndex + 1;
+        if (next >= m_items.size()) {
+            if (m_repeatMode == RepeatMode::All) {
+                m_currentIndex = 0;
+            } else {
+                return false;
+            }
+        } else {
+            m_currentIndex = next;
+        }
+    }
+
+    emit currentIndexChanged(m_currentIndex);
+    emit currentTrackChanged(currentItem());
+    return true;
+}
+
+bool PlaybackQueue::playPrevious()
+{
+    if (m_items.isEmpty()) {
+        return false;
+    }
+
+    if (m_shuffle) {
+        if (m_shuffledIndices.isEmpty()) {
+            return false;
+        }
+        int prevPos = m_shufflePos - 1;
+        if (prevPos < 0) {
+            if (m_repeatMode == RepeatMode::All) {
+                prevPos = m_shuffledIndices.size() - 1;
+            } else {
+                prevPos = 0;
+            }
+        }
+        m_shufflePos = prevPos;
+        m_currentIndex = m_shuffledIndices.value(m_shufflePos, 0);
+    } else {
+        int prev = m_currentIndex - 1;
+        if (prev < 0) {
+            if (m_repeatMode == RepeatMode::All) {
+                prev = m_items.size() - 1;
+            } else {
+                prev = 0;
+            }
+        }
+        m_currentIndex = prev;
+    }
+
+    emit currentIndexChanged(m_currentIndex);
+    emit currentTrackChanged(currentItem());
+    return true;
+}
+
+bool PlaybackQueue::playIndex(int index)
+{
+    if (index < 0 || index >= m_items.size()) {
+        return false;
+    }
+
+    m_currentIndex = index;
+
+    if (m_shuffle) {
+        // Находим позицию выбранного индекса в перемешанном списке
+        const int pos = m_shuffledIndices.indexOf(index);
+        if (pos >= 0) {
+            m_shufflePos = pos;
+        } else {
+            rebuildShuffleList(index);
+        }
+    }
+
+    emit currentIndexChanged(m_currentIndex);
+    emit currentTrackChanged(currentItem());
+    return true;
+}
+
+QVariantList PlaybackQueue::tracks() const
+{
+    return m_items;
+}
+
+QList<int> PlaybackQueue::shuffledIndices() const
+{
+    return m_shuffledIndices;
+}
+
+void PlaybackQueue::rebuildShuffleList(int currentTrackOriginalIndex)
+{
+    const int n = m_items.size();
+    if (n <= 0) {
+        m_shuffledIndices.clear();
+        m_shufflePos = -1;
+        return;
+    }
+
+    QList<int> pool;
+    pool.reserve(n);
+    for (int i = 0; i < n; ++i) {
+        if (i != currentTrackOriginalIndex) {
+            pool.append(i);
+        }
+    }
+
+    // Тасование Фишера-Йетса
+    for (int i = pool.size() - 1; i > 0; --i) {
+        const int j = QRandomGenerator::global()->bounded(i + 1);
+        pool.swapItemsAt(i, j);
+    }
+
+    m_shuffledIndices.clear();
+    m_shuffledIndices.reserve(n);
+
+    if (currentTrackOriginalIndex >= 0 && currentTrackOriginalIndex < n) {
+        m_shuffledIndices.append(currentTrackOriginalIndex);
+        m_shuffledIndices.append(pool);
+        m_shufflePos = 0;
+    } else {
+        m_shuffledIndices = pool;
+        m_shufflePos = 0;
+    }
+}

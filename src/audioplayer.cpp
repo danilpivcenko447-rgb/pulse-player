@@ -54,12 +54,30 @@ AudioPlayer::AudioPlayer(QObject *parent)
         emit volumeChanged(volume);
     });
 
+    // Связка с очередью воспроизведения PlaybackQueue
+    connect(&m_playbackQueue, &PlaybackQueue::queueChanged, this, &AudioPlayer::queueCountChanged);
+    connect(&m_playbackQueue, &PlaybackQueue::currentIndexChanged, this, [this](int) {
+        emit queueIndexChanged();
+    });
+    connect(&m_playbackQueue, &PlaybackQueue::shuffleChanged, this, [this](bool) {
+        emit shuffleChanged();
+    });
+    connect(&m_playbackQueue, &PlaybackQueue::repeatModeChanged, this, [this](PlaybackQueue::RepeatMode) {
+        emit repeatModeChanged();
+    });
+    connect(&m_playbackQueue, &PlaybackQueue::currentTrackChanged, this, [this](const QVariantMap &item) {
+        const QString filePath = item.value(QStringLiteral("filePath")).toString();
+        if (!filePath.isEmpty()) {
+            openFile(QUrl::fromLocalFile(filePath));
+        }
+    });
+
     // Отслеживание окончания трека для автовоспроизведения / перемешивания
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
         if (status == QMediaPlayer::EndOfMedia) {
             emit trackFinished();
-            if (!m_queue.isEmpty()) {
-                playNext();
+            if (!m_playbackQueue.isEmpty()) {
+                m_playbackQueue.playNext(true);
             }
         }
     });
@@ -107,20 +125,37 @@ bool AudioPlayer::hasTrack() const
 
 bool AudioPlayer::isShuffle() const
 {
-    return m_shuffle;
+    return m_playbackQueue.isShuffle();
 }
 
 void AudioPlayer::setShuffle(bool enabled)
 {
-    if (m_shuffle != enabled) {
-        m_shuffle = enabled;
-        emit shuffleChanged();
-    }
+    m_playbackQueue.setShuffle(enabled);
 }
 
 void AudioPlayer::toggleShuffle()
 {
-    setShuffle(!m_shuffle);
+    m_playbackQueue.setShuffle(!m_playbackQueue.isShuffle());
+}
+
+int AudioPlayer::repeatMode() const
+{
+    return static_cast<int>(m_playbackQueue.repeatMode());
+}
+
+void AudioPlayer::setRepeatMode(int mode)
+{
+    m_playbackQueue.setRepeatMode(static_cast<PlaybackQueue::RepeatMode>(mode));
+}
+
+void AudioPlayer::cycleRepeatMode()
+{
+    m_playbackQueue.cycleRepeatMode();
+}
+
+PlaybackQueue* AudioPlayer::playbackQueue()
+{
+    return &m_playbackQueue;
 }
 
 QString AudioPlayer::currentFilePath() const
@@ -130,72 +165,40 @@ QString AudioPlayer::currentFilePath() const
 
 int AudioPlayer::queueIndex() const
 {
-    return m_queueIndex;
+    return m_playbackQueue.currentIndex();
 }
 
 int AudioPlayer::queueCount() const
 {
-    return m_queue.size();
+    return m_playbackQueue.count();
 }
 
 void AudioPlayer::setQueue(const QVariantList &tracks, int startIndex)
 {
-    m_queue = tracks;
-    emit queueCountChanged();
-
-    if (m_queue.isEmpty()) {
-        m_queueIndex = -1;
-        emit queueIndexChanged();
-        return;
-    }
-
-    if (startIndex < 0 || startIndex >= m_queue.size()) {
-        startIndex = 0;
-    }
-    playQueueIndex(startIndex);
+    m_playbackQueue.setTracks(tracks, startIndex);
 }
 
 void AudioPlayer::playQueueIndex(int index)
 {
-    if (index < 0 || index >= m_queue.size()) {
-        return;
-    }
+    m_playbackQueue.playIndex(index);
+}
 
-    m_queueIndex = index;
-    emit queueIndexChanged();
-
-    const QVariantMap item = m_queue.at(index).toMap();
-    const QString filePath = item.value(QStringLiteral("filePath")).toString();
-    if (!filePath.isEmpty()) {
-        openFile(QUrl::fromLocalFile(filePath));
-    }
+void AudioPlayer::removeQueueIndex(int index)
+{
+    m_playbackQueue.removeTrack(index);
 }
 
 void AudioPlayer::playNext()
 {
-    if (m_queue.isEmpty()) {
+    if (m_playbackQueue.isEmpty()) {
         return;
     }
-
-    if (m_shuffle) {
-        if (m_queue.size() == 1) {
-            playQueueIndex(0);
-            return;
-        }
-        int nextIndex = m_queueIndex;
-        while (nextIndex == m_queueIndex) {
-            nextIndex = QRandomGenerator::global()->bounded(m_queue.size());
-        }
-        playQueueIndex(nextIndex);
-    } else {
-        const int nextIndex = (m_queueIndex + 1) % m_queue.size();
-        playQueueIndex(nextIndex);
-    }
+    m_playbackQueue.playNext(false);
 }
 
 void AudioPlayer::playPrevious()
 {
-    if (m_queue.isEmpty()) {
+    if (m_playbackQueue.isEmpty()) {
         return;
     }
 
@@ -204,11 +207,7 @@ void AudioPlayer::playPrevious()
         return;
     }
 
-    int prevIndex = m_queueIndex - 1;
-    if (prevIndex < 0) {
-        prevIndex = m_queue.size() - 1;
-    }
-    playQueueIndex(prevIndex);
+    m_playbackQueue.playPrevious();
 }
 
 QString AudioPlayer::trackTitle() const

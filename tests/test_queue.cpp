@@ -1,0 +1,234 @@
+#include <QtTest>
+#include "playbackqueue.h"
+
+/**
+ * @brief Автотесты для PlaybackQueue:
+ * Навигация, режимы повтора (Off, All, One), перемешивание (Shuffle),
+ * и безопасное удаление треков в различных сценариях.
+ */
+class TestQueue : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void testEmptyQueue();
+    void testSequentialPlayback();
+    void testRepeatModes();
+    void testShufflePreservesCurrentTrack();
+    void testShuffleContainsAllIndices();
+    void testSafeTrackRemovalBeforeCurrent();
+    void testSafeTrackRemovalAfterCurrent();
+    void testSafeTrackRemovalCurrentMiddle();
+    void testSafeTrackRemovalCurrentLast();
+    void testSafeTrackRemovalSingleItem();
+    void testSafeTrackRemovalInvalidIndex();
+    void testSafeRemovalWhileShuffled();
+
+private:
+    QVariantList createSampleTracks(int count);
+};
+
+QVariantList TestQueue::createSampleTracks(int count)
+{
+    QVariantList list;
+    for (int i = 0; i < count; ++i) {
+        QVariantMap item;
+        item[QStringLiteral("filePath")] = QStringLiteral("C:/Music/track_%1.mp3").arg(i);
+        item[QStringLiteral("title")] = QStringLiteral("Title %1").arg(i);
+        item[QStringLiteral("artist")] = QStringLiteral("Artist");
+        list.append(item);
+    }
+    return list;
+}
+
+void TestQueue::testEmptyQueue()
+{
+    PlaybackQueue queue;
+    QCOMPARE(queue.count(), 0);
+    QVERIFY(queue.isEmpty());
+    QCOMPARE(queue.currentIndex(), -1);
+    QVERIFY(!queue.playNext());
+    QVERIFY(!queue.playPrevious());
+    QVERIFY(!queue.removeTrack(0));
+    QVERIFY(!queue.removeCurrentTrack());
+}
+
+void TestQueue::testSequentialPlayback()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(3), 0);
+
+    QCOMPARE(queue.count(), 3);
+    QCOMPARE(queue.currentIndex(), 0);
+
+    // 0 -> 1
+    QVERIFY(queue.playNext());
+    QCOMPARE(queue.currentIndex(), 1);
+
+    // 1 -> 2
+    QVERIFY(queue.playNext());
+    QCOMPARE(queue.currentIndex(), 2);
+
+    // На конце очереди при RepeatMode::Off
+    QVERIFY(!queue.playNext());
+    QCOMPARE(queue.currentIndex(), 2);
+
+    // 2 -> 1
+    QVERIFY(queue.playPrevious());
+    QCOMPARE(queue.currentIndex(), 1);
+
+    // 1 -> 0
+    QVERIFY(queue.playPrevious());
+    QCOMPARE(queue.currentIndex(), 0);
+}
+
+void TestQueue::testRepeatModes()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(3), 2); // Старт с последнего трека (2)
+
+    // 1. RepeatMode::Off - остановка
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::Off);
+    QVERIFY(!queue.playNext());
+    QCOMPARE(queue.currentIndex(), 2);
+
+    // 2. RepeatMode::All - зацикливание в начало
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::All);
+    QVERIFY(queue.playNext());
+    QCOMPARE(queue.currentIndex(), 0);
+
+    // 3. RepeatMode::One - автоповтор того же трека
+    queue.setRepeatMode(PlaybackQueue::RepeatMode::One);
+    // При вызове playNext(true) (окончание трека) трек повторяется
+    QVERIFY(queue.playNext(true));
+    QCOMPARE(queue.currentIndex(), 0);
+}
+
+void TestQueue::testShufflePreservesCurrentTrack()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(5), 2); // Текущий = 2
+
+    queue.setShuffle(true);
+    QVERIFY(queue.isShuffle());
+    // Текущий трек должен оставаться выбранным
+    QCOMPARE(queue.currentIndex(), 2);
+
+    const QList<int> shuffled = queue.shuffledIndices();
+    QCOMPARE(shuffled.size(), 5);
+    // Текущий трек должен быть первой позицией в перемешанном порядке
+    QCOMPARE(shuffled.first(), 2);
+}
+
+void TestQueue::testShuffleContainsAllIndices()
+{
+    PlaybackQueue queue;
+    const int count = 20;
+    queue.setTracks(createSampleTracks(count), 0);
+    queue.setShuffle(true);
+
+    const QList<int> shuffled = queue.shuffledIndices();
+    QCOMPARE(shuffled.size(), count);
+
+    // Проверяем, что каждый индекс от 0 до count-1 присутствует ровно 1 раз
+    QSet<int> seen;
+    for (int idx : shuffled) {
+        QVERIFY(idx >= 0 && idx < count);
+        QVERIFY(!seen.contains(idx));
+        seen.insert(idx);
+    }
+    QCOMPARE(seen.size(), count);
+}
+
+void TestQueue::testSafeTrackRemovalBeforeCurrent()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(4), 2); // Текущий индекс = 2 ("Title 2")
+
+    // Удаляем элемент 0 (до текущего)
+    QVERIFY(queue.removeTrack(0));
+    QCOMPARE(queue.count(), 3);
+    // Индекс текущего трека должен уменьшиться на 1
+    QCOMPARE(queue.currentIndex(), 1);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), QStringLiteral("Title 2"));
+}
+
+void TestQueue::testSafeTrackRemovalAfterCurrent()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(4), 1); // Текущий = 1
+
+    // Удаляем элемент 3 (после текущего)
+    QVERIFY(queue.removeTrack(3));
+    QCOMPARE(queue.count(), 3);
+    // Индекс текущего трека не меняется
+    QCOMPARE(queue.currentIndex(), 1);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), QStringLiteral("Title 1"));
+}
+
+void TestQueue::testSafeTrackRemovalCurrentMiddle()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(4), 1); // Текущий = 1 ("Title 1")
+
+    // Удаляем текущий трек (1)
+    QVERIFY(queue.removeCurrentTrack());
+    QCOMPARE(queue.count(), 3);
+    // Индекс остается 1, но теперь указывает на следующий ("Title 2")
+    QCOMPARE(queue.currentIndex(), 1);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), QStringLiteral("Title 2"));
+}
+
+void TestQueue::testSafeTrackRemovalCurrentLast()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(3), 2); // Текущий = 2 ("Title 2", последний)
+
+    // Удаляем последний текущий трек
+    QVERIFY(queue.removeCurrentTrack());
+    QCOMPARE(queue.count(), 2);
+    // Индекс должен сместиться на новый последний (1, "Title 1")
+    QCOMPARE(queue.currentIndex(), 1);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), QStringLiteral("Title 1"));
+}
+
+void TestQueue::testSafeTrackRemovalSingleItem()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(1), 0);
+
+    QVERIFY(queue.removeCurrentTrack());
+    QCOMPARE(queue.count(), 0);
+    QVERIFY(queue.isEmpty());
+    QCOMPARE(queue.currentIndex(), -1);
+}
+
+void TestQueue::testSafeTrackRemovalInvalidIndex()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(3), 0);
+
+    QVERIFY(!queue.removeTrack(-1));
+    QVERIFY(!queue.removeTrack(10));
+    QCOMPARE(queue.count(), 3);
+}
+
+void TestQueue::testSafeRemovalWhileShuffled()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(5), 2);
+    queue.setShuffle(true);
+
+    // Удаляем трек и проверяем, что индексы перемешивания не содержат удаленный
+    QVERIFY(queue.removeTrack(0));
+    QCOMPARE(queue.count(), 4);
+
+    const QList<int> shuffled = queue.shuffledIndices();
+    QCOMPARE(shuffled.size(), 4);
+    for (int idx : shuffled) {
+        QVERIFY(idx >= 0 && idx < 4);
+    }
+}
+
+QTEST_MAIN(TestQueue)
+#include "test_queue.moc"

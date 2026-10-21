@@ -1,0 +1,73 @@
+find_package(Qt6 REQUIRED COMPONENTS Test Core Sql Network Multimedia)
+
+set(TEST_COMMON_INCLUDES
+    ${CMAKE_SOURCE_DIR}/src
+    ${taglib_SOURCE_DIR}
+    ${taglib_SOURCE_DIR}/taglib
+    ${taglib_SOURCE_DIR}/taglib/toolkit
+    ${taglib_SOURCE_DIR}/taglib/mpeg
+    ${taglib_SOURCE_DIR}/taglib/mpeg/id3v2
+    ${taglib_SOURCE_DIR}/taglib/mpeg/id3v2/frames
+    ${taglib_SOURCE_DIR}/taglib/flac
+    ${taglib_SOURCE_DIR}/taglib/ogg
+    ${taglib_SOURCE_DIR}/taglib/ogg/vorbis
+    ${taglib_SOURCE_DIR}/taglib/riff
+    ${taglib_SOURCE_DIR}/taglib/riff/wav
+    ${taglib_SOURCE_DIR}/taglib/mp4
+    ${taglib_BINARY_DIR}
+)
+
+function(add_player_test TEST_NAME)
+    add_executable(${TEST_NAME} ${ARGN})
+    set_target_properties(${TEST_NAME} PROPERTIES AUTOMOC ON)
+    target_include_directories(${TEST_NAME} PRIVATE ${TEST_COMMON_INCLUDES})
+    target_compile_definitions(${TEST_NAME} PRIVATE TAGLIB_STATIC)
+    if(MSVC)
+        target_compile_options(${TEST_NAME} PRIVATE /W4)
+    else()
+        target_compile_options(${TEST_NAME} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    target_link_libraries(${TEST_NAME} PRIVATE
+        Qt6::Test
+        Qt6::Core
+        Qt6::Sql
+        Qt6::Network
+        Qt6::Multimedia
+        tag
+    )
+    add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
+endfunction()
+
+# 1. Тесты базы данных SQLite
+add_player_test(test_database
+    test_database.cpp
+    ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+)
+
+# 2. Тесты текстов песен и .lrc
+add_player_test(test_lyrics
+    test_lyrics.cpp
+    ${CMAKE_SOURCE_DIR}/src/lyricsmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+)
+
+# 3. Тесты очереди воспроизведения
+add_player_test(test_queue
+    test_queue.cpp
+    ${CMAKE_SOURCE_DIR}/src/playbackqueue.cpp
+)
+
+# 4. Тесты сканера библиотеки и артистов
+add_player_test(test_scanner
+    test_scanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+)
+
+# 5. Нагрузочные тесты
+add_player_test(test_stress
+    test_stress.cpp
+    ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/playbackqueue.cpp
+    ${CMAKE_SOURCE_DIR}/src/lyricsmanager.cpp
+)

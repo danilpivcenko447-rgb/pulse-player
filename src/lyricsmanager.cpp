@@ -150,6 +150,40 @@ bool LyricsManager::saveNotificationIsError() const
     return m_saveNotificationIsError;
 }
 
+QUrl LyricsManager::suggestedFolderUrl() const
+{
+    if (!m_currentFilePath.isEmpty()) {
+        const QFileInfo fi(m_currentFilePath);
+        return QUrl::fromLocalFile(fi.absolutePath());
+    }
+    return QUrl::fromLocalFile(QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
+}
+
+QString LyricsManager::suggestedFileName() const
+{
+    if (!m_currentFilePath.isEmpty()) {
+        const QFileInfo fi(m_currentFilePath);
+        return fi.completeBaseName() + QStringLiteral(".lrc");
+    }
+    if (!m_currentArtist.isEmpty() && !m_currentTitle.isEmpty()) {
+        return QStringLiteral("%1 - %2.lrc").arg(m_currentArtist, m_currentTitle);
+    }
+    if (!m_currentTitle.isEmpty()) {
+        return QStringLiteral("%1.lrc").arg(m_currentTitle);
+    }
+    return QStringLiteral("lyrics.lrc");
+}
+
+QUrl LyricsManager::suggestedFileUrl() const
+{
+    if (!m_currentFilePath.isEmpty()) {
+        const QFileInfo fi(m_currentFilePath);
+        return QUrl::fromLocalFile(fi.absolutePath() + QLatin1Char('/') + suggestedFileName());
+    }
+    const QString musicDir = QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
+    return QUrl::fromLocalFile(musicDir + QLatin1Char('/') + suggestedFileName());
+}
+
 QVariantList LyricsManager::searchResults() const
 {
     return m_searchResults;
@@ -226,7 +260,7 @@ QString LyricsManager::normalizeText(const QString &input)
 QString LyricsManager::cleanArtistName(const QString &artist)
 {
     static const QRegularExpression splitRegex(
-        QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&,]\s*|\s+&\s+)"),
+        QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"),
         QRegularExpression::CaseInsensitiveOption
     );
     const QStringList parts = artist.split(splitRegex, Qt::SkipEmptyParts);
@@ -243,9 +277,9 @@ QString LyricsManager::cleanTrackTitle(const QString &title)
     static const QRegularExpression brackets(QStringLiteral(R"(\s*[\(\[][^\)\]]*[\)\]])"));
     s.remove(brackets);
 
-    // Удаляем суффиксы вида " - Remastered...", " - Live...", " - Radio Edit"
+    // Удаляем суффиксы вида " - Remastered...", " - Live...", " - 2013 Remaster", " - Radio Edit"
     static const QRegularExpression dashSuffix(
-        QStringLiteral(R"(\s*-\s*(?:remaster|live|radio edit|mono|stereo|bonus track|instrumental|explicit|deluxe).*$)"),
+        QStringLiteral(R"(\s*-\s*(?:\d{4}\s+)?(?:remaster|remastered|live|radio edit|mono|stereo|bonus track|instrumental|explicit|deluxe).*$)"),
         QRegularExpression::CaseInsensitiveOption
     );
     s.remove(dashSuffix);
@@ -1152,12 +1186,18 @@ bool LyricsManager::parseLrcString(const QString &content, QList<LyricLineEntry>
 
     if (outLrcOffsetMs != 0) {
         for (auto &entry : outLines) {
-            entry.baseTimeMs += outLrcOffsetMs;
             entry.timeMs += outLrcOffsetMs;
-            if (entry.baseTimeMs < 0) entry.baseTimeMs = 0;
             if (entry.timeMs < 0) entry.timeMs = 0;
         }
     }
+
+    // Сортировка строк в хронологическом порядке
+    std::sort(outLines.begin(), outLines.end(), [](const LyricLineEntry &a, const LyricLineEntry &b) {
+        if (a.timeMs != b.timeMs) {
+            return a.timeMs < b.timeMs;
+        }
+        return a.baseTimeMs < b.baseTimeMs;
+    });
 
     return true;
 }
@@ -1236,8 +1276,16 @@ void LyricsManager::applyLyrics(const QString &rawText,
     m_isSynced = false;
     m_parsedLines.clear();
     m_linesVariant.clear();
-    m_plainLyrics = rawText;
-    m_hasLyrics = !rawText.trimmed().isEmpty();
+
+    // Очищаем от мета-тегов в квадратных скобках [ti:...], [ar:...], [length:...] для чистого отображения
+    static const QRegularExpression headerTagRx(
+        QStringLiteral(R"(^\[(?:ti|ar|al|by|length|offset|re|ve):[^\]]*\]\r?\n?)"),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption
+    );
+    QString cleanPlain = rawText;
+    cleanPlain.remove(headerTagRx);
+    m_plainLyrics = cleanPlain.trimmed();
+    m_hasLyrics = !m_plainLyrics.isEmpty();
     m_statusText = m_hasLyrics ? QStringLiteral("Текст без синхронизации") : QStringLiteral("Текст не найден");
     m_failureReason = m_hasLyrics ? QString() : m_statusText;
 
@@ -1255,23 +1303,47 @@ bool LyricsManager::tryLoadBesideFile(const QString &audioPath)
         return false;
     }
 
-    const QString lrcPath = audioInfo.absolutePath() + QLatin1Char('/') + audioInfo.completeBaseName() + QStringLiteral(".lrc");
-    QFile file(lrcPath);
-    if (!file.exists() || !file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return false;
+    const QDir dir = audioInfo.absoluteDir();
+    const QString baseName = audioInfo.completeBaseName();
+
+    QStringList candidates;
+    candidates << (baseName + QStringLiteral(".lrc"));
+    candidates << (baseName + QStringLiteral(".txt"));
+
+    if (!m_currentArtist.isEmpty() && !m_currentTitle.isEmpty()) {
+        candidates << QStringLiteral("%1 - %2.lrc").arg(m_currentArtist, m_currentTitle);
+        candidates << QStringLiteral("%1 - %2.txt").arg(m_currentArtist, m_currentTitle);
+    }
+    if (!m_currentTitle.isEmpty()) {
+        candidates << QStringLiteral("%1.lrc").arg(m_currentTitle);
+        candidates << QStringLiteral("%1.txt").arg(m_currentTitle);
     }
 
-    QTextStream in(&file);
-    const QString content = in.readAll();
-    file.close();
+    candidates.removeDuplicates();
 
-    if (content.trimmed().isEmpty()) {
-        return false;
+    for (const QString &candidateName : candidates) {
+        const QString lrcPath = dir.filePath(candidateName);
+        QFile file(lrcPath);
+        if (file.exists() && file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            QTextStream in(&file);
+            in.setEncoding(QStringConverter::Utf8);
+            const QString content = in.readAll();
+            file.close();
+
+            if (!content.trimmed().isEmpty()) {
+                const QString matchedInfo = candidateName;
+                applyLyrics(content, true, false, QStringLiteral("Локальный .lrc"), matchedInfo);
+
+                // Сохраняем в кэш приложения, чтобы в следующий раз было доступно мгновенно
+                const int durationSec = static_cast<int>(m_currentDurationMs / 1000);
+                const QString cacheKey = calculateCacheKey(m_currentFilePath, m_currentArtist, m_currentTitle, m_currentAlbum, durationSec);
+                saveToAppCache(cacheKey, content, m_isSynced, false, QStringLiteral("Локальный .lrc"), matchedInfo, -1);
+                return true;
+            }
+        }
     }
 
-    const QString matchedInfo = QFileInfo(lrcPath).fileName();
-    applyLyrics(content, true, false, QStringLiteral("Локальный .lrc"), matchedInfo);
-    return true;
+    return false;
 }
 
 bool LyricsManager::tryLoadFromTags(const QString &audioPath)
@@ -1528,30 +1600,47 @@ void LyricsManager::loadLrcFromFile(const QUrl &fileUrl)
     }
 
     QTextStream in(&file);
+    in.setEncoding(QStringConverter::Utf8);
     const QString content = in.readAll();
     file.close();
 
     const QString matchedInfo = QFileInfo(localPath).fileName();
     applyLyrics(content, true, false, QStringLiteral("Пользовательский .lrc"), matchedInfo);
+
+    // Сохраняем в кэш приложения, чтобы при повторном включении трека текст автоматически подгружался
+    const int durationSec = static_cast<int>(m_currentDurationMs / 1000);
+    const QString cacheKey = calculateCacheKey(m_currentFilePath, m_currentArtist, m_currentTitle, m_currentAlbum, durationSec);
+    saveToAppCache(cacheKey, content, m_isSynced, false, QStringLiteral("Пользовательский .lrc"), matchedInfo, -1);
 }
 
 QString LyricsManager::generateLrcContent() const
 {
+    // Формируем стандартные заголовки метаданных LRC
+    QString headers;
+    QTextStream hOut(&headers);
+
+    if (!m_currentTitle.isEmpty()) {
+        hOut << QStringLiteral("[ti:%1]\n").arg(m_currentTitle);
+    }
+    if (!m_currentArtist.isEmpty()) {
+        hOut << QStringLiteral("[ar:%1]\n").arg(m_currentArtist);
+    }
+    if (!m_currentAlbum.isEmpty()) {
+        hOut << QStringLiteral("[al:%1]\n").arg(m_currentAlbum);
+    }
+    if (m_currentDurationMs > 0) {
+        const qint64 totalSec = m_currentDurationMs / 1000;
+        hOut << QStringLiteral("[length:%1:%2]\n")
+                    .arg(totalSec / 60, 2, 10, QChar('0'))
+                    .arg(totalSec % 60, 2, 10, QChar('0'));
+    }
+    hOut << QStringLiteral("[by:MusicPlayer]\n");
+
     // Если есть синхронизированные строки, форматируем полноценный LRC
     // с сохранением скорректированных временных меток (с учётом смещения m_offsetMs)
     if (m_isSynced && !m_parsedLines.isEmpty()) {
-        QString result;
+        QString result = headers;
         QTextStream out(&result);
-
-        if (!m_currentTitle.isEmpty()) {
-            out << QStringLiteral("[ti:%1]\n").arg(m_currentTitle);
-        }
-        if (!m_currentArtist.isEmpty()) {
-            out << QStringLiteral("[ar:%1]\n").arg(m_currentArtist);
-        }
-        if (!m_currentAlbum.isEmpty()) {
-            out << QStringLiteral("[al:%1]\n").arg(m_currentAlbum);
-        }
 
         for (const auto &line : m_parsedLines) {
             const qint64 ms = qMax<qint64>(0, line.timeMs);
@@ -1568,11 +1657,22 @@ QString LyricsManager::generateLrcContent() const
         return result;
     }
 
-    if (!m_rawLyricsContent.isEmpty()) {
-        return m_rawLyricsContent;
+    // Если обычный текст
+    QString plain = m_plainLyrics;
+    if (plain.isEmpty()) {
+        plain = m_rawLyricsContent;
     }
 
-    return m_plainLyrics;
+    if (!plain.isEmpty()) {
+        static const QRegularExpression oldTagsRx(
+            QStringLiteral(R"(^\[(?:ti|ar|al|by|length|offset|re|ve):[^\]]*\]\r?\n?)"),
+            QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption
+        );
+        plain.remove(oldTagsRx);
+        return headers + QStringLiteral("\n") + plain.trimmed() + QStringLiteral("\n");
+    }
+
+    return QString();
 }
 
 void LyricsManager::showNotification(const QString &message, bool isError)
@@ -1625,6 +1725,11 @@ bool LyricsManager::saveLrcBesideTrack()
     m_statusText = QStringLiteral("Файл сохранён рядом с треком (%1)").arg(fileName);
     emit statusTextChanged();
     showNotification(QStringLiteral("Сохранено рядом с треком: %1").arg(fileName), false);
+
+    // Сохраняем в кэш приложения, чтобы в следующий раз текст был мгновенно доступен
+    const int durationSec = static_cast<int>(m_currentDurationMs / 1000);
+    const QString cacheKey = calculateCacheKey(m_currentFilePath, m_currentArtist, m_currentTitle, m_currentAlbum, durationSec);
+    saveToAppCache(cacheKey, content, m_isSynced, false, QStringLiteral("Локальный .lrc"), fileName, m_currentLyricsId);
     return true;
 }
 
@@ -1656,5 +1761,10 @@ bool LyricsManager::saveLrcToFile(const QUrl &fileUrl)
     m_statusText = QStringLiteral("Текст сохранён в %1").arg(fileName);
     emit statusTextChanged();
     showNotification(QStringLiteral("Файл успешно сохранён: %1").arg(fileName), false);
+
+    // Сохраняем в кэш приложения для надёжной автоматической подгрузки при повторном воспроизведении
+    const int durationSec = static_cast<int>(m_currentDurationMs / 1000);
+    const QString cacheKey = calculateCacheKey(m_currentFilePath, m_currentArtist, m_currentTitle, m_currentAlbum, durationSec);
+    saveToAppCache(cacheKey, content, m_isSynced, false, QStringLiteral("Сохранённый .lrc"), fileName, m_currentLyricsId);
     return true;
 }

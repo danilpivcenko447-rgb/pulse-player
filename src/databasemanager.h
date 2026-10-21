@@ -63,8 +63,11 @@ class DatabaseManager : public QObject
 public:
     static DatabaseManager& instance();
 
-    bool init();
+    bool init(const QString &customDbPath = QString());
     void close();
+
+    // Получение подключения SQLite, изолированного для текущего потока
+    QSqlDatabase getDatabase() const;
 
     // Нормализация и валидация базы: слияние дубликатов альбомов и очистка артистов
     void consolidateLibrary();
@@ -123,9 +126,6 @@ signals:
 private:
     explicit DatabaseManager(QObject *parent = nullptr);
     ~DatabaseManager() override;
-
-    // Получение подключения SQLite, изолированного для текущего потока
-    QSqlDatabase getDatabase() const;
 
     bool createTables();
     int getOrCreateArtist(QSqlDatabase &db, const QString &name);

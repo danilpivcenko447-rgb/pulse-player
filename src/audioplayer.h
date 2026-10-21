@@ -5,6 +5,7 @@
 #include <QString>
 #include <QByteArray>
 #include <QtQml/qqmlregistration.h>
+#include "playbackqueue.h"
 
 class QMediaPlayer;
 class QAudioOutput;
@@ -28,6 +29,7 @@ class AudioPlayer : public QObject
     Q_PROPERTY(QString durationText READ durationText NOTIFY durationChanged)
     Q_PROPERTY(bool hasTrack READ hasTrack NOTIFY hasTrackChanged)
     Q_PROPERTY(bool shuffle READ isShuffle WRITE setShuffle NOTIFY shuffleChanged)
+    Q_PROPERTY(int repeatMode READ repeatMode WRITE setRepeatMode NOTIFY repeatModeChanged)
     Q_PROPERTY(QString currentFilePath READ currentFilePath NOTIFY currentFilePathChanged)
     Q_PROPERTY(int queueIndex READ queueIndex NOTIFY queueIndexChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueCountChanged)
@@ -52,6 +54,10 @@ public:
     bool hasTrack() const;
     bool isShuffle() const;
     void setShuffle(bool enabled);
+    int repeatMode() const;
+    void setRepeatMode(int mode);
+    Q_INVOKABLE void cycleRepeatMode();
+    PlaybackQueue* playbackQueue();
     QString currentFilePath() const;
     int queueIndex() const;
     int queueCount() const;
@@ -72,6 +78,7 @@ public slots:
     // Управление очередью воспроизведения
     void setQueue(const QVariantList &tracks, int startIndex = 0);
     void playQueueIndex(int index);
+    void removeQueueIndex(int index);
     void playNext();
     void playPrevious();
 
@@ -92,6 +99,7 @@ signals:
     void volumeChanged(float volume);
     void hasTrackChanged();
     void shuffleChanged();
+    void repeatModeChanged();
     void currentFilePathChanged();
     void queueIndexChanged();
     void queueCountChanged();
@@ -124,7 +132,6 @@ private:
     qint64 m_tagDurationMs{0};
     bool m_hasCover{false};
     bool m_hasTrack{false};
-    bool m_shuffle{false};
-    QVariantList m_queue;
-    int m_queueIndex{-1};
+
+    PlaybackQueue m_playbackQueue;
 };

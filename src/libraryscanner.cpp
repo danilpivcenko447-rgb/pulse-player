@@ -158,17 +158,8 @@ TrackRecord ScannerWorker::parseTrackFile(const QString &filePath, QMap<QString,
                     track.title = t;
                 }
 
-                QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
-
-                // Разбор исполнителей: разделители feat., ft., featuring, &, ;, а также слэши /
-                // Запятую НЕ используем (для сохранения имен вроде "Tyler, The Creator")
-                static const QRegularExpression splitRegex(QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"), QRegularExpression::CaseInsensitiveOption);
-                const QStringList parts = rawArtist.split(splitRegex, Qt::SkipEmptyParts);
-                if (!parts.isEmpty()) {
-                    track.artist = parts.first().trimmed();
-                } else {
-                    track.artist = rawArtist;
-                }
+                const QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+                track.artist = LibraryScanner::parsePrimaryArtist(rawArtist);
 
                 track.album = QString::fromStdWString(tag->album().toWString()).trimmed();
                 track.genre = QString::fromStdWString(tag->genre().toWString()).trimmed();
@@ -493,3 +484,30 @@ void LibraryScanner::onScanFinished(int addedOrUpdated, int removed)
 
     emit scanCompleted(addedOrUpdated, removed);
 }
+
+QString LibraryScanner::parsePrimaryArtist(const QString &rawArtist)
+{
+    const QStringList parts = splitArtists(rawArtist);
+    return parts.isEmpty() ? rawArtist.trimmed() : parts.first().trimmed();
+}
+
+QStringList LibraryScanner::splitArtists(const QString &rawArtist)
+{
+    const QString trimmed = rawArtist.trimmed();
+    if (trimmed.isEmpty()) {
+        return QStringList();
+    }
+
+    // Разбор исполнителей: разделители feat., ft., featuring, &, ;, а также слэши /
+    // Запятую НЕ используем (для сохранения имен вроде "Tyler, The Creator")
+    static const QRegularExpression splitRegex(
+        QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"),
+        QRegularExpression::CaseInsensitiveOption);
+
+    QStringList parts = trimmed.split(splitRegex, Qt::SkipEmptyParts);
+    for (QString &part : parts) {
+        part = part.trimmed();
+    }
+    return parts;
+}
+

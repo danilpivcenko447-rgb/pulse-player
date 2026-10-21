@@ -27,18 +27,28 @@ DatabaseManager::~DatabaseManager()
     close();
 }
 
-bool DatabaseManager::init()
+bool DatabaseManager::init(const QString &customDbPath)
 {
-    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir dir(appData);
-    if (!dir.exists()) {
-        dir.mkpath(QStringLiteral("."));
+    if (!customDbPath.isEmpty()) {
+        m_dbPath = customDbPath;
+        if (customDbPath == QStringLiteral(":memory:")) {
+            m_coverCacheDir = QDir::tempPath();
+        } else {
+            m_coverCacheDir = QFileInfo(customDbPath).dir().filePath(QStringLiteral("covers"));
+            QDir().mkpath(m_coverCacheDir);
+        }
+    } else {
+        const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        QDir dir(appData);
+        if (!dir.exists()) {
+            dir.mkpath(QStringLiteral("."));
+        }
+
+        m_coverCacheDir = dir.filePath(QStringLiteral("covers"));
+        QDir().mkpath(m_coverCacheDir);
+
+        m_dbPath = dir.filePath(QStringLiteral("music_player.db"));
     }
-
-    m_coverCacheDir = dir.filePath(QStringLiteral("covers"));
-    QDir().mkpath(m_coverCacheDir);
-
-    m_dbPath = dir.filePath(QStringLiteral("music_player.db"));
 
     if (!createTables()) {
         return false;
@@ -52,10 +62,20 @@ bool DatabaseManager::init()
 void DatabaseManager::close()
 {
     QMutexLocker locker(&m_mutex);
+    const QString currentThreadConn = QStringLiteral("db_conn_%1").arg(
+        reinterpret_cast<quintptr>(QThread::currentThreadId()), 0, 16);
+
     const QStringList connNames = QSqlDatabase::connectionNames();
     for (const QString &name : connNames) {
         if (name.startsWith(QStringLiteral("db_conn_"))) {
-            QSqlDatabase::database(name, false).close();
+            if (name == currentThreadConn) {
+                {
+                    QSqlDatabase db = QSqlDatabase::database(name, false);
+                    if (db.isOpen()) {
+                        db.close();
+                    }
+                }
+            }
             QSqlDatabase::removeDatabase(name);
         }
     }

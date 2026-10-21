@@ -65,6 +65,10 @@ public slots:
     void rescanAll();
     void cancel();
 
+    // Статические утилиты разбора исполнителей (используются сканером и тестами)
+    static QString parsePrimaryArtist(const QString &rawArtist);
+    static QStringList splitArtists(const QString &rawArtist);
+
 signals:
     void isScanningChanged();
     void progressChanged();

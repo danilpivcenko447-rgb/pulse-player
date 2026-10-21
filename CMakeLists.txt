@@ -65,6 +65,13 @@ target_compile_definitions(MusicPlayer PRIVATE
     TAGLIB_STATIC
 )
 
+# Строгие предупреждения компилятора для нашего кода
+if(MSVC)
+    target_compile_options(MusicPlayer PRIVATE /W4)
+else()
+    target_compile_options(MusicPlayer PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 # Настройка свойств QML файлов (Theme.qml - синглтон)
 set_source_files_properties(qml/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
@@ -78,6 +85,8 @@ qt_add_qml_module(MusicPlayer
     SOURCES
         src/audioplayer.h
         src/audioplayer.cpp
+        src/playbackqueue.h
+        src/playbackqueue.cpp
         src/databasemanager.h
         src/databasemanager.cpp
         src/tracklistmodel.h
@@ -113,3 +122,7 @@ target_link_libraries(MusicPlayer PRIVATE
 if(WIN32 AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     set_property(TARGET MusicPlayer PROPERTY WIN32_EXECUTABLE TRUE)
 endif()
+
+# Включение CTest и автотестов
+enable_testing()
+add_subdirectory(tests)
