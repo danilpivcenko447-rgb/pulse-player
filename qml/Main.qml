@@ -1420,22 +1420,34 @@ ApplicationWindow {
 
                 // ================= РАЗДЕЛ 4: ТЕКСТ ПЕСНИ (КАРАОКЕ) =================
                 ColumnLayout {
+                    id: lyricsSection
                     anchors.fill: parent
                     anchors.margins: 16
-                    spacing: 12
+                    spacing: 10
                     visible: root.currentSection === 4
 
-                    // Шапка текста песни
+                    property bool showAlternatives: false
+
+                    // Сбрасываем режим альтернатив при смене трека
+                    Connections {
+                        target: player
+                        function onCurrentFilePathChanged() {
+                            lyricsSection.showAlternatives = false;
+                        }
+                    }
+
+                    // Шапка текста песни (Material 3 стиль)
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
 
-                        // Мини-обложка трека
+                        // Крупная скруглённая обложка в стиле PixelPlayer
                         Rectangle {
-                            width: 44
-                            height: 44
-                            radius: Theme.radiusSmall
+                            width: 52
+                            height: 52
+                            radius: Theme.radiusMedium
                             color: Theme.surfaceVariant
+                            border.color: Theme.borderLight
                             clip: true
 
                             Image {
@@ -1448,6 +1460,7 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 visible: !player.hasCover
                                 text: "♪"
+                                font.pixelSize: 22
                                 color: Theme.textTertiary
                             }
                         }
@@ -1467,6 +1480,8 @@ ApplicationWindow {
 
                             RowLayout {
                                 spacing: 8
+                                Layout.fillWidth: true
+
                                 Text {
                                     text: player.hasTrack ? (player.artist + (player.album ? "  •  " + player.album : "")) : ""
                                     font.pixelSize: Theme.fontCaption
@@ -1478,90 +1493,215 @@ ApplicationWindow {
                                 Rectangle {
                                     visible: lyricsManager.hasLyrics
                                     implicitHeight: 18
-                                    implicitWidth: sourceBadgeText.implicitWidth + 10
+                                    implicitWidth: sourceBadgeText.implicitWidth + 12
                                     radius: 9
-                                    color: Theme.surfaceVariant
-                                    border.color: Theme.borderLight
+                                    color: Theme.accentDim
+                                    border.color: Theme.accent
 
                                     Text {
                                         id: sourceBadgeText
                                         anchors.centerIn: parent
                                         text: lyricsManager.sourceName
                                         font.pixelSize: 10
+                                        font.bold: true
                                         color: Theme.accent
                                     }
                                 }
                             }
-                        }
 
-                        // Кнопка сохранения .lrc рядом с файлом
-                        Button {
-                            id: saveLrcBtn
-                            visible: lyricsManager.hasLyrics && lyricsManager.canSaveBeside
-                            text: qsTr("💾 Сохранить .lrc рядом")
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Сохранить файл .lrc рядом с аудиофайлом на диске")
-                            onClicked: {
-                                lyricsManager.saveLrcBesideTrack();
-                            }
-                            contentItem: Text {
-                                text: saveLrcBtn.text
-                                font.pixelSize: Theme.fontCaption
-                                font.bold: true
-                                color: Theme.textPrimary
-                            }
-                            background: Rectangle {
-                                implicitWidth: 150
-                                implicitHeight: 30
-                                radius: Theme.radiusMedium
-                                color: saveLrcBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
-                                border.color: Theme.borderLight
+                            // Мелкая строка с информацией о сопоставленной записи (откуда взят текст)
+                            Text {
+                                visible: lyricsManager.hasLyrics && lyricsManager.matchedTrackInfo !== ""
+                                text: qsTr("Запись: %1").arg(lyricsManager.matchedTrackInfo)
+                                font.pixelSize: 10
+                                color: Theme.textTertiary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                         }
 
-                        // Кнопка открыть .lrc вручную
-                        Button {
-                            id: openLrcBtn
-                            text: qsTr("📁 Выбрать .lrc")
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Загрузить файл .lrc с компьютера")
-                            onClicked: lrcFileDialog.open()
-                            contentItem: Text {
-                                text: openLrcBtn.text
-                                font.pixelSize: Theme.fontCaption
-                                font.bold: true
-                                color: Theme.textPrimary
+                        // Кнопки управления (Pill buttons)
+                        RowLayout {
+                            spacing: 8
+
+                            // Кнопка сохранения .lrc рядом
+                            Button {
+                                id: saveLrcBtn
+                                visible: lyricsManager.hasLyrics && lyricsManager.canSaveBeside
+                                text: qsTr("💾 Сохранить .lrc")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Сохранить .lrc файл рядом с аудиофайлом на диске")
+                                onClicked: lyricsManager.saveLrcBesideTrack()
+                                contentItem: Text {
+                                    text: saveLrcBtn.text
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+                                background: Rectangle {
+                                    implicitWidth: 120
+                                    implicitHeight: 30
+                                    radius: 15
+                                    color: saveLrcBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
+                                    border.color: Theme.borderLight
+                                }
                             }
-                            background: Rectangle {
-                                implicitWidth: 100
-                                implicitHeight: 30
-                                radius: Theme.radiusMedium
-                                color: openLrcBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
-                                border.color: Theme.borderLight
+
+                            // Кнопка выбора .lrc вручную
+                            Button {
+                                id: openLrcBtn
+                                text: qsTr("📁 Файл .lrc")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Загрузить файл .lrc с компьютера")
+                                onClicked: lrcFileDialog.open()
+                                contentItem: Text {
+                                    text: openLrcBtn.text
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+                                background: Rectangle {
+                                    implicitWidth: 90
+                                    implicitHeight: 30
+                                    radius: 15
+                                    color: openLrcBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
+                                    border.color: Theme.borderLight
+                                }
+                            }
+
+                            // Кнопка "Удалить текст и искать заново"
+                            Button {
+                                id: deleteLyricsBtn
+                                visible: player.hasTrack
+                                text: qsTr("🗑️ Сбросить")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Удалить текст из кэша и выполнить новый поиск")
+                                onClicked: lyricsManager.deleteAndReSearch()
+                                contentItem: Text {
+                                    text: deleteLyricsBtn.text
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: true
+                                    color: "#FF6B6B"
+                                }
+                                background: Rectangle {
+                                    implicitWidth: 95
+                                    implicitHeight: 30
+                                    radius: 15
+                                    color: deleteLyricsBtn.hovered ? "#381818" : Theme.surfaceVariant
+                                    border.color: "#5C2020"
+                                }
                             }
                         }
+                    }
 
-                        // Кнопка повторного поиска
-                        Button {
-                            id: reloadLyricsBtn
-                            visible: player.hasTrack
-                            text: qsTr("🔄")
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Повторить онлайн-поиск текста")
-                            onClicked: lyricsManager.retrySearch()
-                            contentItem: Text {
-                                text: reloadLyricsBtn.text
-                                font.pixelSize: 14
-                                color: Theme.textPrimary
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                    // Панель тонкой настройки синхронизации и выбора вариантов (PixelPlayer Material 3)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 38
+                        visible: lyricsManager.hasLyrics && !lyricsSection.showAlternatives
+                        radius: Theme.radiusMedium
+                        color: Theme.surfaceVariant
+                        border.color: Theme.borderLight
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 12
+
+                            // Группа кнопок сдвига синхронизации: [-0.5 с] [Сдвиг] [+0.5 с]
+                            RowLayout {
+                                spacing: 4
+
+                                Button {
+                                    id: shiftMinusBtn
+                                    text: qsTr("-0.5 с")
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Сдвинуть текст на 0.5 секунды назад")
+                                    onClicked: lyricsManager.adjustSyncOffset(-500)
+                                    contentItem: Text {
+                                        text: shiftMinusBtn.text
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 50
+                                        implicitHeight: 26
+                                        radius: 13
+                                        color: shiftMinusBtn.hovered ? Theme.surfaceHover : Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitHeight: 26
+                                    implicitWidth: syncLabel.implicitWidth + 14
+                                    radius: 13
+                                    color: lyricsManager.offsetMs !== 0 ? Theme.accentDim : Theme.surface
+                                    border.color: lyricsManager.offsetMs !== 0 ? Theme.accent : Theme.borderLight
+
+                                    Text {
+                                        id: syncLabel
+                                        anchors.centerIn: parent
+                                        text: qsTr("Сдвиг: %1%2 с").arg(lyricsManager.offsetMs > 0 ? "+" : "").arg((lyricsManager.offsetMs / 1000.0).toFixed(1))
+                                        font.pixelSize: 11
+                                        font.bold: lyricsManager.offsetMs !== 0
+                                        color: lyricsManager.offsetMs !== 0 ? Theme.accent : Theme.textSecondary
+                                    }
+                                }
+
+                                Button {
+                                    id: shiftPlusBtn
+                                    text: qsTr("+0.5 с")
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Сдвинуть текст на 0.5 секунды вперёд")
+                                    onClicked: lyricsManager.adjustSyncOffset(500)
+                                    contentItem: Text {
+                                        text: shiftPlusBtn.text
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 50
+                                        implicitHeight: 26
+                                        radius: 13
+                                        color: shiftPlusBtn.hovered ? Theme.surfaceHover : Theme.surface
+                                        border.color: Theme.borderLight
+                                    }
+                                }
                             }
-                            background: Rectangle {
-                                implicitWidth: 30
-                                implicitHeight: 30
-                                radius: Theme.radiusMedium
-                                color: reloadLyricsBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
-                                border.color: Theme.borderLight
+
+                            Item { Layout.fillWidth: true }
+
+                            // Кнопка "Это не тот текст"
+                            Button {
+                                id: notThisLyricsBtn
+                                text: qsTr("⚠️ Это не тот текст")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Показать список других вариантов текста для выбора")
+                                onClicked: {
+                                    if (lyricsManager.hasSearchResults) {
+                                        lyricsSection.showAlternatives = true;
+                                    } else {
+                                        lyricsManager.rejectCurrentLyrics();
+                                        lyricsSection.showAlternatives = true;
+                                    }
+                                }
+                                contentItem: Text {
+                                    text: notThisLyricsBtn.text
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: "#FFB074"
+                                }
+                                background: Rectangle {
+                                    implicitWidth: 140
+                                    implicitHeight: 26
+                                    radius: 13
+                                    color: notThisLyricsBtn.hovered ? "#3D2B1C" : Theme.surface
+                                    border.color: "#734A26"
+                                }
                             }
                         }
                     }
@@ -1573,7 +1713,7 @@ ApplicationWindow {
                         color: Theme.border
                     }
 
-                    // Область контента: Индикатор загрузки / Нет текста / Караоке / Обычный текст
+                    // Область контента: Индикатор / Список вариантов / Караоке / Обычный текст / Нет текста
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -1597,11 +1737,183 @@ ApplicationWindow {
                             }
                         }
 
-                        // 2. Текст не найден
+                        // 2. Список альтернативных вариантов для ручного выбора ("Это не тот текст")
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 8
+                            visible: !lyricsManager.isLoading && (lyricsSection.showAlternatives || (!lyricsManager.hasLyrics && lyricsManager.hasSearchResults))
+
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                Text {
+                                    text: qsTr("Выберите подходящий вариант текста:")
+                                    font.pixelSize: Theme.fontBody
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                    Layout.fillWidth: true
+                                }
+
+                                Button {
+                                    id: closeAltBtn
+                                    visible: lyricsManager.hasLyrics
+                                    text: qsTr("← Назад к тексту")
+                                    onClicked: lyricsSection.showAlternatives = false
+                                    contentItem: Text {
+                                        text: closeAltBtn.text
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 120
+                                        implicitHeight: 28
+                                        radius: 14
+                                        color: closeAltBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
+                                        border.color: Theme.borderLight
+                                    }
+                                }
+
+                                Button {
+                                    id: rejectAltBtn
+                                    text: qsTr("Отклонить текущий")
+                                    visible: lyricsManager.hasLyrics
+                                    onClicked: lyricsManager.rejectCurrentLyrics()
+                                    contentItem: Text {
+                                        text: rejectAltBtn.text
+                                        font.pixelSize: Theme.fontCaption
+                                        color: "#FF6B6B"
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 130
+                                        implicitHeight: 28
+                                        radius: 14
+                                        color: rejectAltBtn.hovered ? "#381818" : Theme.surfaceVariant
+                                        border.color: "#5C2020"
+                                    }
+                                }
+                            }
+
+                            ListView {
+                                id: alternativesListView
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                model: lyricsManager.searchResults
+                                spacing: 8
+                                ScrollBar.vertical: ScrollBar { active: true }
+
+                                delegate: Rectangle {
+                                    id: altItemRow
+                                    width: alternativesListView.width - 12
+                                    implicitHeight: 56
+                                    radius: Theme.radiusMedium
+                                    color: altItemMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceVariant
+                                    border.color: Theme.borderLight
+
+                                    MouseArea {
+                                        id: altItemMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: {
+                                            lyricsManager.selectSearchResult(index);
+                                            lyricsSection.showAlternatives = false;
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 12
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+
+                                            Text {
+                                                text: modelData.trackName
+                                                font.pixelSize: Theme.fontBody
+                                                font.bold: true
+                                                color: Theme.textPrimary
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+
+                                            Text {
+                                                text: modelData.artistName + (modelData.albumName ? "  •  " + modelData.albumName : "")
+                                                font.pixelSize: Theme.fontCaption
+                                                color: Theme.textSecondary
+                                                elide: Text.ElideRight
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+
+                                        // Бейдж длительности
+                                        Rectangle {
+                                            implicitHeight: 22
+                                            implicitWidth: durTextLabel.implicitWidth + 10
+                                            radius: 11
+                                            color: Theme.surface
+                                            border.color: Theme.borderLight
+
+                                            Text {
+                                                id: durTextLabel
+                                                anchors.centerIn: parent
+                                                text: modelData.durationText
+                                                font.pixelSize: 10
+                                                color: Theme.textSecondary
+                                            }
+                                        }
+
+                                        // Бейдж синхронизации
+                                        Rectangle {
+                                            implicitHeight: 22
+                                            implicitWidth: syncTag.implicitWidth + 10
+                                            radius: 11
+                                            color: modelData.isSynced ? Theme.accentDim : Theme.surface
+                                            border.color: modelData.isSynced ? Theme.accent : Theme.borderLight
+
+                                            Text {
+                                                id: syncTag
+                                                anchors.centerIn: parent
+                                                text: modelData.isSynced ? qsTr("Синхронизирован") : qsTr("Обычный")
+                                                font.pixelSize: 10
+                                                font.bold: modelData.isSynced
+                                                color: modelData.isSynced ? Theme.accent : Theme.textTertiary
+                                            }
+                                        }
+
+                                        Button {
+                                            text: qsTr("Выбрать")
+                                            onClicked: {
+                                                lyricsManager.selectSearchResult(index);
+                                                lyricsSection.showAlternatives = false;
+                                            }
+                                            contentItem: Text {
+                                                text: parent.text
+                                                font.pixelSize: Theme.fontCaption
+                                                font.bold: true
+                                                color: Theme.textPrimary
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                            background: Rectangle {
+                                                implicitWidth: 80
+                                                implicitHeight: 30
+                                                radius: 15
+                                                color: parent.hovered ? Theme.accentHover : Theme.accent
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3. Текст не найден (и вариантов нет)
                         ColumnLayout {
                             anchors.centerIn: parent
                             spacing: 14
-                            visible: !lyricsManager.isLoading && !lyricsManager.hasLyrics
+                            visible: !lyricsManager.isLoading && !lyricsManager.hasLyrics && !lyricsManager.hasSearchResults && !lyricsSection.showAlternatives
 
                             Text {
                                 text: "📜"
@@ -1643,7 +1955,7 @@ ApplicationWindow {
                                     background: Rectangle {
                                         implicitWidth: 150
                                         implicitHeight: 36
-                                        radius: Theme.radiusMedium
+                                        radius: 18
                                         color: retryBtn.hovered ? Theme.accentHover : Theme.accent
                                     }
                                 }
@@ -1663,7 +1975,7 @@ ApplicationWindow {
                                     background: Rectangle {
                                         implicitWidth: 160
                                         implicitHeight: 36
-                                        radius: Theme.radiusMedium
+                                        radius: 18
                                         color: pickLrcBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
                                         border.color: Theme.borderLight
                                     }
@@ -1671,11 +1983,11 @@ ApplicationWindow {
                             }
                         }
 
-                        // 3. Синхронизированный текст (Караоке с автопрокруткой и перемоткой по клику)
+                        // 4. Синхронизированный текст (Караоке с автопрокруткой и перемоткой по клику)
                         ListView {
                             id: lyricsListView
                             anchors.fill: parent
-                            visible: !lyricsManager.isLoading && lyricsManager.hasLyrics && lyricsManager.isSynced
+                            visible: !lyricsManager.isLoading && lyricsManager.hasLyrics && lyricsManager.isSynced && !lyricsSection.showAlternatives
                             clip: true
                             model: lyricsManager.lines
                             spacing: 14
@@ -1741,10 +2053,10 @@ ApplicationWindow {
                             }
                         }
 
-                        // 4. Обычный несинхронизированный текст (прокручиваемый)
+                        // 5. Обычный несинхронизированный текст (прокручиваемый)
                         Flickable {
                             anchors.fill: parent
-                            visible: !lyricsManager.isLoading && lyricsManager.hasLyrics && !lyricsManager.isSynced
+                            visible: !lyricsManager.isLoading && lyricsManager.hasLyrics && !lyricsManager.isSynced && !lyricsSection.showAlternatives
                             contentWidth: width
                             contentHeight: plainLyricsText.implicitHeight + 40
                             clip: true
