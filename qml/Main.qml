@@ -63,6 +63,10 @@ ApplicationWindow {
         id: lyricsManager
     }
 
+    StatsManager {
+        id: statsManager
+    }
+
     Connections {
         target: player
         function onCurrentFilePathChanged() {
@@ -139,6 +143,88 @@ ApplicationWindow {
         title: qsTr("Выберите папку с музыкой для добавления в библиотеку")
         onAccepted: {
             scanner.addFolder(selectedFolder);
+        }
+    }
+
+    // Диалог подтверждения очистки истории прослушиваний
+    Dialog {
+        id: clearStatsConfirmDialog
+        anchors.centerIn: parent
+        modal: true
+        dim: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle {
+            implicitWidth: 380
+            implicitHeight: 160
+            radius: Theme.radiusCard
+            color: Theme.surface
+            border.color: Theme.borderLight
+            border.width: 1
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 16
+
+            Text {
+                text: qsTr("Очистить историю?")
+                font.pixelSize: Theme.fontHeading
+                font.bold: true
+                color: Theme.textPrimary
+            }
+
+            Text {
+                text: qsTr("Вы действительно хотите удалить все записи о прослушиваниях треков?\nОценки «Нравится/Не нравится» сохранятся.")
+                font.pixelSize: Theme.fontBody
+                color: Theme.textSecondary
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+
+                Button {
+                    text: qsTr("Отмена")
+                    onClicked: clearStatsConfirmDialog.close()
+                    contentItem: Text {
+                        text: qsTr("Отмена")
+                        color: Theme.textSecondary
+                        font.pixelSize: Theme.fontCaption
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        implicitWidth: 80
+                        implicitHeight: 32
+                        radius: Theme.radiusMedium
+                        color: Theme.surfaceVariant
+                    }
+                }
+
+                Button {
+                    text: qsTr("Очистить")
+                    onClicked: {
+                        statsManager.clearHistory();
+                        clearStatsConfirmDialog.close();
+                    }
+                    contentItem: Text {
+                        text: qsTr("Очистить")
+                        color: "#FFFFFF"
+                        font.pixelSize: Theme.fontCaption
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        implicitWidth: 86
+                        implicitHeight: 32
+                        radius: Theme.radiusMedium
+                        color: "#F44336"
+                    }
+                }
+            }
         }
     }
 
@@ -397,7 +483,8 @@ ApplicationWindow {
                             { name: qsTr("Исполнители"), icon: "👤", index: 2 },
                             { name: qsTr("Папки"), icon: "📁", index: 3 },
                             { name: qsTr("Текст песни"), icon: "🎤", index: 4 },
-                            { name: qsTr("Настройки"), icon: "⚙️", index: 5 }
+                            { name: qsTr("Статистика"), icon: "📊", index: 5 },
+                            { name: qsTr("Настройки"), icon: "⚙️", index: 6 }
                         ]
 
                         delegate: Rectangle {
@@ -728,6 +815,12 @@ ApplicationWindow {
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
+                                }
+
+                                Text {
+                                    visible: model.rating !== undefined && model.rating !== 0
+                                    text: model.rating === 1 ? "❤️" : "👎"
+                                    font.pixelSize: 11
                                 }
 
                                 Text {
@@ -2321,12 +2414,889 @@ ApplicationWindow {
                     }
                 }
 
-                // ================= РАЗДЕЛ 5: НАСТРОЙКИ =================
+                // ================= РАЗДЕЛ 5: СТАТИСТИКА =================
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 12
+                    visible: root.currentSection === 5
+
+                    // Верхняя панель: Заголовок + Вкладки периодов + Кнопка очистки
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Text {
+                            text: qsTr("Статистика")
+                            font.pixelSize: Theme.fontSubtitle
+                            font.bold: true
+                            color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 60
+                        }
+
+                        // Переключатель периодов: 7 дней, 30 дней, Всё время
+                        Rectangle {
+                            implicitHeight: 32
+                            implicitWidth: 230
+                            radius: Theme.radiusMedium
+                            color: Theme.surfaceVariant
+                            border.color: Theme.borderLight
+                            border.width: 1
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 2
+                                spacing: 2
+
+                                Repeater {
+                                    model: [
+                                        { text: qsTr("7 дней"), period: 7 },
+                                        { text: qsTr("30 дней"), period: 30 },
+                                        { text: qsTr("Всё время"), period: 0 }
+                                    ]
+
+                                    delegate: Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        radius: Theme.radiusSmall
+                                        color: statsManager.period === modelData.period ? Theme.accent : (periodMouse.containsMouse ? Theme.surfaceHover : "transparent")
+
+                                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.text
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: statsManager.period === modelData.period
+                                            color: statsManager.period === modelData.period ? "#FFFFFF" : Theme.textPrimary
+                                        }
+
+                                        MouseArea {
+                                            id: periodMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: statsManager.setPeriod(modelData.period)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Кнопка сброса истории
+                        Button {
+                            implicitHeight: 32
+                            onClicked: clearStatsConfirmDialog.open()
+                            contentItem: Text {
+                                text: qsTr("🗑️ Сбросить")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                radius: Theme.radiusMedium
+                                color: Theme.surfaceVariant
+                                border.color: Theme.borderLight
+                            }
+                        }
+                    }
+
+                    // Скроллируемая область статистики
+                    Flickable {
+                        id: statsFlickable
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: width
+                        contentHeight: statsContentCol.implicitHeight + 20
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        ScrollBar.vertical: ScrollBar {
+                            active: true
+                        }
+
+                        ColumnLayout {
+                            id: statsContentCol
+                            width: statsFlickable.width - (statsFlickable.ScrollBar.vertical.visible ? 14 : 0)
+                            spacing: 16
+
+                            // 1. Сводные карточки (адаптивная сетка: 4 в ряд при широком окне, 2x2 при компактном)
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: statsContentCol.width > 620 ? 4 : 2
+                                columnSpacing: 10
+                                rowSpacing: 10
+
+                                // Карточка 1: Прослушано
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    Layout.preferredHeight: 88
+                                    radius: Theme.radiusCard
+                                    color: Theme.surfaceVariant
+                                    border.color: Theme.borderLight
+                                    border.width: 1
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("ПРОСЛУШАНО")
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: Theme.textTertiary
+                                        }
+                                        Text {
+                                            text: qsTr("%1 треков").arg(statsManager.completedPlays)
+                                            font.pixelSize: 18
+                                            font.bold: true
+                                            color: Theme.accent
+                                        }
+                                        Text {
+                                            text: qsTr("Время: %1 • Пропусков: %2").arg(statsManager.totalTimeFormatted).arg(statsManager.skippedPlays)
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                }
+
+                                // Карточка 2: Серия дней (Streak)
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    Layout.preferredHeight: 88
+                                    radius: Theme.radiusCard
+                                    color: Theme.surfaceVariant
+                                    border.color: Theme.borderLight
+                                    border.width: 1
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("СЕРИЯ ДНЕЙ (STREAK)")
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: Theme.textTertiary
+                                        }
+                                        Text {
+                                            text: statsManager.streakDays > 0 ? qsTr("🔥 %1 %2").arg(statsManager.streakDays).arg(statsManager.streakDays === 1 ? "день" : (statsManager.streakDays < 5 ? "дня" : "дней")) : qsTr("💤 0 дней")
+                                            font.pixelSize: 18
+                                            font.bold: true
+                                            color: statsManager.streakDays > 0 ? "#FF9800" : Theme.textSecondary
+                                        }
+                                        Text {
+                                            text: statsManager.streakDays > 0 ? qsTr("Слушайте каждый день!") : qsTr("Послушайте трек сегодня!")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                }
+
+                                // Карточка 3: Любимое время
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    Layout.preferredHeight: 88
+                                    radius: Theme.radiusCard
+                                    color: Theme.surfaceVariant
+                                    border.color: Theme.borderLight
+                                    border.width: 1
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("ЛЮБИМОЕ ВРЕМЯ")
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: Theme.textTertiary
+                                        }
+                                        Text {
+                                            text: statsManager.favoriteTimeOfDay === "Утро" ? "🌅 Утро"
+                                                : (statsManager.favoriteTimeOfDay === "День" ? "☀️ День"
+                                                : (statsManager.favoriteTimeOfDay === "Вечер" ? "🌆 Вечер"
+                                                : (statsManager.favoriteTimeOfDay === "Ночь" ? "🌙 Ночь" : "—")))
+                                            font.pixelSize: 18
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+                                        Text {
+                                            text: qsTr("Пик вашей активности")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                }
+
+                                // Карточка 4: Забытая музыка
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    Layout.preferredHeight: 88
+                                    radius: Theme.radiusCard
+                                    color: Theme.surfaceVariant
+                                    border.color: Theme.borderLight
+                                    border.width: 1
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("ЗАБЫТАЯ МУЗЫКА")
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: Theme.textTertiary
+                                        }
+                                        Text {
+                                            text: qsTr("%1 треков").arg(statsManager.unplayedCount)
+                                            font.pixelSize: 18
+                                            font.bold: true
+                                            color: Theme.accent
+                                        }
+                                        Text {
+                                            text: qsTr("Ни разу не слушались")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2. Столбчатый график времени прослушивания по дням
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 210
+                                radius: Theme.radiusCard
+                                color: Theme.surfaceVariant
+                                border.color: Theme.borderLight
+                                border.width: 1
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 16
+                                    spacing: 10
+
+                                    Text {
+                                        text: qsTr("Время прослушивания по дням")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Item {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            spacing: statsManager.dailyListening.length > 14 ? 3 : 8
+
+                                            Repeater {
+                                                model: statsManager.dailyListening
+
+                                                delegate: Item {
+                                                    Layout.fillWidth: true
+                                                    Layout.fillHeight: true
+
+                                                    readonly property real maxMins: {
+                                                        var m = 1;
+                                                        for (var i = 0; i < statsManager.dailyListening.length; ++i) {
+                                                            var val = statsManager.dailyListening[i].durationMinutes;
+                                                            if (val > m) m = val;
+                                                        }
+                                                        return m;
+                                                    }
+                                                    readonly property real normHeight: Math.max(4, (modelData.durationMinutes / maxMins) * (parent.height - 24))
+
+                                                    ColumnLayout {
+                                                        anchors.fill: parent
+                                                        spacing: 4
+
+                                                        Item { Layout.fillHeight: true }
+
+                                                        Rectangle {
+                                                            Layout.fillWidth: true
+                                                            Layout.preferredHeight: normHeight
+                                                            radius: 3
+                                                            color: barMouse.containsMouse ? Qt.lighter(Theme.accent, 1.2) : (modelData.durationMinutes > 0 ? Theme.accent : Theme.cardBorder)
+
+                                                            Behavior on height { NumberAnimation { duration: Theme.animNormal } }
+                                                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                                            MouseArea {
+                                                                id: barMouse
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                ToolTip.visible: containsMouse
+                                                                ToolTip.text: modelData.date + "\n" + qsTr("%1 мин (%2 треков)").arg(modelData.durationMinutes).arg(modelData.count)
+                                                            }
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: modelData.dayLabel
+                                                            font.pixelSize: statsManager.dailyListening.length > 14 ? 8 : 10
+                                                            color: Theme.textTertiary
+                                                            horizontalAlignment: Text.AlignHCenter
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3. Тепловая карта активности (день недели x час)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 220
+                                radius: Theme.radiusCard
+                                color: Theme.surfaceVariant
+                                border.color: Theme.borderLight
+                                border.width: 1
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 16
+                                    spacing: 10
+
+                                    Text {
+                                        text: qsTr("Тепловая карта активности (день недели × час)")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 3
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 3
+
+                                            Item { Layout.preferredWidth: 26; implicitHeight: 12 }
+
+                                            Repeater {
+                                                model: 24
+                                                delegate: Text {
+                                                    Layout.fillWidth: true
+                                                    text: (index % 3 === 0) ? (index + "h") : ""
+                                                    font.pixelSize: 8
+                                                    color: Theme.textTertiary
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                }
+                                            }
+                                        }
+
+                                        Repeater {
+                                            model: [
+                                                { name: qsTr("Пн"), dayIdx: 0 },
+                                                { name: qsTr("Вт"), dayIdx: 1 },
+                                                { name: qsTr("Ср"), dayIdx: 2 },
+                                                { name: qsTr("Чт"), dayIdx: 3 },
+                                                { name: qsTr("Пт"), dayIdx: 4 },
+                                                { name: qsTr("Сб"), dayIdx: 5 },
+                                                { name: qsTr("Вс"), dayIdx: 6 }
+                                            ]
+
+                                            delegate: RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 3
+
+                                                Text {
+                                                    Layout.preferredWidth: 26
+                                                    text: modelData.name
+                                                    font.pixelSize: 10
+                                                    color: Theme.textSecondary
+                                                }
+
+                                                Repeater {
+                                                    model: 24
+                                                    delegate: Rectangle {
+                                                        Layout.fillWidth: true
+                                                        Layout.preferredHeight: 14
+                                                        radius: 2
+
+                                                        readonly property int cellIndex: modelData.dayIdx * 24 + index
+                                                        readonly property var cellData: (cellIndex >= 0 && cellIndex < statsManager.heatmapData.length) ? statsManager.heatmapData[cellIndex] : null
+                                                        readonly property real intensity: cellData ? cellData.intensity : 0.0
+
+                                                        color: cellMouse.containsMouse ? Qt.lighter(Theme.accent, 1.3)
+                                                            : (intensity > 0 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.15 + intensity * 0.85) : Theme.cardBorder)
+
+                                                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                                        MouseArea {
+                                                            id: cellMouse
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            ToolTip.visible: containsMouse && cellData !== null
+                                                            ToolTip.text: cellData ? (cellData.dayName + ", " + cellData.hourLabel + "\n" + qsTr("%1 мин (%2 треков)").arg(cellData.durationMinutes).arg(cellData.count)) : ""
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 4. Доли жанров
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: genreCol.implicitHeight + 32
+                                radius: Theme.radiusCard
+                                color: Theme.surfaceVariant
+                                border.color: Theme.borderLight
+                                border.width: 1
+
+                                ColumnLayout {
+                                    id: genreCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 16
+                                    spacing: 10
+
+                                    Text {
+                                        text: qsTr("Доли жанров")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Text {
+                                        visible: statsManager.genreShares.length === 0
+                                        text: qsTr("Нет данных о жанрах за выбранный период")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textTertiary
+                                    }
+
+                                    Repeater {
+                                        model: statsManager.genreShares
+
+                                        delegate: ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+
+                                                Text {
+                                                    text: modelData.genre
+                                                    font.pixelSize: Theme.fontCaption
+                                                    font.bold: true
+                                                    color: Theme.textPrimary
+                                                    Layout.fillWidth: true
+                                                }
+                                                Text {
+                                                    text: Math.round(modelData.percentage) + "% (" + modelData.count + ")"
+                                                    font.pixelSize: Theme.fontCaption
+                                                    color: Theme.textSecondary
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 6
+                                                radius: 3
+                                                color: Theme.cardBorder
+
+                                                Rectangle {
+                                                    width: parent.width * (modelData.percentage / 100.0)
+                                                    height: parent.height
+                                                    radius: 3
+                                                    color: Theme.accent
+
+                                                    Behavior on width { NumberAnimation { duration: Theme.animNormal } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 5. Топ-10: Треки, Исполнители, Альбомы
+                            Rectangle {
+                                id: topSectionCard
+                                Layout.fillWidth: true
+                                implicitHeight: topSectionsCol.implicitHeight + 32
+                                radius: Theme.radiusCard
+                                color: Theme.surfaceVariant
+                                border.color: Theme.borderLight
+                                border.width: 1
+
+                                property int currentTopTab: 0
+
+                                ColumnLayout {
+                                    id: topSectionsCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 16
+                                    spacing: 12
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+
+                                        Text {
+                                            text: qsTr("Топ-10")
+                                            font.pixelSize: Theme.fontBody
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                            elide: Text.ElideRight
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 60
+                                        }
+
+                                        Rectangle {
+                                            implicitHeight: 30
+                                            implicitWidth: 220
+                                            radius: Theme.radiusSmall
+                                            color: Theme.surface
+                                            border.color: Theme.borderLight
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 2
+                                                spacing: 2
+
+                                                Repeater {
+                                                    model: [qsTr("Треки"), qsTr("Артисты"), qsTr("Альбомы")]
+
+                                                    delegate: Rectangle {
+                                                        Layout.fillWidth: true
+                                                        Layout.fillHeight: true
+                                                        radius: Theme.radiusSmall
+                                                        color: topSectionCard.currentTopTab === index ? Theme.accent : "transparent"
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: modelData
+                                                            font.pixelSize: Theme.fontCaption
+                                                            font.bold: topSectionCard.currentTopTab === index
+                                                            color: topSectionCard.currentTopTab === index ? "#FFFFFF" : Theme.textSecondary
+                                                        }
+
+                                                        MouseArea {
+                                                            anchors.fill: parent
+                                                            onClicked: topSectionCard.currentTopTab = index
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Топ-10 Треков
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        visible: topSectionCard.currentTopTab === 0
+
+                                        Text {
+                                            visible: statsManager.topTracks.length === 0
+                                            text: qsTr("Пока нет прослушиваний за этот период")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textTertiary
+                                        }
+
+                                        Repeater {
+                                            model: statsManager.topTracks
+
+                                            delegate: Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 46
+                                                radius: Theme.radiusMedium
+                                                color: topRowMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+                                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                                MouseArea {
+                                                    id: topRowMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                }
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 8
+                                                    anchors.rightMargin: 12
+                                                    spacing: 10
+
+                                                    Text {
+                                                        text: "#" + (index + 1)
+                                                        font.pixelSize: Theme.fontCaption
+                                                        font.bold: true
+                                                        color: index === 0 ? "#FFD700" : (index === 1 ? "#C0C0C0" : (index === 2 ? "#CD7F32" : Theme.textTertiary))
+                                                        Layout.preferredWidth: 24
+                                                    }
+
+                                                    Rectangle {
+                                                        Layout.preferredWidth: 32
+                                                        Layout.preferredHeight: 32
+                                                        radius: Theme.radiusSmall
+                                                        color: Theme.cardBorder
+                                                        clip: true
+
+                                                        Image {
+                                                            anchors.fill: parent
+                                                            source: modelData.coverUri || ""
+                                                            visible: !!modelData.coverUri
+                                                            fillMode: Image.PreserveAspectCrop
+                                                        }
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: "🎵"
+                                                            font.pixelSize: 12
+                                                            visible: !modelData.coverUri
+                                                        }
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 1
+
+                                                        Text {
+                                                            text: modelData.title
+                                                            font.pixelSize: Theme.fontBody
+                                                            font.bold: true
+                                                            color: Theme.textPrimary
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                        Text {
+                                                            text: modelData.artist
+                                                            font.pixelSize: Theme.fontCaption
+                                                            color: Theme.textSecondary
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        text: qsTr("%1 прослушиваний • %2 мин").arg(modelData.playCount).arg(modelData.totalMinutes)
+                                                        font.pixelSize: Theme.fontCaption
+                                                        color: Theme.textSecondary
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Топ-10 Артистов
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        visible: topSectionCard.currentTopTab === 1
+
+                                        Text {
+                                            visible: statsManager.topArtists.length === 0
+                                            text: qsTr("Пока нет прослушиваний за этот период")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textTertiary
+                                        }
+
+                                        Repeater {
+                                            model: statsManager.topArtists
+
+                                            delegate: Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 46
+                                                radius: Theme.radiusMedium
+                                                color: topArtMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+                                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                                MouseArea {
+                                                    id: topArtMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                }
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 8
+                                                    anchors.rightMargin: 12
+                                                    spacing: 10
+
+                                                    Text {
+                                                        text: "#" + (index + 1)
+                                                        font.pixelSize: Theme.fontCaption
+                                                        font.bold: true
+                                                        color: index === 0 ? "#FFD700" : (index === 1 ? "#C0C0C0" : (index === 2 ? "#CD7F32" : Theme.textTertiary))
+                                                        Layout.preferredWidth: 24
+                                                    }
+
+                                                    Rectangle {
+                                                        Layout.preferredWidth: 32
+                                                        Layout.preferredHeight: 32
+                                                        radius: 16
+                                                        color: Theme.cardBorder
+                                                        clip: true
+
+                                                        Image {
+                                                            anchors.fill: parent
+                                                            source: modelData.coverUri || ""
+                                                            visible: !!modelData.coverUri
+                                                            fillMode: Image.PreserveAspectCrop
+                                                        }
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: "👤"
+                                                            font.pixelSize: 12
+                                                            visible: !modelData.coverUri
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        text: modelData.name
+                                                        font.pixelSize: Theme.fontBody
+                                                        font.bold: true
+                                                        color: Theme.textPrimary
+                                                        elide: Text.ElideRight
+                                                        Layout.fillWidth: true
+                                                    }
+
+                                                    Text {
+                                                        text: qsTr("%1 прослушиваний • %2 мин").arg(modelData.playCount).arg(modelData.totalMinutes)
+                                                        font.pixelSize: Theme.fontCaption
+                                                        color: Theme.textSecondary
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Топ-10 Альбомов
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        visible: topSectionCard.currentTopTab === 2
+
+                                        Text {
+                                            visible: statsManager.topAlbums.length === 0
+                                            text: qsTr("Пока нет прослушиваний за этот период")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textTertiary
+                                        }
+
+                                        Repeater {
+                                            model: statsManager.topAlbums
+
+                                            delegate: Rectangle {
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 46
+                                                radius: Theme.radiusMedium
+                                                color: topAlbMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+                                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                                MouseArea {
+                                                    id: topAlbMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                }
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 8
+                                                    anchors.rightMargin: 12
+                                                    spacing: 10
+
+                                                    Text {
+                                                        text: "#" + (index + 1)
+                                                        font.pixelSize: Theme.fontCaption
+                                                        font.bold: true
+                                                        color: index === 0 ? "#FFD700" : (index === 1 ? "#C0C0C0" : (index === 2 ? "#CD7F32" : Theme.textTertiary))
+                                                        Layout.preferredWidth: 24
+                                                    }
+
+                                                    Rectangle {
+                                                        Layout.preferredWidth: 32
+                                                        Layout.preferredHeight: 32
+                                                        radius: Theme.radiusSmall
+                                                        color: Theme.cardBorder
+                                                        clip: true
+
+                                                        Image {
+                                                            anchors.fill: parent
+                                                            source: modelData.coverUri || ""
+                                                            visible: !!modelData.coverUri
+                                                            fillMode: Image.PreserveAspectCrop
+                                                        }
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: "💿"
+                                                            font.pixelSize: 12
+                                                            visible: !modelData.coverUri
+                                                        }
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 1
+
+                                                        Text {
+                                                            text: modelData.title
+                                                            font.pixelSize: Theme.fontBody
+                                                            font.bold: true
+                                                            color: Theme.textPrimary
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                        Text {
+                                                            text: modelData.artist
+                                                            font.pixelSize: Theme.fontCaption
+                                                            color: Theme.textSecondary
+                                                            elide: Text.ElideRight
+                                                            Layout.fillWidth: true
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        text: qsTr("%1 прослушиваний • %2 мин").arg(modelData.playCount).arg(modelData.totalMinutes)
+                                                        font.pixelSize: Theme.fontCaption
+                                                        color: Theme.textSecondary
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ================= РАЗДЕЛ 6: НАСТРОЙКИ =================
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 20
                     spacing: 16
-                    visible: root.currentSection === 5
+                    visible: root.currentSection === 6
 
                     Text {
                         text: qsTr("Настройки")
@@ -2344,7 +3314,9 @@ ApplicationWindow {
 
                         ColumnLayout {
                             id: lyricsSettingsCol
-                            anchors.fill: parent
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
                             anchors.margins: 14
                             spacing: 12
 
@@ -2412,6 +3384,61 @@ ApplicationWindow {
                                         color: Theme.textTertiary
                                         lineHeight: 1.3
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Карточка: Управление статистикой
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: statsSettingsCol.implicitHeight + 28
+                        radius: Theme.radiusLarge
+                        color: Theme.surfaceVariant
+                        border.color: Theme.borderLight
+
+                        ColumnLayout {
+                            id: statsSettingsCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 14
+                            spacing: 12
+
+                            Text {
+                                text: qsTr("История и статистика")
+                                font.pixelSize: 16
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+
+                                    Text {
+                                        text: qsTr("Очистить историю прослушиваний")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Text {
+                                        text: qsTr("Сбрасывает все счётчики прослушиваний, графики и тепловую карту. Оценки треков (лайки) сохраняются.")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Button {
+                                    text: qsTr("Очистить...")
+                                    onClicked: clearStatsConfirmDialog.open()
                                 }
                             }
                         }
@@ -2506,7 +3533,7 @@ ApplicationWindow {
 
                     // Мини-инфо слева
                     RowLayout {
-                        Layout.preferredWidth: 220
+                        Layout.preferredWidth: 260
                         spacing: 8
 
                         Rectangle {
@@ -2550,6 +3577,49 @@ ApplicationWindow {
                                 color: Theme.textSecondary
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
+                            }
+                        }
+
+                        // Кнопка Like
+                        Button {
+                            id: likeBtn
+                            visible: player.hasTrack
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            ToolTip.visible: hovered
+                            ToolTip.text: player.currentTrackRating === 1 ? qsTr("Вам нравится этот трек") : qsTr("Нравится")
+                            onClicked: player.toggleLike()
+                            contentItem: Text {
+                                text: player.currentTrackRating === 1 ? "❤️" : "🤍"
+                                font.pixelSize: 13
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                radius: 13
+                                color: player.currentTrackRating === 1 ? Theme.accentDim : (likeBtn.hovered ? Theme.surfaceHover : "transparent")
+                            }
+                        }
+
+                        // Кнопка Dislike
+                        Button {
+                            id: dislikeBtn
+                            visible: player.hasTrack
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            ToolTip.visible: hovered
+                            ToolTip.text: player.currentTrackRating === -1 ? qsTr("Вам не нравится этот трек") : qsTr("Не нравится")
+                            onClicked: player.toggleDislike()
+                            contentItem: Text {
+                                text: "👎"
+                                font.pixelSize: 12
+                                color: player.currentTrackRating === -1 ? "#E57373" : (dislikeBtn.hovered ? Theme.textPrimary : Theme.textTertiary)
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                radius: 13
+                                color: player.currentTrackRating === -1 ? "#33E57373" : (dislikeBtn.hovered ? Theme.surfaceHover : "transparent")
                             }
                         }
                     }

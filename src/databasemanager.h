@@ -22,6 +22,26 @@ struct TrackRecord {
     qint64 fileSize{0};
     qint64 mtime{0};
     QString coverCachePath;
+    int rating{0}; // 0 = нет оценки, 1 = нравится, -1 = не нравится
+};
+
+struct PlayRecord {
+    int id{0};
+    int trackId{0};
+    qint64 startedAt{0}; // Unix timestamp в секундах
+    qint64 listenedMs{0};
+    bool completed{false};
+    bool skipped{false};
+    QString source{QStringLiteral("library")};
+};
+
+struct StatsSummary {
+    qint64 totalListenedMs{0};
+    int completedPlays{0};
+    int skippedPlays{0};
+    int streakDays{0};
+    int unplayedTracksCount{0};
+    QString favoriteTimeOfDay; // "Утро", "День", "Вечер", "Ночь"
 };
 
 struct TrackFingerprint {
@@ -116,12 +136,33 @@ public:
     // Получение трека по пути
     TrackRecord getTrackByPath(const QString &filePath) const;
 
+    // Запись события воспроизведения в историю
+    bool recordPlay(const PlayRecord &play);
+
+    // Управление оценками (1 = like, -1 = dislike, 0 = neutral)
+    bool setTrackRating(int trackId, int rating);
+    int getTrackRating(int trackId) const;
+
+    // Очистка истории прослушиваний
+    bool clearPlaybackHistory();
+
+    // Агрегированная статистика для экрана "Статистика" (periodDays: 0 = всё время, 7, 30)
+    StatsSummary getStatsSummary(int periodDays) const;
+    QVariantList getDailyListening(int periodDays) const;
+    QVariantList getHeatmapData(int periodDays) const;
+    QVariantList getTopTracks(int periodDays, int limit = 10) const;
+    QVariantList getTopArtists(int periodDays, int limit = 10) const;
+    QVariantList getTopAlbums(int periodDays, int limit = 10) const;
+    QVariantList getGenreShares(int periodDays, int limit = 8) const;
+
     // Принудительное оповещение об изменении данных
     void notifyDatabaseUpdated();
 
 signals:
     void databaseUpdated();
     void foldersUpdated();
+    void trackRatingChanged(int trackId, int rating);
+    void playRecorded();
 
 private:
     explicit DatabaseManager(QObject *parent = nullptr);

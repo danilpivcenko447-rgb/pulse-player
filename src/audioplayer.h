@@ -4,6 +4,7 @@
 #include <QUrl>
 #include <QString>
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QtQml/qqmlregistration.h>
 #include "playbackqueue.h"
 
@@ -40,6 +41,8 @@ class AudioPlayer : public QObject
     Q_PROPERTY(QString album READ album NOTIFY albumChanged)
     Q_PROPERTY(QString coverArtUrl READ coverArtUrl NOTIFY coverArtUrlChanged)
     Q_PROPERTY(bool hasCover READ hasCover NOTIFY hasCoverChanged)
+    Q_PROPERTY(int currentTrackRating READ currentTrackRating NOTIFY currentTrackRatingChanged)
+    Q_PROPERTY(int currentTrackId READ currentTrackId NOTIFY currentTrackIdChanged)
 
 public:
     explicit AudioPlayer(QObject *parent = nullptr);
@@ -67,6 +70,13 @@ public:
     QString album() const;
     QString coverArtUrl() const;
     bool hasCover() const;
+    int currentTrackRating() const;
+    int currentTrackId() const;
+
+    Q_INVOKABLE void toggleLike();
+    Q_INVOKABLE void toggleDislike();
+    Q_INVOKABLE void setRating(int rating);
+    Q_INVOKABLE void setTrackRating(int trackId, int rating);
 
 public slots:
     // Открытие аудиофайла по URL
@@ -110,10 +120,15 @@ signals:
     void albumChanged();
     void coverArtUrlChanged();
     void hasCoverChanged();
+    void currentTrackRatingChanged();
+    void currentTrackIdChanged();
 
 private:
     // Чтение тегов и обложки через TagLib
     void readMetadata(const QString &localFilePath);
+
+    // Сброс и сохранение сессии прослушивания
+    void flushCurrentPlaySession(bool isManualSkip);
 
     // Вспомогательный метод установки обложки из сырых байтов
     void setCoverArt(const QByteArray &data, QString mimeType);
@@ -132,6 +147,16 @@ private:
     qint64 m_tagDurationMs{0};
     bool m_hasCover{false};
     bool m_hasTrack{false};
+
+    // Трекинг прослушиваний и оценок
+    int m_currentTrackId{0};
+    int m_currentTrackRating{0};
+    qint64 m_sessionStartedAtSec{0};
+    qint64 m_realListenedMs{0};
+    qint64 m_currentTrackDurationMs{0};
+    QString m_playbackSource{QStringLiteral("library")};
+    QElapsedTimer m_activePlayTimer;
+    bool m_hasActivePlaySession{false};
 
     PlaybackQueue m_playbackQueue;
 };

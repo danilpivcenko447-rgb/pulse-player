@@ -26,7 +26,8 @@ public:
         DurationMsRole,
         DurationTextRole,
         CoverUriRole,
-        TrackNumberRole
+        TrackNumberRole,
+        RatingRole
     };
     Q_ENUM(TrackRoles)
 
@@ -46,6 +47,7 @@ public:
     Q_INVOKABLE void showArtistTracks(int artistId);
     Q_INVOKABLE QVariantMap get(int index) const;
     Q_INVOKABLE QVariantList getAllTracksAsList() const;
+    Q_INVOKABLE void setTrackRating(int trackId, int rating);
 
 signals:
     void countChanged();

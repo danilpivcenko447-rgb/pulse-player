@@ -49,6 +49,8 @@ QVariant TrackListModel::data(const QModelIndex &index, int role) const
         return QString();
     case TrackNumberRole:
         return track.trackNumber;
+    case RatingRole:
+        return track.rating;
     default:
         return QVariant();
     }
@@ -66,7 +68,8 @@ QHash<int, QByteArray> TrackListModel::roleNames() const
         { DurationMsRole, "durationMs" },
         { DurationTextRole, "durationText" },
         { CoverUriRole, "coverUri" },
-        { TrackNumberRole, "trackNumber" }
+        { TrackNumberRole, "trackNumber" },
+        { RatingRole, "rating" }
     };
     return roles;
 }
@@ -160,8 +163,14 @@ QVariantMap TrackListModel::get(int index) const
         map[QStringLiteral("coverUri")] = !track.coverCachePath.isEmpty()
             ? (QStringLiteral("image://covers/") + QFileInfo(track.coverCachePath).fileName())
             : QString();
+        map[QStringLiteral("rating")] = track.rating;
     }
     return map;
+}
+
+void TrackListModel::setTrackRating(int trackId, int rating)
+{
+    DatabaseManager::instance().setTrackRating(trackId, rating);
 }
 
 QVariantList TrackListModel::getAllTracksAsList() const

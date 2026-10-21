@@ -8,6 +8,8 @@
 #include <QRegularExpression>
 #include <QRandomGenerator>
 #include <QSettings>
+#include <QThreadPool>
+#include <QDateTime>
 
 // Заголовочные файлы TagLib для извлечения тегов и метаданных
 #include <tag.h>
@@ -34,8 +36,16 @@ AudioPlayer::AudioPlayer(QObject *parent)
     const float savedVolume = settings.value(QStringLiteral("audio/volume"), 0.7f).toFloat();
     m_audioOutput->setVolume(qBound(0.0f, savedVolume, 1.0f));
 
-    // Отслеживание изменения состояния воспроизведения
-    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState) {
+    // Отслеживание изменения состояния воспроизведения для фиксации реально сыгранного времени
+    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState state) {
+        if (state == QMediaPlayer::PlayingState) {
+            m_activePlayTimer.restart();
+        } else {
+            if (m_activePlayTimer.isValid()) {
+                m_realListenedMs += m_activePlayTimer.elapsed();
+                m_activePlayTimer.invalidate();
+            }
+        }
         emit isPlayingChanged();
     });
 
@@ -72,9 +82,18 @@ AudioPlayer::AudioPlayer(QObject *parent)
         }
     });
 
-    // Отслеживание окончания трека для автовоспроизведения / перемешивания
+    // Синхронизация рейтинга трека из базы данных
+    connect(&DatabaseManager::instance(), &DatabaseManager::trackRatingChanged, this, [this](int trackId, int rating) {
+        if (trackId == m_currentTrackId) {
+            m_currentTrackRating = rating;
+            emit currentTrackRatingChanged();
+        }
+    });
+
+    // Отслеживание окончания трека для автовоспроизведения / перемешивания и фиксации прослушивания
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
         if (status == QMediaPlayer::EndOfMedia) {
+            flushCurrentPlaySession(false); // Завершено воспроизведением до конца
             emit trackFinished();
             if (!m_playbackQueue.isEmpty()) {
                 m_playbackQueue.playNext(true);
@@ -83,7 +102,10 @@ AudioPlayer::AudioPlayer(QObject *parent)
     });
 }
 
-AudioPlayer::~AudioPlayer() = default;
+AudioPlayer::~AudioPlayer()
+{
+    flushCurrentPlaySession(true);
+}
 
 bool AudioPlayer::isPlaying() const
 {
@@ -270,7 +292,24 @@ void AudioPlayer::playTrack(const QString &localFilePath)
 
 void AudioPlayer::readMetadata(const QString &localFilePath)
 {
+    // Фиксируем и сбрасываем предыдущую сессию прослушивания при переходе на новый трек
+    flushCurrentPlaySession(true);
+
     const QFileInfo fileInfo(localFilePath);
+
+    // Сверяем трек с базой данных для получения id и rating
+    const TrackRecord dbTrack = DatabaseManager::instance().getTrackByPath(localFilePath);
+    m_currentTrackId = dbTrack.id;
+    m_currentTrackRating = dbTrack.rating;
+    emit currentTrackIdChanged();
+    emit currentTrackRatingChanged();
+
+    m_sessionStartedAtSec = QDateTime::currentSecsSinceEpoch();
+    m_realListenedMs = 0;
+    m_hasActivePlaySession = (m_currentTrackId > 0);
+    if (isPlaying()) {
+        m_activePlayTimer.restart();
+    }
 
     // Имя файла без расширения по умолчанию (если тегов нет или название пустое)
     m_trackTitle = fileInfo.completeBaseName();
@@ -291,6 +330,7 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
         if (!fileRef.isNull()) {
             if (fileRef.audioProperties()) {
                 m_tagDurationMs = fileRef.audioProperties()->lengthInMilliseconds();
+                m_currentTrackDurationMs = m_tagDurationMs;
             }
             if (fileRef.tag()) {
                 TagLib::Tag *tag = fileRef.tag();
@@ -474,8 +514,79 @@ void AudioPlayer::togglePlayPause()
 void AudioPlayer::setPosition(qint64 position)
 {
     if (m_player && m_player->isSeekable()) {
+        // При перемотке фиксируем уже сыгранное время, чтобы скачок позиции не искажал замер
+        if (m_activePlayTimer.isValid()) {
+            m_realListenedMs += m_activePlayTimer.restart();
+        }
         m_player->setPosition(position);
     }
+}
+
+void AudioPlayer::flushCurrentPlaySession(bool isManualSkip)
+{
+    if (!m_hasActivePlaySession || m_currentTrackId <= 0) {
+        return;
+    }
+
+    if (m_activePlayTimer.isValid()) {
+        m_realListenedMs += m_activePlayTimer.elapsed();
+        m_activePlayTimer.invalidate();
+    }
+
+    const qint64 dur = m_currentTrackDurationMs > 0 ? m_currentTrackDurationMs : duration();
+    // Порог: не менее 30 секунд или не менее 50% длительности (что наступит раньше)
+    const qint64 thresholdMs = std::min<qint64>(30000, dur > 0 ? (dur / 2) : 30000);
+
+    const bool completed = (m_realListenedMs >= thresholdMs);
+    const bool skipped = isManualSkip ? !completed : false;
+
+    PlayRecord rec;
+    rec.trackId = m_currentTrackId;
+    rec.startedAt = m_sessionStartedAtSec;
+    rec.listenedMs = m_realListenedMs;
+    rec.completed = completed;
+    rec.skipped = skipped;
+    rec.source = m_playbackSource;
+
+    // Неблокирующая асинхронная запись в базу данных через глобальный пул потоков
+    QThreadPool::globalInstance()->start([rec]() {
+        DatabaseManager::instance().recordPlay(rec);
+    });
+
+    m_hasActivePlaySession = false;
+    m_realListenedMs = 0;
+}
+
+int AudioPlayer::currentTrackRating() const
+{
+    return m_currentTrackRating;
+}
+
+int AudioPlayer::currentTrackId() const
+{
+    return m_currentTrackId;
+}
+
+void AudioPlayer::toggleLike()
+{
+    setRating(m_currentTrackRating == 1 ? 0 : 1);
+}
+
+void AudioPlayer::toggleDislike()
+{
+    setRating(m_currentTrackRating == -1 ? 0 : -1);
+}
+
+void AudioPlayer::setRating(int rating)
+{
+    if (m_currentTrackId > 0) {
+        setTrackRating(m_currentTrackId, rating);
+    }
+}
+
+void AudioPlayer::setTrackRating(int trackId, int rating)
+{
+    DatabaseManager::instance().setTrackRating(trackId, rating);
 }
 
 void AudioPlayer::setVolume(float volume)

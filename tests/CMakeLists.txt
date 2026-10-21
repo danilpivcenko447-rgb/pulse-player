@@ -36,6 +36,10 @@ function(add_player_test TEST_NAME)
         tag
     )
     add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
+    # Добавляем путь к DLL Qt и компилятора MinGW в окружение запуска тестов CTest
+    set_tests_properties(${TEST_NAME} PROPERTIES
+        ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>\;C:/Qt/Tools/mingw1310_64/bin\;$ENV{PATH}"
+    )
 endfunction()
 
 # 1. Тесты базы данных SQLite
@@ -70,4 +74,11 @@ add_player_test(test_stress
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/playbackqueue.cpp
     ${CMAKE_SOURCE_DIR}/src/lyricsmanager.cpp
+)
+
+# 6. Тесты учёта прослушиваний и статистики
+add_player_test(test_stats
+    test_stats.cpp
+    ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/statsmanager.cpp
 )

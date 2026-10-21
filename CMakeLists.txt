@@ -103,6 +103,8 @@ qt_add_qml_module(MusicPlayer
         src/foldermodel.cpp
         src/lyricsmanager.h
         src/lyricsmanager.cpp
+        src/statsmanager.h
+        src/statsmanager.cpp
     QML_FILES
         qml/Theme.qml
         qml/Main.qml
