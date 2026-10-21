@@ -8,62 +8,231 @@ import MusicPlayer
 ApplicationWindow {
     id: root
 
-    width: 900
-    height: 600
-    minimumWidth: 720
-    minimumHeight: 500
+    width: 960
+    height: 640
+    minimumWidth: 760
+    minimumHeight: 520
     visible: true
     title: qsTr("Music Player")
 
-    // Тёмный цвет окна
     color: "#121212"
-
-    // Основной цвет акцента (в духе PixelPlayer)
     property color accentColor: "#8A70D6"
+    property int currentTrackIndex: -1
 
-    // Экземпляр C++ класса воспроизведения и метаданных
+    function playTrackAtIndex(idx) {
+        if (idx < 0 || idx >= trackModel.count) return;
+        currentTrackIndex = idx;
+        var item = trackModel.get(idx);
+        if (item && item.filePath) {
+            player.playTrack(item.filePath);
+        }
+    }
+
+    function playNextTrack() {
+        if (trackModel.count === 0) return;
+        if (player.shuffle) {
+            if (trackModel.count === 1) {
+                playTrackAtIndex(0);
+                return;
+            }
+            var nextIdx = currentTrackIndex;
+            while (nextIdx === currentTrackIndex) {
+                nextIdx = Math.floor(Math.random() * trackModel.count);
+            }
+            playTrackAtIndex(nextIdx);
+        } else {
+            var nextIdx = (currentTrackIndex + 1) % trackModel.count;
+            playTrackAtIndex(nextIdx);
+        }
+    }
+
+    function playPreviousTrack() {
+        if (trackModel.count === 0) return;
+        if (player.position > 3000) {
+            player.setPosition(0);
+            return;
+        }
+        var prevIdx = currentTrackIndex - 1;
+        if (prevIdx < 0) prevIdx = trackModel.count - 1;
+        playTrackAtIndex(prevIdx);
+    }
+
+    function shuffleAll() {
+        if (trackModel.count === 0) return;
+        player.shuffle = true;
+        var randomIdx = Math.floor(Math.random() * trackModel.count);
+        playTrackAtIndex(randomIdx);
+    }
+
     AudioPlayer {
         id: player
     }
 
-    // Модель треков из базы данных SQLite
+    Connections {
+        target: player
+        function onTrackFinished() {
+            playNextTrack();
+        }
+    }
+
+    Component.onCompleted: {
+        // При старте приложения выполняем фоновую сверку и извлечение недостающих обложек
+        if (folderModel.count > 0) {
+            scanner.rescanAll();
+        }
+    }
+
     TrackListModel {
         id: trackModel
     }
 
-    // Системный диалог выбора файла
+    FolderModel {
+        id: folderModel
+    }
+
+    LibraryScanner {
+        id: scanner
+    }
+
+    // Системный диалог выбора отдельного файла
     FileDialog {
         id: fileDialog
         title: qsTr("Выберите аудиофайл")
         nameFilters: [
-            qsTr("Аудиофайлы (*.mp3 *.flac *.wav *.ogg)"),
+            qsTr("Аудиофайлы (*.mp3 *.flac *.wav *.ogg *.m4a)"),
             qsTr("MP3 файлы (*.mp3)"),
             qsTr("FLAC файлы (*.flac)"),
             qsTr("WAV файлы (*.wav)"),
             qsTr("OGG файлы (*.ogg)"),
+            qsTr("M4A файлы (*.m4a)"),
             qsTr("Все файлы (*.*)")
         ]
         fileMode: FileDialog.OpenFile
+        onAccepted: player.openFile(selectedFile)
+    }
+
+    // Системный диалог выбора папки для библиотеки
+    FolderDialog {
+        id: folderDialog
+        title: qsTr("Выберите папку с музыкой для добавления в библиотеку")
         onAccepted: {
-            player.openFile(selectedFile)
+            scanner.addFolder(selectedFolder)
         }
     }
 
-    // Тёмная подложка фона
+    // Диалог управления добавленными папками
+    Dialog {
+        id: foldersManageDialog
+        title: qsTr("Папки библиотеки")
+        anchors.centerIn: parent
+        width: 480
+        height: 360
+        modal: true
+        standardButtons: Dialog.Close
+
+        background: Rectangle {
+            color: "#1E1E1E"
+            radius: 12
+            border.color: "#333333"
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: qsTr("Отслеживаемые каталоги:")
+                    color: "#DDDDDD"
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+
+                Button {
+                    text: qsTr("+ Добавить")
+                    onClicked: {
+                        foldersManageDialog.close()
+                        folderDialog.open()
+                    }
+                }
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                model: folderModel
+                clip: true
+                spacing: 6
+
+                delegate: Rectangle {
+                    width: parent ? parent.width : 0
+                    height: 44
+                    color: "#262626"
+                    radius: 8
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 8
+
+                        Text {
+                            text: "📁"
+                            font.pixelSize: 16
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            Text {
+                                text: model.displayName
+                                color: "#FFFFFF"
+                                font.bold: true
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: model.path
+                                color: "#888888"
+                                font.pixelSize: 10
+                                elide: Text.ElideMiddle
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        Button {
+                            text: "🗑️"
+                            flat: true
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Удалить папку из библиотеки")
+                            onClicked: scanner.removeFolder(model.id)
+                        }
+                    }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: folderModel.count === 0
+                    text: qsTr("Папки ещё не добавлены")
+                    color: "#777777"
+                }
+            }
+        }
+    }
+
     background: Rectangle {
         color: "#121212"
     }
 
-    // Основной вертикальный макет окна
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 20
-        spacing: 16
+        anchors.margins: 18
+        spacing: 14
 
-        // Верхняя панель: заголовок и кнопка выбора файла
+        // Верхняя панель управления
         RowLayout {
             Layout.fillWidth: true
-            spacing: 12
+            spacing: 10
 
             Text {
                 text: qsTr("Music Player")
@@ -73,23 +242,65 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
 
-            // Индикатор количества треков в библиотеке SQLite
-            Rectangle {
-                implicitWidth: countText.implicitWidth + 16
-                implicitHeight: 28
-                radius: 14
-                color: "#222222"
+            // Кнопка управления папками
+            Button {
+                text: qsTr("Папки (%1)").arg(folderModel.count)
+                onClicked: foldersManageDialog.open()
 
-                Text {
-                    id: countText
-                    anchors.centerIn: parent
-                    text: qsTr("Треков в базе: %1").arg(trackModel.count)
-                    font.pixelSize: 12
-                    color: "#999999"
+                background: Rectangle {
+                    implicitWidth: 100
+                    implicitHeight: 36
+                    radius: 8
+                    color: "#222222"
+                    border.color: "#333333"
                 }
             }
 
-            // Кнопка открытия файла
+            // Кнопка пересканирования всех папок
+            Button {
+                text: "🔄"
+                enabled: !scanner.isScanning && folderModel.count > 0
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Пересканировать папки")
+                onClicked: scanner.rescanAll()
+
+                background: Rectangle {
+                    implicitWidth: 36
+                    implicitHeight: 36
+                    radius: 8
+                    color: "#222222"
+                    border.color: "#333333"
+                }
+            }
+
+            // Кнопка добавления папки
+            Button {
+                id: addFolderButton
+                text: qsTr("+ Папка")
+                onClicked: folderDialog.open()
+
+                contentItem: Text {
+                    text: addFolderButton.text
+                    font.pixelSize: 13
+                    font.bold: true
+                    color: "#FFFFFF"
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+
+                background: Rectangle {
+                    implicitWidth: 90
+                    implicitHeight: 36
+                    radius: 8
+                    color: addFolderButton.pressed
+                        ? Qt.darker(root.accentColor, 1.2)
+                        : (addFolderButton.hovered ? Qt.lighter(root.accentColor, 1.1) : root.accentColor)
+
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                }
+            }
+
+            // Кнопка открытия отдельного файла
             Button {
                 id: openButton
                 text: qsTr("Открыть файл")
@@ -105,27 +316,74 @@ ApplicationWindow {
                 }
 
                 background: Rectangle {
-                    implicitWidth: 130
-                    implicitHeight: 38
+                    implicitWidth: 120
+                    implicitHeight: 36
                     radius: 8
-                    color: openButton.pressed
-                        ? Qt.darker(root.accentColor, 1.25)
-                        : (openButton.hovered ? Qt.lighter(root.accentColor, 1.15) : root.accentColor)
+                    color: "#262626"
+                    border.color: "#3A3A3A"
 
-                    Behavior on color {
-                        ColorAnimation { duration: 150 }
-                    }
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
         }
 
-        // Центральная область: карточка текущего трека (слева) + список треков библиотеки SQLite (справа)
+        // Индикатор прогресса сканирования папок
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: scanner.isScanning ? 38 : 0
+            visible: scanner.isScanning
+            radius: 8
+            color: "#1F1F28"
+            border.color: "#333344"
+            clip: true
+
+            Behavior on implicitHeight {
+                NumberAnimation { duration: 200 }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 12
+
+                ProgressBar {
+                    Layout.fillWidth: true
+                    from: 0.0
+                    to: 1.0
+                    value: scanner.progress
+                }
+
+                Text {
+                    text: scanner.statusText
+                    color: root.accentColor
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+
+                Text {
+                    text: scanner.currentFile
+                    color: "#888888"
+                    font.pixelSize: 11
+                    elide: Text.ElideMiddle
+                    Layout.preferredWidth: 180
+                }
+
+                Button {
+                    text: qsTr("Отмена")
+                    implicitHeight: 26
+                    onClicked: scanner.cancel()
+                }
+            }
+        }
+
+        // Центральная область: текущий трек + виртуализированный список библиотеки
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 16
 
-            // Левая колонка: карточка текущего трека
+            // Левая карточка: текущий трек
             Rectangle {
                 Layout.preferredWidth: 320
                 Layout.fillHeight: true
@@ -139,71 +397,33 @@ ApplicationWindow {
                     spacing: 14
                     width: parent.width - 40
 
-                    // Контейнер обложки / заглушки с нотой
-                    Item {
+                    Rectangle {
                         Layout.alignment: Qt.AlignHCenter
                         width: 140
                         height: 140
+                        radius: 14
+                        color: "#242424"
+                        clip: true
 
-                        // 1. Заглушка с нотой (отображается, если обложки нет)
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 14
-                            color: "#242424"
+                        Text {
+                            anchors.centerIn: parent
+                            text: "♪"
+                            font.pixelSize: 56
+                            color: player.hasTrack ? root.accentColor : "#555555"
                             visible: !player.hasCover
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "♪"
-                                font.pixelSize: 56
-                                color: player.hasTrack ? root.accentColor : "#555555"
-
-                                Behavior on color {
-                                    ColorAnimation { duration: 250 }
-                                }
-                            }
-
-                            scale: player.isPlaying ? 1.05 : 1.0
-                            Behavior on scale {
-                                NumberAnimation { duration: 300; easing.type: Easing.OutQuad }
-                            }
                         }
 
-                        // 2. Исходный компонент изображения (скрыт, служит источником маски)
                         Image {
-                            id: coverSource
+                            id: currentCoverImage
                             anchors.fill: parent
-                            visible: false
+                            visible: player.hasCover
                             source: player.coverArtUrl
                             fillMode: Image.PreserveAspectCrop
                             smooth: true
-                            mipmap: true
-                        }
-
-                        // 3. Форма маски с закругленными углами
-                        Rectangle {
-                            id: coverMask
-                            anchors.fill: parent
-                            radius: 14
-                            visible: false
-                        }
-
-                        // 4. Эффект отображения скругленной обложки
-                        MultiEffect {
-                            anchors.fill: parent
-                            visible: player.hasCover
-                            source: coverSource
-                            maskEnabled: true
-                            maskSource: coverMask
-
-                            scale: player.isPlaying ? 1.03 : 1.0
-                            Behavior on scale {
-                                NumberAnimation { duration: 300; easing.type: Easing.OutQuad }
-                            }
+                            cache: true
                         }
                     }
 
-                    // Крупное название текущего трека
                     Text {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -214,7 +434,6 @@ ApplicationWindow {
                         color: player.hasTrack ? "#F0F0F0" : "#777777"
                     }
 
-                    // Исполнитель и альбом под названием
                     Text {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -233,21 +452,20 @@ ApplicationWindow {
                         color: "#A0A0A0"
                     }
 
-                    // Статус трека
                     Text {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         visible: !player.hasTrack || (player.artist === "" && player.album === "")
                         text: player.hasTrack
                             ? (player.isPlaying ? qsTr("Воспроизведение") : qsTr("Пауза"))
-                            : qsTr("Выберите файл или трек из библиотеки")
+                            : qsTr("Выберите файл или папку с музыкой")
                         font.pixelSize: 12
                         color: "#666666"
                     }
                 }
             }
 
-            // Правая колонка: список треков библиотеки SQLite
+            // Правая панель: библиотека треков из SQLite
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -262,20 +480,44 @@ ApplicationWindow {
                     anchors.margins: 14
                     spacing: 10
 
-                    // Заголовок раздела библиотеки
                     RowLayout {
                         Layout.fillWidth: true
 
                         Text {
-                            text: qsTr("Библиотека треков (SQLite)")
+                            text: qsTr("Треки библиотеки (%1)").arg(trackModel.count)
                             font.pixelSize: 14
                             font.bold: true
                             color: "#CCCCCC"
                             Layout.fillWidth: true
                         }
+
+                        Button {
+                            id: shuffleAllHeaderButton
+                            visible: trackModel.count > 0
+                            text: qsTr("🔀 Перемешать")
+                            onClicked: shuffleAll()
+
+                            contentItem: Text {
+                                text: shuffleAllHeaderButton.text
+                                font.pixelSize: 12
+                                font.bold: true
+                                color: "#FFFFFF"
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            background: Rectangle {
+                                implicitWidth: 115
+                                implicitHeight: 30
+                                radius: 8
+                                color: shuffleAllHeaderButton.pressed
+                                    ? Qt.darker(root.accentColor, 1.25)
+                                    : (shuffleAllHeaderButton.hovered ? Qt.lighter(root.accentColor, 1.15) : Qt.darker(root.accentColor, 1.1))
+                            }
+                        }
                     }
 
-                    // Заглушка, если база пустая
+                    // Сообщение, если база пустая
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -286,21 +528,19 @@ ApplicationWindow {
                             spacing: 8
 
                             Text {
-                                text: "📂"
-                                font.pixelSize: 36
+                                text: "🎵"
+                                font.pixelSize: 42
                                 Layout.alignment: Qt.AlignHCenter
                             }
-
                             Text {
-                                text: qsTr("База данных пока пуста")
-                                font.pixelSize: 14
+                                text: qsTr("Библиотека пуста")
+                                font.pixelSize: 15
                                 font.bold: true
                                 color: "#888888"
                                 Layout.alignment: Qt.AlignHCenter
                             }
-
                             Text {
-                                text: qsTr("Откройте аудиофайл — он автоматически сохранится в библиотеку")
+                                text: qsTr("Нажмите «+ Папка» для добавления каталогов с музыкой")
                                 font.pixelSize: 12
                                 color: "#555555"
                                 Layout.alignment: Qt.AlignHCenter
@@ -308,7 +548,7 @@ ApplicationWindow {
                         }
                     }
 
-                    // Список треков из SQLite
+                    // Виртуализированный ListView
                     ListView {
                         id: trackListView
                         Layout.fillWidth: true
@@ -317,27 +557,29 @@ ApplicationWindow {
                         model: trackModel
                         spacing: 4
                         clip: true
+                        displayMarginBeginning: 200
+                        displayMarginEnd: 200
+
+                        ScrollBar.vertical: ScrollBar {
+                            active: true
+                        }
 
                         delegate: Rectangle {
                             id: trackDelegate
-                            width: trackListView.width
+                            width: trackListView.width - 8
                             height: 52
                             radius: 8
                             color: delegateMouse.containsMouse
                                 ? "#242424"
-                                : (player.trackTitle === model.title && player.hasTrack ? "#202028" : "transparent")
+                                : (player.currentFilePath === model.filePath && player.hasTrack ? "#202028" : "transparent")
 
-                            Behavior on color {
-                                ColorAnimation { duration: 120 }
-                            }
+                            Behavior on color { ColorAnimation { duration: 100 } }
 
                             MouseArea {
                                 id: delegateMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: {
-                                    player.playTrack(model.filePath)
-                                }
+                                onClicked: playTrackAtIndex(index)
                             }
 
                             RowLayout {
@@ -346,12 +588,21 @@ ApplicationWindow {
                                 anchors.rightMargin: 12
                                 spacing: 12
 
-                                // Миниатюра обложки через QQuickImageProvider
+                                // Обложка трека (через QQuickImageProvider) с плейсхолдером
                                 Rectangle {
                                     width: 38
                                     height: 38
                                     radius: 6
-                                    color: "#2C2C2C"
+                                    color: "#2A2A2A"
+                                    clip: true
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: model.coverUri === ""
+                                        text: "♪"
+                                        font.pixelSize: 18
+                                        color: "#555555"
+                                    }
 
                                     Image {
                                         anchors.fill: parent
@@ -359,18 +610,13 @@ ApplicationWindow {
                                         visible: model.coverUri !== ""
                                         fillMode: Image.PreserveAspectCrop
                                         smooth: true
-                                    }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: model.coverUri === ""
-                                        text: "♪"
-                                        font.pixelSize: 18
-                                        color: "#666666"
+                                        asynchronous: true
+                                        cache: true
+                                        sourceSize.width: 80
+                                        sourceSize.height: 80
                                     }
                                 }
 
-                                // Название и артист
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
@@ -395,7 +641,6 @@ ApplicationWindow {
                                     }
                                 }
 
-                                // Длительность
                                 Text {
                                     text: model.durationText
                                     font.pixelSize: 11
@@ -410,7 +655,7 @@ ApplicationWindow {
             }
         }
 
-        // Нижняя панель управления: позиция, кнопки, громкость
+        // Нижняя панель воспроизведения
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 128
@@ -424,12 +669,10 @@ ApplicationWindow {
                 anchors.margins: 16
                 spacing: 10
 
-                // 1. Позиция трека с ползунком и временем
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
 
-                    // Текущее время
                     Text {
                         text: player.positionText
                         font.pixelSize: 12
@@ -438,7 +681,6 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignRight
                     }
 
-                    // Ползунок позиции воспроизведения
                     Slider {
                         id: positionSlider
                         Layout.fillWidth: true
@@ -462,9 +704,7 @@ ApplicationWindow {
                                 radius: 3
                                 color: root.accentColor
 
-                                Behavior on color {
-                                    ColorAnimation { duration: 250 }
-                                }
+                                Behavior on color { ColorAnimation { duration: 250 } }
                             }
                         }
 
@@ -483,7 +723,6 @@ ApplicationWindow {
                         }
                     }
 
-                    // Общая длительность
                     Text {
                         text: player.durationText
                         font.pixelSize: 12
@@ -492,25 +731,83 @@ ApplicationWindow {
                     }
                 }
 
-                // 2. Блок кнопок управления и громкости
                 RowLayout {
                     Layout.fillWidth: true
+                    spacing: 12
 
-                    // Пустой блок для центрирования кнопок Play/Pause
-                    Item {
-                        Layout.fillWidth: true
+                    Item { Layout.fillWidth: true }
+
+                    // Кнопка перемешивания треков (Shuffle)
+                    Button {
+                        id: shuffleBtn
+                        ToolTip.visible: hovered
+                        ToolTip.text: player.shuffle ? qsTr("Перемешивание: включено") : qsTr("Перемешивание: выключено")
+                        onClicked: player.toggleShuffle()
+
+                        contentItem: Text {
+                            text: "🔀"
+                            font.pixelSize: 15
+                            color: player.shuffle ? root.accentColor : (shuffleBtn.hovered ? "#FFFFFF" : "#777777")
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        background: Rectangle {
+                            implicitWidth: 38
+                            implicitHeight: 38
+                            radius: 19
+                            color: player.shuffle
+                                ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.22)
+                                : (shuffleBtn.hovered ? "#282828" : "transparent")
+                            border.color: player.shuffle ? root.accentColor : "transparent"
+                            border.width: player.shuffle ? 1 : 0
+                        }
                     }
 
-                    // Кнопка Play / Pause
+                    // Кнопка предыдущего трека
+                    Button {
+                        id: prevBtn
+                        enabled: trackModel.count > 0 && player.hasTrack
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Предыдущий трек")
+                        onClicked: playPreviousTrack()
+
+                        contentItem: Text {
+                            text: "⏮"
+                            font.pixelSize: 16
+                            color: prevBtn.enabled ? (prevBtn.hovered ? "#FFFFFF" : "#CCCCCC") : "#444444"
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        background: Rectangle {
+                            implicitWidth: 38
+                            implicitHeight: 38
+                            radius: 19
+                            color: prevBtn.hovered && prevBtn.enabled ? "#282828" : "transparent"
+                        }
+                    }
+
+                    // Центральная кнопка Play / Pause
                     Button {
                         id: playPauseButton
-                        enabled: player.hasTrack
-                        onClicked: player.togglePlayPause()
+                        enabled: player.hasTrack || trackModel.count > 0
+                        onClicked: {
+                            if (!player.hasTrack && trackModel.count > 0) {
+                                if (player.shuffle) {
+                                    shuffleAll();
+                                } else {
+                                    playTrackAtIndex(0);
+                                }
+                            } else {
+                                player.togglePlayPause();
+                            }
+                        }
 
                         contentItem: Text {
                             text: player.isPlaying ? "❚❚" : "▶"
                             font.pixelSize: 18
-                            color: player.hasTrack ? "#FFFFFF" : "#555555"
+                            color: (player.hasTrack || trackModel.count > 0) ? "#FFFFFF" : "#555555"
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
@@ -519,7 +816,7 @@ ApplicationWindow {
                             implicitWidth: 50
                             implicitHeight: 50
                             radius: 25
-                            color: !player.hasTrack
+                            color: (!player.hasTrack && trackModel.count === 0)
                                 ? "#262626"
                                 : (playPauseButton.pressed
                                     ? Qt.darker(root.accentColor, 1.25)
@@ -531,7 +828,32 @@ ApplicationWindow {
                         }
                     }
 
-                    // Контейнер регулировки громкости
+                    // Кнопка следующего трека
+                    Button {
+                        id: nextBtn
+                        enabled: trackModel.count > 0
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Следующий трек")
+                        onClicked: playNextTrack()
+
+                        contentItem: Text {
+                            text: "⏭"
+                            font.pixelSize: 16
+                            color: nextBtn.enabled ? (nextBtn.hovered ? "#FFFFFF" : "#CCCCCC") : "#444444"
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        background: Rectangle {
+                            implicitWidth: 38
+                            implicitHeight: 38
+                            radius: 19
+                            color: nextBtn.hovered && nextBtn.enabled ? "#262626" : "transparent"
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignRight

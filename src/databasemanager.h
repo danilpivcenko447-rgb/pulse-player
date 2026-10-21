@@ -5,6 +5,8 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QDateTime>
+#include <QSet>
+#include <QMutex>
 
 struct TrackRecord {
     int id{0};
@@ -12,6 +14,7 @@ struct TrackRecord {
     QString title;
     QString artist;
     QString album;
+    QString albumArtist;
     QString genre;
     qint64 durationMs{0};
     int trackNumber{0};
@@ -21,8 +24,20 @@ struct TrackRecord {
     QString coverCachePath;
 };
 
+struct TrackFingerprint {
+    qint64 mtime{0};
+    qint64 fileSize{0};
+    bool hasCover{false};
+};
+
+struct FolderRecord {
+    int id{0};
+    QString path;
+};
+
 /**
- * @brief Менеджер базы данных SQLite для музыкальной библиотеки.
+ * @brief Потокобезопасный менеджер базы данных SQLite для музыкальной библиотеки.
+ * Поддерживает многопоточность: каждый поток получает свое подключение к SQLite.
  */
 class DatabaseManager : public QObject
 {
@@ -34,34 +49,58 @@ public:
     bool init();
     void close();
 
-    // Получение директории кэша миниатюр обложек
     QString coverCacheDirectory() const;
 
-    // Сохранение уменьшенной обложки в файл кэша по хэшу и возврат пути
+    // Сохранение уменьшенной обложки в файл кэша по хэшу
     QString saveCoverThumbnail(const QString &albumKey, const QByteArray &coverData);
 
-    // Добавление или обновление трека
+    // Добавление папки в библиотеку
+    int addFolder(const QString &folderPath);
+
+    // Удаление папки и связанных треков
+    bool removeFolder(int folderId);
+
+    // Получение списка всех отслеживаемых папок
+    QList<FolderRecord> getAllFolders() const;
+
+    // Добавление или обновление одного трека
     int insertOrUpdateTrack(const TrackRecord &track);
+
+    // Пакетная вставка/обновление треков в транзакции
+    int insertOrUpdateTracksBatch(const QList<TrackRecord> &tracks, bool emitNotify = true);
+
+    // Удаление отсутствующих на диске треков
+    void removeTracksNotInPaths(const QString &folderPrefix, const QSet<QString> &existingPaths);
+
+    // Получение всех сохраненных путей треков с их mtime, file_size и наличием обложки для инкрементальной сверки
+    QMap<QString, TrackFingerprint> getExistingTrackFingerprints(const QString &folderPrefix) const;
 
     // Получение всех треков библиотеки
     QList<TrackRecord> getAllTracks() const;
 
-    // Получение трека по id или пути
+    // Получение трека по пути
     TrackRecord getTrackByPath(const QString &filePath) const;
+
+    // Принудительное оповещение об изменении данных
+    void notifyDatabaseUpdated();
 
 signals:
     void databaseUpdated();
+    void foldersUpdated();
 
 private:
     explicit DatabaseManager(QObject *parent = nullptr);
     ~DatabaseManager() override;
 
-    bool createTables();
-    int getOrCreateArtist(const QString &name);
-    int getOrCreateAlbum(const QString &title, int artistId, const QString &coverCachePath);
-    int getOrCreateGenre(const QString &name);
+    // Получение подключения SQLite, изолированного для текущего потока
+    QSqlDatabase getDatabase() const;
 
-    QSqlDatabase m_db;
+    bool createTables();
+    int getOrCreateArtist(QSqlDatabase &db, const QString &name);
+    int getOrCreateAlbum(QSqlDatabase &db, const QString &title, int artistId, const QString &coverCachePath);
+    int getOrCreateGenre(QSqlDatabase &db, const QString &name);
+
     QString m_dbPath;
     QString m_coverCacheDir;
+    mutable QMutex m_mutex;
 };

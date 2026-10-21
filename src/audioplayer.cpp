@@ -48,6 +48,13 @@ AudioPlayer::AudioPlayer(QObject *parent)
     connect(m_audioOutput, &QAudioOutput::volumeChanged, this, [this](float volume) {
         emit volumeChanged(volume);
     });
+
+    // Отслеживание окончания трека для автовоспроизведения / перемешивания
+    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (status == QMediaPlayer::EndOfMedia) {
+            emit trackFinished();
+        }
+    });
 }
 
 AudioPlayer::~AudioPlayer() = default;
@@ -87,6 +94,29 @@ bool AudioPlayer::hasTrack() const
     return m_hasTrack;
 }
 
+bool AudioPlayer::isShuffle() const
+{
+    return m_shuffle;
+}
+
+void AudioPlayer::setShuffle(bool enabled)
+{
+    if (m_shuffle != enabled) {
+        m_shuffle = enabled;
+        emit shuffleChanged();
+    }
+}
+
+void AudioPlayer::toggleShuffle()
+{
+    setShuffle(!m_shuffle);
+}
+
+QString AudioPlayer::currentFilePath() const
+{
+    return m_currentFilePath;
+}
+
 QString AudioPlayer::trackTitle() const
 {
     return m_trackTitle;
@@ -119,6 +149,9 @@ void AudioPlayer::openFile(const QUrl &fileUrl)
     }
 
     const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+
+    m_currentFilePath = localPath;
+    emit currentFilePathChanged();
 
     // Читаем метаданные через TagLib и сохраняем в БД SQLite
     readMetadata(localPath);
@@ -156,18 +189,21 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     const std::wstring widePath = QDir::toNativeSeparators(localFilePath).toStdWString();
     TagLib::FileName fileName(widePath.c_str());
 
-    // 1. Чтение общих тегов через FileRef (название, исполнитель, альбом)
-    TagLib::FileRef fileRef(fileName);
-    if (!fileRef.isNull() && fileRef.tag()) {
-        TagLib::Tag *tag = fileRef.tag();
+    // 1. Чтение общих тегов через FileRef (название, исполнитель, альбом).
+    // Ограничиваем область видимости, чтобы закрыть файл перед чтением обложки.
+    {
+        TagLib::FileRef fileRef(fileName);
+        if (!fileRef.isNull() && fileRef.tag()) {
+            TagLib::Tag *tag = fileRef.tag();
 
-        const QString tagTitle = QString::fromStdWString(tag->title().toWString()).trimmed();
-        if (!tagTitle.isEmpty()) {
-            m_trackTitle = tagTitle;
+            const QString tagTitle = QString::fromStdWString(tag->title().toWString()).trimmed();
+            if (!tagTitle.isEmpty()) {
+                m_trackTitle = tagTitle;
+            }
+
+            m_artist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+            m_album = QString::fromStdWString(tag->album().toWString()).trimmed();
         }
-
-        m_artist = QString::fromStdWString(tag->artist().toWString()).trimmed();
-        m_album = QString::fromStdWString(tag->album().toWString()).trimmed();
     }
 
     // 2. Чтение встроенной обложки в зависимости от формата аудио
@@ -250,6 +286,14 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     if (!rawCoverBytes.isEmpty()) {
         const QString albumKey = (m_artist + QStringLiteral(" - ") + m_album).trimmed();
         coverCachePath = DatabaseManager::instance().saveCoverThumbnail(albumKey, rawCoverBytes);
+    } else {
+        // Если встроенной обложки нет, проверяем кэш в БД
+        TrackRecord dbRec = DatabaseManager::instance().getTrackByPath(localFilePath);
+        if (!dbRec.coverCachePath.isEmpty() && QFileInfo::exists(dbRec.coverCachePath)) {
+            coverCachePath = dbRec.coverCachePath;
+            m_coverArtUrl = QStringLiteral("image://covers/") + QFileInfo(dbRec.coverCachePath).fileName();
+            m_hasCover = true;
+        }
     }
 
     TrackRecord rec;

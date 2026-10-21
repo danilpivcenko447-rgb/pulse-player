@@ -8,6 +8,9 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
 
+    QCoreApplication::setOrganizationName(QStringLiteral("MusicPlayer"));
+    QCoreApplication::setApplicationName(QStringLiteral("MusicPlayer"));
+
     // Инициализация базы данных SQLite
     if (!DatabaseManager::instance().init()) {
         qWarning("Failed to initialize SQLite database!");

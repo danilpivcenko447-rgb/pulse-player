@@ -56,6 +56,7 @@ target_include_directories(MusicPlayer PRIVATE
     ${taglib_SOURCE_DIR}/taglib/ogg/vorbis
     ${taglib_SOURCE_DIR}/taglib/riff
     ${taglib_SOURCE_DIR}/taglib/riff/wav
+    ${taglib_SOURCE_DIR}/taglib/mp4
     ${taglib_BINARY_DIR}
 )
 
@@ -78,6 +79,10 @@ qt_add_qml_module(MusicPlayer
         src/tracklistmodel.cpp
         src/coverimageprovider.h
         src/coverimageprovider.cpp
+        src/libraryscanner.h
+        src/libraryscanner.cpp
+        src/foldermodel.h
+        src/foldermodel.cpp
     QML_FILES
         qml/Main.qml
 )

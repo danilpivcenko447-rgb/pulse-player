@@ -27,6 +27,8 @@ class AudioPlayer : public QObject
     Q_PROPERTY(QString positionText READ positionText NOTIFY positionChanged)
     Q_PROPERTY(QString durationText READ durationText NOTIFY durationChanged)
     Q_PROPERTY(bool hasTrack READ hasTrack NOTIFY hasTrackChanged)
+    Q_PROPERTY(bool shuffle READ isShuffle WRITE setShuffle NOTIFY shuffleChanged)
+    Q_PROPERTY(QString currentFilePath READ currentFilePath NOTIFY currentFilePathChanged)
 
     // Свойства метаданных трека и обложки
     Q_PROPERTY(QString trackTitle READ trackTitle NOTIFY trackTitleChanged)
@@ -46,6 +48,9 @@ public:
     QString positionText() const;
     QString durationText() const;
     bool hasTrack() const;
+    bool isShuffle() const;
+    void setShuffle(bool enabled);
+    QString currentFilePath() const;
 
     QString trackTitle() const;
     QString artist() const;
@@ -64,6 +69,7 @@ public slots:
     void play();
     void pause();
     void togglePlayPause();
+    void toggleShuffle();
 
     // Управление позицией и громкостью
     void setPosition(qint64 position);
@@ -75,6 +81,9 @@ signals:
     void durationChanged(qint64 duration);
     void volumeChanged(float volume);
     void hasTrackChanged();
+    void shuffleChanged();
+    void currentFilePathChanged();
+    void trackFinished();
 
     void trackTitleChanged();
     void artistChanged();
@@ -99,6 +108,8 @@ private:
     QString m_artist;
     QString m_album;
     QString m_coverArtUrl;
+    QString m_currentFilePath;
     bool m_hasCover{false};
     bool m_hasTrack{false};
+    bool m_shuffle{false};
 };

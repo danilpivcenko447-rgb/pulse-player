@@ -1,4 +1,5 @@
 #include "tracklistmodel.h"
+#include <QFileInfo>
 
 TrackListModel::TrackListModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -43,7 +44,7 @@ QVariant TrackListModel::data(const QModelIndex &index, int role) const
         return formatDuration(track.durationMs);
     case CoverUriRole:
         if (!track.coverCachePath.isEmpty()) {
-            return QStringLiteral("image://covers/") + track.coverCachePath;
+            return QStringLiteral("image://covers/") + QFileInfo(track.coverCachePath).fileName();
         }
         return QString();
     default:
@@ -94,7 +95,7 @@ QVariantMap TrackListModel::get(int index) const
         map[QStringLiteral("durationMs")] = track.durationMs;
         map[QStringLiteral("durationText")] = formatDuration(track.durationMs);
         map[QStringLiteral("coverUri")] = !track.coverCachePath.isEmpty()
-            ? (QStringLiteral("image://covers/") + track.coverCachePath)
+            ? (QStringLiteral("image://covers/") + QFileInfo(track.coverCachePath).fileName())
             : QString();
     }
     return map;
