@@ -487,7 +487,7 @@ ApplicationWindow {
         property string editGenre: ""
         property string editTrackNumber: ""
 
-        title: qsTr("Редактирование тегов (TagLib)")
+        title: qsTr("Редактирование аудиотегов")
         anchors.centerIn: parent
         modal: true
         width: 440
@@ -1217,7 +1217,7 @@ ApplicationWindow {
 
             // БОКОВАЯ ПАНЕЛЬ НАВИГАЦИИ (Sidebar)
             Rectangle {
-                Layout.preferredWidth: 160
+                Layout.preferredWidth: 175
                 Layout.fillHeight: true
                 radius: Theme.radiusCard
                 color: Theme.surface
@@ -3544,7 +3544,7 @@ ApplicationWindow {
                                         spacing: 2
 
                                         Text {
-                                            text: qsTr("СЕРИЯ ДНЕЙ (STREAK)")
+                                            text: qsTr("СЕРИЯ ДНЕЙ")
                                             font.pixelSize: 10
                                             font.bold: true
                                             color: Theme.textTertiary
@@ -4256,8 +4256,8 @@ ApplicationWindow {
                 // ================= РАЗДЕЛ 6: НАСТРОЙКИ =================
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 20
-                    spacing: 16
+                    anchors.margins: 16
+                    spacing: 12
                     visible: root.currentSection === 6
 
                     Text {
@@ -4266,6 +4266,25 @@ ApplicationWindow {
                         font.bold: true
                         color: Theme.textPrimary
                     }
+
+                    Flickable {
+                        id: settingsFlickable
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentWidth: width
+                        contentHeight: settingsContentCol.implicitHeight + 24
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        ScrollBar.vertical: ScrollBar {
+                            id: settingsScrollBar
+                            active: true
+                        }
+
+                        ColumnLayout {
+                            id: settingsContentCol
+                            width: settingsFlickable.width - (settingsScrollBar.visible ? 16 : 0)
+                            spacing: 16
 
                     // Карточка: Настройки звука и Crossfade
                     Rectangle {
@@ -4635,7 +4654,7 @@ ApplicationWindow {
                                     }
 
                                     Text {
-                                        text: qsTr("1. Локальный .lrc файл рядом с аудиофайлом\n2. Встроенные теги трека (ID3v2 USLT/SYLT, Vorbis LYRICS)\n3. Локальный кэш приложения\n4. Онлайн-база LRCLIB (если включена)")
+                                        text: qsTr("1. Локальный .lrc файл рядом с аудиофайлом\n2. Встроенные теги аудиофайла\n3. Кэш приложения\n4. Онлайн-база текстов (если включена)")
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.textTertiary
                                         lineHeight: 1.3
@@ -4700,7 +4719,8 @@ ApplicationWindow {
                         }
                     }
 
-                    Item { Layout.fillHeight: true }
+                        }
+                    }
                 }
 
                 // ================= РАЗДЕЛ 7: ПЛЕЙЛИСТ ДНЯ =================
@@ -4722,105 +4742,115 @@ ApplicationWindow {
                     // Верхняя hero-панель плейлиста дня
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: 120
+                        implicitHeight: dailyHeroCol.implicitHeight + 28
                         radius: Theme.radiusLarge
                         color: Theme.surfaceVariant
                         border.color: Theme.borderLight
                         border.width: 1
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 16
-                            spacing: 18
+                        ColumnLayout {
+                            id: dailyHeroCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 14
+                            spacing: 12
 
-                            // Коллаж 2x2
-                            Rectangle {
-                                Layout.preferredWidth: 88
-                                Layout.preferredHeight: 88
-                                radius: Theme.radiusMedium
-                                color: Theme.surface
-                                clip: true
+                            // Верхний ряд: обложка-коллаж и информация
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 14
 
-                                Grid {
-                                    anchors.fill: parent
-                                    columns: 2
-                                    rows: 2
+                                // Коллаж 2x2
+                                Rectangle {
+                                    Layout.preferredWidth: 64
+                                    Layout.preferredHeight: 64
+                                    radius: Theme.radiusMedium
+                                    color: Theme.surface
+                                    clip: true
 
-                                    Repeater {
-                                        model: 4
-                                        delegate: Rectangle {
-                                            width: 44
-                                            height: 44
-                                            color: Theme.cardBorder
-                                            clip: true
+                                    Grid {
+                                        anchors.fill: parent
+                                        columns: 2
+                                        rows: 2
 
-                                            Image {
-                                                anchors.fill: parent
-                                                source: (index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
-                                                visible: source !== ""
-                                                fillMode: Image.PreserveAspectCrop
-                                            }
+                                        Repeater {
+                                            model: 4
+                                            delegate: Rectangle {
+                                                width: 32
+                                                height: 32
+                                                color: Theme.cardBorder
+                                                clip: true
 
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: index === 0 ? "✨" : (index === 1 ? "🎵" : (index === 2 ? "🎧" : "💿"))
-                                                font.pixelSize: 14
-                                                visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
-                                                color: Theme.textTertiary
+                                                Image {
+                                                    anchors.fill: parent
+                                                    source: (index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
+                                                    visible: source !== ""
+                                                    fillMode: Image.PreserveAspectCrop
+                                                }
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: index === 0 ? "✨" : (index === 1 ? "🎵" : (index === 2 ? "🎧" : "💿"))
+                                                    font.pixelSize: 12
+                                                    visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
+                                                    color: Theme.textTertiary
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            // Информация о плейлисте
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
+                                // Информация о плейлисте
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 3
 
-                                RowLayout {
-                                    spacing: 8
-                                    Rectangle {
-                                        implicitHeight: 20
-                                        implicitWidth: dailyTagText2.implicitWidth + 12
-                                        radius: 10
-                                        color: Theme.accentDim
+                                    RowLayout {
+                                        spacing: 8
+                                        Rectangle {
+                                            implicitHeight: 20
+                                            implicitWidth: dailyTagText2.implicitWidth + 12
+                                            radius: 10
+                                            color: Theme.accentDim
+
+                                            Text {
+                                                id: dailyTagText2
+                                                anchors.centerIn: parent
+                                                text: qsTr("✨ ПЕРСОНАЛЬНЫЙ МИКС")
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: Theme.accent
+                                            }
+                                        }
 
                                         Text {
-                                            id: dailyTagText2
-                                            anchors.centerIn: parent
-                                            text: qsTr("✨ ПЕРСОНАЛЬНЫЙ МИКС")
-                                            font.pixelSize: 10
-                                            font.bold: true
-                                            color: Theme.accent
+                                            text: "•  " + playlistManager.dailyDateFormatted
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textTertiary
                                         }
                                     }
 
                                     Text {
-                                        text: "•  " + playlistManager.dailyDateFormatted
-                                        font.pixelSize: Theme.fontCaption
-                                        color: Theme.textTertiary
+                                        text: qsTr("Плейлист дня")
+                                        font.pixelSize: 20
+                                        font.bold: true
+                                        color: Theme.textPrimary
                                     }
-                                }
 
-                                Text {
-                                    text: qsTr("Плейлист дня")
-                                    font.pixelSize: 22
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-
-                                Text {
-                                    text: qsTr("%1 треков • %2 • 60% любимое, 20% переоткрытие, 20% новинки").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
-                                    font.pixelSize: Theme.fontCaption
-                                    color: Theme.textSecondary
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
+                                    Text {
+                                        text: qsTr("%1 треков • %2 • Собрано по вашим предпочтениям").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
 
-                            // Кнопки действий
-                            RowLayout {
+                            // Панель действий (Flow автоматически переносит кнопки при сужении окна)
+                            Flow {
+                                Layout.fillWidth: true
                                 spacing: 8
 
                                 Button {
@@ -4836,7 +4866,7 @@ ApplicationWindow {
                                     }
                                     background: Rectangle {
                                         implicitWidth: 110
-                                        implicitHeight: 34
+                                        implicitHeight: 32
                                         radius: Theme.radiusMedium
                                         color: Theme.accent
                                     }
@@ -4854,8 +4884,8 @@ ApplicationWindow {
                                         verticalAlignment: Text.AlignVCenter
                                     }
                                     background: Rectangle {
-                                        implicitWidth: 34
-                                        implicitHeight: 34
+                                        implicitWidth: 32
+                                        implicitHeight: 32
                                         radius: Theme.radiusMedium
                                         color: Theme.surface
                                         border.color: Theme.borderLight
@@ -4881,7 +4911,7 @@ ApplicationWindow {
                                     }
                                     background: Rectangle {
                                         implicitWidth: 130
-                                        implicitHeight: 34
+                                        implicitHeight: 32
                                         radius: Theme.radiusMedium
                                         color: Theme.surface
                                         border.color: Theme.borderLight
@@ -4904,8 +4934,8 @@ ApplicationWindow {
                                         verticalAlignment: Text.AlignVCenter
                                     }
                                     background: Rectangle {
-                                        implicitWidth: 34
-                                        implicitHeight: 34
+                                        implicitWidth: 32
+                                        implicitHeight: 32
                                         radius: Theme.radiusMedium
                                         color: Theme.surface
                                         border.color: Theme.borderLight
@@ -4918,6 +4948,7 @@ ApplicationWindow {
                                     ToolTip.text: qsTr("Экспортировать в файл .m3u8")
                                     onClicked: {
                                         exportPlaylistDialog.playlistIdToExport = 1;
+                                        exportPlaylistDialog.suggestedFileName = "Playlist_of_the_Day.m3u8";
                                         exportPlaylistDialog.open();
                                     }
                                     contentItem: Text {
@@ -4929,7 +4960,7 @@ ApplicationWindow {
                                     }
                                     background: Rectangle {
                                         implicitWidth: 90
-                                        implicitHeight: 34
+                                        implicitHeight: 32
                                         radius: Theme.radiusMedium
                                         color: Theme.surface
                                         border.color: Theme.borderLight
@@ -4950,7 +4981,7 @@ ApplicationWindow {
                                     }
                                     background: Rectangle {
                                         implicitWidth: 90
-                                        implicitHeight: 34
+                                        implicitHeight: 32
                                         radius: Theme.radiusMedium
                                         color: Theme.surface
                                         border.color: Theme.borderLight
@@ -5554,7 +5585,7 @@ ApplicationWindow {
 
                     // Управление громкостью
                     RowLayout {
-                        Layout.preferredWidth: 195
+                        Layout.preferredWidth: 215
                         spacing: 8
 
                         Text {
