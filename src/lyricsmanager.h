@@ -24,8 +24,8 @@ struct LyricLineEntry
 };
 
 /**
- * @brief Менеджер текстов песен с поддержкой локальных .lrc, тегов, кэша,
- * строгого сопоставления с LRCLIB, ручного выбора вариантов и сдвига синхронизации.
+ * @brief Менеджер текстов песен с каскадным онлайн-поиском, детекцией инструменталов,
+ * ручным поиском и детальной диагностикой причин отсутствия текста.
  */
 class LyricsManager : public QObject
 {
@@ -36,15 +36,19 @@ class LyricsManager : public QObject
     Q_PROPERTY(bool isLoading READ isLoading NOTIFY isLoadingChanged)
     Q_PROPERTY(bool hasLyrics READ hasLyrics NOTIFY lyricsChanged)
     Q_PROPERTY(bool isSynced READ isSynced NOTIFY lyricsChanged)
+    Q_PROPERTY(bool isInstrumental READ isInstrumental NOTIFY lyricsChanged)
     Q_PROPERTY(int currentLineIndex READ currentLineIndex NOTIFY currentLineIndexChanged)
     Q_PROPERTY(QString plainLyrics READ plainLyrics NOTIFY lyricsChanged)
     Q_PROPERTY(QVariantList lines READ lines NOTIFY lyricsChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusTextChanged)
+    Q_PROPERTY(QString failureReason READ failureReason NOTIFY statusTextChanged)
     Q_PROPERTY(QString sourceName READ sourceName NOTIFY lyricsChanged)
     Q_PROPERTY(QString matchedTrackInfo READ matchedTrackInfo NOTIFY lyricsChanged)
     Q_PROPERTY(qint64 offsetMs READ offsetMs NOTIFY offsetChanged)
     Q_PROPERTY(bool fetchOnline READ fetchOnline WRITE setFetchOnline NOTIFY fetchOnlineChanged)
     Q_PROPERTY(bool canSaveBeside READ canSaveBeside NOTIFY lyricsChanged)
+    Q_PROPERTY(QString saveNotification READ saveNotification NOTIFY saveNotificationChanged)
+    Q_PROPERTY(bool saveNotificationIsError READ saveNotificationIsError NOTIFY saveNotificationChanged)
 
     // Варианты из онлайн-поиска для ручного выбора
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
@@ -57,22 +61,26 @@ public:
     bool isLoading() const;
     bool hasLyrics() const;
     bool isSynced() const;
+    bool isInstrumental() const;
     int currentLineIndex() const;
     QString plainLyrics() const;
     QVariantList lines() const;
     QString statusText() const;
+    QString failureReason() const;
     QString sourceName() const;
     QString matchedTrackInfo() const;
     qint64 offsetMs() const;
     bool fetchOnline() const;
     void setFetchOnline(bool enabled);
     bool canSaveBeside() const;
+    QString saveNotification() const;
+    bool saveNotificationIsError() const;
 
     QVariantList searchResults() const;
     bool hasSearchResults() const;
 
     /**
-     * @brief Загрузить текст для воспроизводимого трека
+     * @brief Загрузить текст для трека (по цепочке приоритетов с дебаунсингом)
      */
     Q_INVOKABLE void loadLyricsForTrack(const QString &filePath,
                                         const QString &artist,
@@ -86,7 +94,7 @@ public:
     Q_INVOKABLE void updatePosition(qint64 positionMs);
 
     /**
-     * @brief Принудительный повтор поиска
+     * @brief Принудительный мгновенный повтор поиска (без дебаунсинга, сброс кэша "не найдено")
      */
     Q_INVOKABLE void retrySearch();
 
@@ -94,6 +102,11 @@ public:
      * @brief Очистить кэш трека и начать поиск заново
      */
     Q_INVOKABLE void deleteAndReSearch();
+
+    /**
+     * @brief Пользовательский ручной поиск с произвольным текстом исполнителя и названия
+     */
+    Q_INVOKABLE void searchCustom(const QString &customArtist, const QString &customTitle);
 
     /**
      * @brief Сдвиг синхронизации на +/- deltaMs (сохраняется в кэше трека)
@@ -121,6 +134,11 @@ public:
     Q_INVOKABLE bool saveLrcBesideTrack();
 
     /**
+     * @brief Сохранить текущий текст в файл по указанному пути/URL
+     */
+    Q_INVOKABLE bool saveLrcToFile(const QUrl &fileUrl);
+
+    /**
      * @brief Сброс состояния текстов
      */
     Q_INVOKABLE void clear();
@@ -133,10 +151,13 @@ signals:
     void fetchOnlineChanged();
     void offsetChanged();
     void searchResultsChanged();
+    void saveNotificationChanged();
 
 private:
-    // Нормализация строк для надёжного сопоставления
+    // Очистка и нормализация строк
     static QString normalizeText(const QString &input);
+    static QString cleanArtistName(const QString &artist);
+    static QString cleanTrackTitle(const QString &title);
 
     // Парсер LRC-формата
     bool parseLrcString(const QString &content, QList<LyricLineEntry> &outLines, qint64 &outLrcOffsetMs);
@@ -151,17 +172,29 @@ private:
     // 3. Чтение из локального кэша в AppData
     bool tryLoadFromAppCache(const QString &cacheKey, bool &isNegativeCached);
 
-    // 4. Планирование онлайн-запроса с задержкой (дебаунсинг 400 мс)
+    // 4. Планирование онлайн-запроса с дебаунсингом 400 мс
     void scheduleOnlineRequest(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
 
-    // 5. Онлайн-запрос к LRCLIB
-    void requestFromLrclib(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
-    void fallbackSearchLrclib(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec);
+    // 5. Каскад онлайн-запросов (шаги a -> b -> c -> d -> e)
+    void startCascade(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
+    void executeCascadeStep(int step, quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
+
+    // Оценка найденных результатов поиска
+    bool evaluateSearchResults(const QJsonArray &array,
+                               quint64 gen,
+                               const QString &filePath,
+                               const QString &artist,
+                               const QString &title,
+                               const QString &album,
+                               int durationSec,
+                               int maxToleranceSec,
+                               bool isRelaxed);
 
     // Сохранение в кэш приложения
     void saveToAppCache(const QString &cacheKey,
                         const QString &lyricsText,
                         bool isSynced,
+                        bool isInstrumental,
                         const QString &source,
                         const QString &matchedInfo,
                         int currentCandidateId);
@@ -171,8 +204,11 @@ private:
     // Вспомогательные функции
     QString calculateCacheKey(const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec) const;
     QString getAppCacheDir() const;
+    QString generateLrcContent() const;
+    void showNotification(const QString &message, bool isError = false);
     void applyLyrics(const QString &rawText,
                      bool isSynced,
+                     bool isInstrumental,
                      const QString &source,
                      const QString &matchedInfo = QString(),
                      int candidateId = -1);
@@ -181,14 +217,19 @@ private:
     QNetworkAccessManager *m_networkManager = nullptr;
     QPointer<QNetworkReply> m_currentReply;
     QTimer *m_debounceTimer = nullptr;
+    QTimer *m_notificationTimer = nullptr;
 
     quint64 m_currentGeneration = 0; // Идентификатор поколения запроса для защиты от гонок
 
     bool m_isLoading = false;
     bool m_hasLyrics = false;
     bool m_isSynced = false;
+    bool m_isInstrumental = false;
     int m_currentLineIndex = -1;
     qint64 m_offsetMs = 0;
+
+    QString m_saveNotification;
+    bool m_saveNotificationIsError = false;
 
     QString m_plainLyrics;
     QString m_rawLyricsContent; // Исходный текст для сохранения в .lrc
@@ -196,6 +237,7 @@ private:
     QVariantList m_linesVariant;
 
     QString m_statusText;
+    QString m_failureReason;
     QString m_sourceName;
     QString m_matchedTrackInfo;
     int m_currentLyricsId = -1;
