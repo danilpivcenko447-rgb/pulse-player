@@ -121,6 +121,7 @@ private:
     QString m_album;
     QString m_coverArtUrl;
     QString m_currentFilePath;
+    qint64 m_tagDurationMs{0};
     bool m_hasCover{false};
     bool m_hasTrack{false};
     bool m_shuffle{false};

@@ -6,6 +6,8 @@
 #include <QUrl>
 #include <QList>
 #include <QSet>
+#include <QTimer>
+#include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
 class QNetworkAccessManager;
@@ -149,9 +151,12 @@ private:
     // 3. Чтение из локального кэша в AppData
     bool tryLoadFromAppCache(const QString &cacheKey, bool &isNegativeCached);
 
-    // 4. Онлайн-запрос к LRCLIB
-    void requestFromLrclib(const QString &artist, const QString &title, const QString &album, int durationSec);
-    void fallbackSearchLrclib(const QString &artist, const QString &title, int durationSec);
+    // 4. Планирование онлайн-запроса с задержкой (дебаунсинг 400 мс)
+    void scheduleOnlineRequest(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
+
+    // 5. Онлайн-запрос к LRCLIB
+    void requestFromLrclib(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
+    void fallbackSearchLrclib(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec);
 
     // Сохранение в кэш приложения
     void saveToAppCache(const QString &cacheKey,
@@ -164,7 +169,7 @@ private:
     void saveNotFoundToAppCache(const QString &cacheKey);
 
     // Вспомогательные функции
-    QString calculateCacheKey(const QString &artist, const QString &title, const QString &album, int durationSec) const;
+    QString calculateCacheKey(const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec) const;
     QString getAppCacheDir() const;
     void applyLyrics(const QString &rawText,
                      bool isSynced,
@@ -174,7 +179,10 @@ private:
 
 private:
     QNetworkAccessManager *m_networkManager = nullptr;
-    QNetworkReply *m_currentReply = nullptr;
+    QPointer<QNetworkReply> m_currentReply;
+    QTimer *m_debounceTimer = nullptr;
+
+    quint64 m_currentGeneration = 0; // Идентификатор поколения запроса для защиты от гонок
 
     bool m_isLoading = false;
     bool m_hasLyrics = false;

@@ -79,7 +79,10 @@ qint64 AudioPlayer::position() const
 
 qint64 AudioPlayer::duration() const
 {
-    return m_player ? m_player->duration() : 0;
+    if (m_player && m_player->duration() > 0) {
+        return m_player->duration();
+    }
+    return m_tagDurationMs;
 }
 
 float AudioPlayer::volume() const
@@ -241,13 +244,14 @@ void AudioPlayer::openFile(const QUrl &fileUrl)
 
     const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
 
+    // 1. Сначала читаем метаданные через TagLib (заполняются trackTitle, artist, album, duration, обложка)
+    readMetadata(localPath);
+
+    // 2. Только после заполнения всех метаданных обновляем путь к треку и эмитим сигнал
     m_currentFilePath = localPath;
     emit currentFilePathChanged();
 
-    // Читаем метаданные через TagLib и сохраняем в БД SQLite
-    readMetadata(localPath);
-
-    // Передаём источник плееру
+    // 3. Передаём источник плееру
     m_player->setSource(fileUrl);
 
     m_hasTrack = true;
@@ -280,28 +284,34 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     const std::wstring widePath = QDir::toNativeSeparators(localFilePath).toStdWString();
     TagLib::FileName fileName(widePath.c_str());
 
-    // 1. Чтение общих тегов через FileRef (название, исполнитель, альбом).
+    // 1. Чтение общих тегов через FileRef (название, исполнитель, альбом, длительность).
     // Ограничиваем область видимости, чтобы закрыть файл перед чтением обложки.
+    m_tagDurationMs = 0;
     {
         TagLib::FileRef fileRef(fileName);
-        if (!fileRef.isNull() && fileRef.tag()) {
-            TagLib::Tag *tag = fileRef.tag();
-
-            const QString tagTitle = QString::fromStdWString(tag->title().toWString()).trimmed();
-            if (!tagTitle.isEmpty()) {
-                m_trackTitle = tagTitle;
+        if (!fileRef.isNull()) {
+            if (fileRef.audioProperties()) {
+                m_tagDurationMs = fileRef.audioProperties()->lengthInMilliseconds();
             }
+            if (fileRef.tag()) {
+                TagLib::Tag *tag = fileRef.tag();
 
-            QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
-            static const QRegularExpression splitRegex(QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"), QRegularExpression::CaseInsensitiveOption);
-            const QStringList parts = rawArtist.split(splitRegex, Qt::SkipEmptyParts);
-            if (!parts.isEmpty()) {
-                m_artist = parts.first().trimmed();
-            } else {
-                m_artist = rawArtist;
+                const QString tagTitle = QString::fromStdWString(tag->title().toWString()).trimmed();
+                if (!tagTitle.isEmpty()) {
+                    m_trackTitle = tagTitle;
+                }
+
+                QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+                static const QRegularExpression splitRegex(QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"), QRegularExpression::CaseInsensitiveOption);
+                const QStringList parts = rawArtist.split(splitRegex, Qt::SkipEmptyParts);
+                if (!parts.isEmpty()) {
+                    m_artist = parts.first().trimmed();
+                } else {
+                    m_artist = rawArtist;
+                }
+
+                m_album = QString::fromStdWString(tag->album().toWString()).trimmed();
             }
-
-            m_album = QString::fromStdWString(tag->album().toWString()).trimmed();
         }
     }
 

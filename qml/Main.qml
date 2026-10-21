@@ -1851,17 +1851,17 @@ ApplicationWindow {
                                         // Бейдж длительности
                                         Rectangle {
                                             implicitHeight: 22
-                                            implicitWidth: durTextLabel.implicitWidth + 10
+                                            implicitWidth: durTextLabel.implicitWidth + 12
                                             radius: 11
-                                            color: Theme.surface
-                                            border.color: Theme.borderLight
+                                            color: modelData.isWithin5Sec ? Theme.surface : "#382018"
+                                            border.color: modelData.isWithin5Sec ? Theme.borderLight : "#854020"
 
                                             Text {
                                                 id: durTextLabel
                                                 anchors.centerIn: parent
-                                                text: modelData.durationText
+                                                text: modelData.durationText + (modelData.diffText !== "Точное совпадение" ? " (" + modelData.diffText + ")" : "")
                                                 font.pixelSize: 10
-                                                color: Theme.textSecondary
+                                                color: modelData.isWithin5Sec ? Theme.textSecondary : "#FFB074"
                                             }
                                         }
 
