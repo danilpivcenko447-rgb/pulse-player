@@ -1,4 +1,5 @@
 #include "audioplayer.h"
+#include "databasemanager.h"
 
 #include <QMediaPlayer>
 #include <QAudioOutput>
@@ -119,7 +120,7 @@ void AudioPlayer::openFile(const QUrl &fileUrl)
 
     const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
 
-    // Читаем метаданные через TagLib
+    // Читаем метаданные через TagLib и сохраняем в БД SQLite
     readMetadata(localPath);
 
     // Передаём источник плееру
@@ -130,6 +131,14 @@ void AudioPlayer::openFile(const QUrl &fileUrl)
 
     // Запускаем воспроизведение
     play();
+}
+
+void AudioPlayer::playTrack(const QString &localFilePath)
+{
+    if (localFilePath.isEmpty()) {
+        return;
+    }
+    openFile(QUrl::fromLocalFile(localFilePath));
 }
 
 void AudioPlayer::readMetadata(const QString &localFilePath)
@@ -163,6 +172,7 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
 
     // 2. Чтение встроенной обложки в зависимости от формата аудио
     const QString ext = fileInfo.suffix().toLower();
+    QByteArray rawCoverBytes;
 
     if (ext == QStringLiteral("mp3")) {
         TagLib::MPEG::File mpegFile(fileName);
@@ -171,8 +181,9 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
             if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
                 auto *picFrame = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(frameMap["APIC"].front());
                 if (picFrame && !picFrame->picture().isEmpty()) {
+                    rawCoverBytes = QByteArray(picFrame->picture().data(), picFrame->picture().size());
                     setCoverArt(
-                        QByteArray(picFrame->picture().data(), picFrame->picture().size()),
+                        rawCoverBytes,
                         QString::fromStdWString(picFrame->mimeType().toWString())
                     );
                 }
@@ -185,8 +196,9 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
             if (!pics.isEmpty()) {
                 auto *pic = pics.front();
                 if (pic && !pic->data().isEmpty()) {
+                    rawCoverBytes = QByteArray(pic->data().data(), pic->data().size());
                     setCoverArt(
-                        QByteArray(pic->data().data(), pic->data().size()),
+                        rawCoverBytes,
                         QString::fromStdWString(pic->mimeType().toWString())
                     );
                 }
@@ -203,15 +215,17 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 TagLib::ByteVector byteVector(rawBlock.constData(), rawBlock.size());
                 TagLib::FLAC::Picture pic;
                 if (pic.parse(byteVector) && !pic.data().isEmpty()) {
+                    rawCoverBytes = QByteArray(pic.data().data(), pic.data().size());
                     setCoverArt(
-                        QByteArray(pic.data().data(), pic.data().size()),
+                        rawCoverBytes,
                         QString::fromStdWString(pic.mimeType().toWString())
                     );
                 }
             } else if (fieldMap.contains("COVERART") && !fieldMap["COVERART"].isEmpty()) {
                 const auto &field = fieldMap["COVERART"].front();
                 const QByteArray base64Data = QByteArray::fromRawData(field.toCString(), field.size());
-                setCoverArt(QByteArray::fromBase64(base64Data), QStringLiteral("image/jpeg"));
+                rawCoverBytes = QByteArray::fromBase64(base64Data);
+                setCoverArt(rawCoverBytes, QStringLiteral("image/jpeg"));
             }
         }
     } else if (ext == QStringLiteral("wav")) {
@@ -221,14 +235,34 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
             if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
                 auto *picFrame = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(frameMap["APIC"].front());
                 if (picFrame && !picFrame->picture().isEmpty()) {
+                    rawCoverBytes = QByteArray(picFrame->picture().data(), picFrame->picture().size());
                     setCoverArt(
-                        QByteArray(picFrame->picture().data(), picFrame->picture().size()),
+                        rawCoverBytes,
                         QString::fromStdWString(picFrame->mimeType().toWString())
                     );
                 }
             }
         }
     }
+
+    // 3. Сохраняем миниатюру обложки в кэш и записываем трек в SQLite БД
+    QString coverCachePath;
+    if (!rawCoverBytes.isEmpty()) {
+        const QString albumKey = (m_artist + QStringLiteral(" - ") + m_album).trimmed();
+        coverCachePath = DatabaseManager::instance().saveCoverThumbnail(albumKey, rawCoverBytes);
+    }
+
+    TrackRecord rec;
+    rec.filePath = QDir::fromNativeSeparators(localFilePath);
+    rec.title = m_trackTitle;
+    rec.artist = m_artist;
+    rec.album = m_album;
+    rec.durationMs = duration();
+    rec.fileSize = fileInfo.size();
+    rec.mtime = fileInfo.lastModified().toMSecsSinceEpoch();
+    rec.coverCachePath = coverCachePath;
+
+    DatabaseManager::instance().insertOrUpdateTrack(rec);
 
     emit trackTitleChanged();
     emit artistChanged();

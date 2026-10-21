@@ -57,6 +57,9 @@ public slots:
     // Открытие аудиофайла по URL
     void openFile(const QUrl &fileUrl);
 
+    // Воспроизведение трека из библиотеки по локальному пути
+    void playTrack(const QString &localFilePath);
+
     // Управление воспроизведением
     void play();
     void pause();

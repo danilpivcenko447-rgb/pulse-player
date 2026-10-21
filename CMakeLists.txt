@@ -11,8 +11,8 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-# Поиск необходимых компонентов Qt 6 (включая Multimedia для звука)
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Multimedia)
+# Поиск необходимых компонентов Qt 6 (включая Multimedia для звука и Sql для БД)
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Sql)
 
 # Подавление предупреждения о структуре подпапок QML в Qt 6.8+
 if(COMMAND qt_policy)
@@ -72,6 +72,12 @@ qt_add_qml_module(MusicPlayer
     SOURCES
         src/audioplayer.h
         src/audioplayer.cpp
+        src/databasemanager.h
+        src/databasemanager.cpp
+        src/tracklistmodel.h
+        src/tracklistmodel.cpp
+        src/coverimageprovider.h
+        src/coverimageprovider.cpp
     QML_FILES
         qml/Main.qml
 )
@@ -81,6 +87,7 @@ target_link_libraries(MusicPlayer PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Multimedia
+    Qt6::Sql
     tag
 )
 
