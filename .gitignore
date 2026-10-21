@@ -1,0 +1,55 @@
+# Сборка CMake
+build/
+cmake-build-*/
+out/
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+Testing/
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+CMakeUserPresets.json
+
+# Ninja
+.ninja_deps
+.ninja_log
+
+# Временные файлы и артефакты компиляции C++
+*.obj
+*.o
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.pch
+
+# Сгенерированные файлы Qt
+*.moc
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*.qmlc
+*.jsc
+.rcc/
+
+# Специфично для IDE и редакторов
+.vs/
+*.user
+*.user.*
+.vscode/
+.idea/
+
+# Файлы операционной системы
+Thumbs.db
+Desktop.ini
+.DS_Store
