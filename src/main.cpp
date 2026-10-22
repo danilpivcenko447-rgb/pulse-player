@@ -73,6 +73,11 @@ int main(int argc, char *argv[])
     }
     app.setWindowIcon(appIcon);
 
+    // Установка единого системного шрифта Segoe UI для всего интерфейса
+    QFont defaultAppFont(QStringLiteral("Segoe UI"));
+    defaultAppFont.setStyleHint(QFont::SansSerif);
+    app.setFont(defaultAppFont);
+
     // ================== РЕГИСТРАЦИЯ АКЦИДЕНТНОГО ШРИФТА TT ESPINA ==================
     int fontRegularId = QFontDatabase::addApplicationFont(QStringLiteral(":/qt/qml/MusicPlayer/resources/fonts/TTEspina-Regular.ttf"));
     if (fontRegularId == -1) {

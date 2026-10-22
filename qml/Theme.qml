@@ -93,9 +93,10 @@ QtObject {
     readonly property int animSlow: 350
 
     // ================== ШРИФТЫ ==================
-    // Акцидентный шрифт (display serif) TT Espina для выразительных заголовков и названий треков
-    readonly property string fontDisplay: "TT Espina Trial"
-    readonly property string fontBodyFamily: ""
+    // Единый интерфейсный шрифт для всех элементов (заголовков, треков, кнопок и метаданных)
+    readonly property string fontFamily: "Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, sans-serif"
+    readonly property string fontDisplay: fontFamily
+    readonly property string fontBodyFamily: fontFamily
 
     // ================== РАЗМЕРЫ ШРИФТОВ ==================
     readonly property int fontCaption: 11

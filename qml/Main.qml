@@ -1632,22 +1632,35 @@ ApplicationWindow {
                                 }
 
                                 Button {
-                                    text: ""
+                                    id: bannerShuffleBtn
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Перемешать и включить")
                                     onClicked: playlistManager.shuffleDailyPlaylist(player)
-                                    contentItem: Text {
-                                        text: ""
-                                        font.pixelSize: 13
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
+                                    scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    contentItem: RowLayout {
+                                        spacing: 6
+                                        AppIcon {
+                                            name: "shuffle"
+                                            implicitWidth: 16
+                                            implicitHeight: 16
+                                            iconColor: Theme.textPrimary
+                                        }
+                                        Text {
+                                            text: qsTr("Перемешать")
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
                                     }
                                     background: Rectangle {
-                                        implicitWidth: 32
                                         implicitHeight: 32
                                         radius: Theme.radiusMedium
-                                        color: Theme.surface
+                                        color: bannerShuffleBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
                                         border.color: Theme.borderLight
+                                        border.width: 1
                                     }
                                 }
 
@@ -1693,21 +1706,31 @@ ApplicationWindow {
                                 player.shuffle = true;
                                 player.setQueue(trackModel.getAllTracksAsList(), Math.floor(Math.random() * trackModel.count));
                             }
+                            scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 100 } }
 
-                            contentItem: Text {
-                                text: shuffleAllBtn.text
-                                font.pixelSize: Theme.fontBody
-                                font.bold: true
-                                color: Theme.textPrimary
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: RowLayout {
+                                spacing: 6
+                                AppIcon {
+                                    name: "shuffle"
+                                    implicitWidth: 16
+                                    implicitHeight: 16
+                                    iconColor: Theme.textOnAccent
+                                }
+                                Text {
+                                    text: shuffleAllBtn.text
+                                    font.pixelSize: Theme.fontBody
+                                    font.bold: true
+                                    color: Theme.textOnAccent
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                             }
 
                             background: Rectangle {
-                                implicitWidth: 140
                                 implicitHeight: 32
                                 radius: Theme.radiusMedium
-                                color: shuffleAllBtn.hovered ? Theme.accentHover : Theme.accent
+                                color: shuffleAllBtn.pressed ? Theme.accentPressed : (shuffleAllBtn.hovered ? Theme.accentHover : Theme.accent)
                             }
                         }
                     }
@@ -1857,15 +1880,15 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             model: albumModel
-                            cellWidth: 168
-                            cellHeight: 220
+                            cellWidth: Math.max(160, Math.floor(width / Math.max(1, Math.floor(width / 180))))
+                            cellHeight: Math.floor(cellWidth * 1.32)
                             clip: true
 
                             ScrollBar.vertical: ScrollBar { active: true }
 
                             delegate: Rectangle {
-                                width: 156
-                                height: 210
+                                width: albumsGrid.cellWidth - 12
+                                height: albumsGrid.cellHeight - 10
                                 radius: Theme.radiusCard
                                 color: albumCardMouse.containsMouse ? Theme.surfaceHover : "transparent"
                                 border.color: albumCardMouse.containsMouse ? Theme.borderLight : "transparent"
@@ -2034,31 +2057,70 @@ ApplicationWindow {
                                     Layout.topMargin: 6
 
                                     Button {
+                                        id: playAlbumBtn
                                         text: qsTr("Играть альбом")
                                         onClicked: {
                                             player.shuffle = false;
                                             player.setQueue(albumTrackModel.getAllTracksAsList(), 0);
                                         }
+                                        scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                        Behavior on scale { NumberAnimation { duration: 100 } }
+                                        contentItem: RowLayout {
+                                            spacing: 6
+                                            AppIcon {
+                                                name: "play_arrow"
+                                                implicitWidth: 18
+                                                implicitHeight: 18
+                                                iconColor: Theme.textOnAccent
+                                            }
+                                            Text {
+                                                text: playAlbumBtn.text
+                                                font.pixelSize: Theme.fontCaption
+                                                font.bold: true
+                                                color: Theme.textOnAccent
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                        }
                                         background: Rectangle {
-                                            implicitWidth: 130
                                             implicitHeight: 32
                                             radius: Theme.radiusMedium
-                                            color: Theme.accent
+                                            color: playAlbumBtn.pressed ? Theme.accentPressed : (playAlbumBtn.hovered ? Theme.accentHover : Theme.accent)
                                         }
                                     }
 
                                     Button {
+                                        id: shuffleAlbumBtn
                                         text: qsTr("Перемешать")
                                         onClicked: {
                                             player.shuffle = true;
                                             player.setQueue(albumTrackModel.getAllTracksAsList(), Math.floor(Math.random() * albumTrackModel.count));
                                         }
+                                        scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                        Behavior on scale { NumberAnimation { duration: 100 } }
+                                        contentItem: RowLayout {
+                                            spacing: 6
+                                            AppIcon {
+                                                name: "shuffle"
+                                                implicitWidth: 16
+                                                implicitHeight: 16
+                                                iconColor: Theme.textPrimary
+                                            }
+                                            Text {
+                                                text: shuffleAlbumBtn.text
+                                                font.pixelSize: Theme.fontCaption
+                                                font.bold: true
+                                                color: Theme.textPrimary
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                        }
                                         background: Rectangle {
-                                            implicitWidth: 120
                                             implicitHeight: 32
                                             radius: Theme.radiusMedium
-                                            color: Theme.surfaceVariant
+                                            color: shuffleAlbumBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
                                             border.color: Theme.borderLight
+                                            border.width: 1
                                         }
                                     }
                                 }
@@ -2163,15 +2225,15 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             model: artistModel
-                            cellWidth: 168
-                            cellHeight: 200
+                            cellWidth: Math.max(160, Math.floor(width / Math.max(1, Math.floor(width / 180))))
+                            cellHeight: Math.floor(cellWidth * 1.25)
                             clip: true
 
                             ScrollBar.vertical: ScrollBar { active: true }
 
                             delegate: Rectangle {
-                                width: 156
-                                height: 190
+                                width: artistsGrid.cellWidth - 12
+                                height: artistsGrid.cellHeight - 10
                                 radius: Theme.radiusCard
                                 color: artistCardMouse.containsMouse ? Theme.surfaceHover : "transparent"
                                 border.color: artistCardMouse.containsMouse ? Theme.borderLight : "transparent"
@@ -2321,31 +2383,70 @@ ApplicationWindow {
                                     Layout.topMargin: 4
 
                                     Button {
+                                        id: playArtistBtn
                                         text: qsTr("Играть все треки")
                                         onClicked: {
                                             player.shuffle = false;
                                             player.setQueue(artistTrackModel.getAllTracksAsList(), 0);
                                         }
+                                        scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                        Behavior on scale { NumberAnimation { duration: 100 } }
+                                        contentItem: RowLayout {
+                                            spacing: 6
+                                            AppIcon {
+                                                name: "play_arrow"
+                                                implicitWidth: 18
+                                                implicitHeight: 18
+                                                iconColor: Theme.textOnAccent
+                                            }
+                                            Text {
+                                                text: playArtistBtn.text
+                                                font.pixelSize: Theme.fontCaption
+                                                font.bold: true
+                                                color: Theme.textOnAccent
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                        }
                                         background: Rectangle {
-                                            implicitWidth: 140
                                             implicitHeight: 32
                                             radius: Theme.radiusMedium
-                                            color: Theme.accent
+                                            color: playArtistBtn.pressed ? Theme.accentPressed : (playArtistBtn.hovered ? Theme.accentHover : Theme.accent)
                                         }
                                     }
 
                                     Button {
+                                        id: shuffleArtistBtn
                                         text: qsTr("Перемешать")
                                         onClicked: {
                                             player.shuffle = true;
                                             player.setQueue(artistTrackModel.getAllTracksAsList(), Math.floor(Math.random() * artistTrackModel.count));
                                         }
+                                        scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                        Behavior on scale { NumberAnimation { duration: 100 } }
+                                        contentItem: RowLayout {
+                                            spacing: 6
+                                            AppIcon {
+                                                name: "shuffle"
+                                                implicitWidth: 16
+                                                implicitHeight: 16
+                                                iconColor: Theme.textPrimary
+                                            }
+                                            Text {
+                                                text: shuffleArtistBtn.text
+                                                font.pixelSize: Theme.fontCaption
+                                                font.bold: true
+                                                color: Theme.textPrimary
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
+                                        }
                                         background: Rectangle {
-                                            implicitWidth: 120
                                             implicitHeight: 32
                                             radius: Theme.radiusMedium
-                                            color: Theme.surfaceVariant
+                                            color: shuffleArtistBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
                                             border.color: Theme.borderLight
+                                            border.width: 1
                                         }
                                     }
                                 }
@@ -2662,213 +2763,232 @@ ApplicationWindow {
                     }
 
                     // Панель действий и синхронизации
+                    // Тулбар управления текстом и синхронизацией (сгруппированное выкидное меню)
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: actionsToolbarCol.implicitHeight + 16
+                        implicitHeight: 46
                         radius: Theme.radiusMedium
                         color: Theme.surfaceVariant
                         border.color: Theme.borderLight
 
-                        ColumnLayout {
-                            id: actionsToolbarCol
+                        // Выкидное меню действий с текстом
+                        Menu {
+                            id: lyricsMenu
+
+                            background: Rectangle {
+                                implicitWidth: 250
+                                color: Theme.surface
+                                border.color: Theme.borderLight
+                                border.width: 1
+                                radius: Theme.radiusMedium
+                            }
+
+                            delegate: MenuItem {
+                                id: lyricsMenuItem
+                                implicitWidth: 250
+                                implicitHeight: 36
+
+                                contentItem: Text {
+                                    text: lyricsMenuItem.text
+                                    font.pixelSize: Theme.fontBody
+                                    color: lyricsMenuItem.highlighted ? Theme.accent : Theme.textPrimary
+                                    verticalAlignment: Text.AlignVCenter
+                                    leftPadding: 14
+                                    rightPadding: 14
+                                }
+
+                                background: Rectangle {
+                                    radius: Theme.radiusSmall
+                                    color: lyricsMenuItem.highlighted ? Theme.surfaceHover : "transparent"
+                                }
+                            }
+
+                            MenuItem {
+                                text: qsTr("Сохранить в папку трека (.lrc)")
+                                enabled: lyricsManager.hasLyrics && lyricsManager.canSaveBeside
+                                onTriggered: lyricsManager.saveLrcBesideTrack()
+                            }
+
+                            MenuItem {
+                                text: qsTr("Сохранить как... (.lrc)")
+                                enabled: lyricsManager.hasLyrics
+                                onTriggered: {
+                                    saveLrcFileDialog.currentFolder = lyricsManager.suggestedFolderUrl;
+                                    saveLrcFileDialog.currentFile = lyricsManager.suggestedFileUrl;
+                                    saveLrcFileDialog.open();
+                                }
+                            }
+
+                            MenuItem {
+                                text: qsTr("Открыть внешний .lrc файл...")
+                                onTriggered: lrcFileDialog.open()
+                            }
+
+                            MenuSeparator {
+                                contentItem: Rectangle {
+                                    implicitHeight: 1
+                                    color: Theme.borderLight
+                                }
+                            }
+
+                            MenuItem {
+                                text: qsTr("Сбросить кэш и найти заново")
+                                enabled: player.hasTrack
+                                onTriggered: lyricsManager.deleteAndReSearch()
+                            }
+                        }
+
+                        RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 8
-                            spacing: 8
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 10
 
-                            // Ряд 1: Кнопки сохранения и управления текстом
+                            // 1: Тонкая настройка синхронизации [-0.5 с] [Сдвиг] [+0.5 с]
                             RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
+                                spacing: 4
+                                visible: lyricsManager.hasLyrics && !lyricsSection.showAlternatives
 
                                 Button {
-                                    id: saveLrcBtn
-                                    visible: lyricsManager.hasLyrics && lyricsManager.canSaveBeside
-                                    text: qsTr("В папку трека")
+                                    id: shiftMinusBtn
+                                    text: qsTr("-0.5 с")
                                     ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сохранить .lrc файл рядом с аудиофайлом на диске")
-                                    onClicked: lyricsManager.saveLrcBesideTrack()
+                                    ToolTip.text: qsTr("Сдвинуть текст на 0.5 секунды назад")
+                                    onClicked: lyricsManager.adjustSyncOffset(-500)
                                     contentItem: Text {
-                                        text: saveLrcBtn.text
-                                        font.pixelSize: Theme.fontCaption
+                                        text: shiftMinusBtn.text
+                                        font.pixelSize: 11
                                         font.bold: true
                                         color: Theme.textPrimary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
                                     }
                                     background: Rectangle {
-                                        implicitWidth: 120
+                                        implicitWidth: 54
                                         implicitHeight: 28
                                         radius: 14
-                                        color: saveLrcBtn.hovered ? Theme.surfaceHover : Theme.surface
+                                        color: shiftMinusBtn.hovered ? Theme.surfaceHover : Theme.surface
                                         border.color: Theme.borderLight
                                     }
                                 }
 
-                                Button {
-                                    id: saveLrcAsBtn
-                                    visible: lyricsManager.hasLyrics
-                                    text: qsTr("Сохранить как...")
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сохранить текст в файл (.lrc) в выбранную папку")
-                                    onClicked: {
-                                        saveLrcFileDialog.currentFolder = lyricsManager.suggestedFolderUrl
-                                        saveLrcFileDialog.currentFile = lyricsManager.suggestedFileUrl
-                                        saveLrcFileDialog.open()
-                                    }
-                                    contentItem: Text {
-                                        text: saveLrcAsBtn.text
-                                        font.pixelSize: Theme.fontCaption
-                                        font.bold: true
-                                        color: Theme.textPrimary
-                                    }
-                                    background: Rectangle {
-                                        implicitWidth: 125
-                                        implicitHeight: 28
-                                        radius: 14
-                                        color: saveLrcAsBtn.hovered ? Theme.surfaceHover : Theme.surface
-                                        border.color: Theme.borderLight
+                                Rectangle {
+                                    implicitHeight: 28
+                                    implicitWidth: syncLabel.implicitWidth + 16
+                                    radius: 14
+                                    color: lyricsManager.offsetMs !== 0 ? Theme.accentDim : Theme.surface
+                                    border.color: lyricsManager.offsetMs !== 0 ? Theme.accent : Theme.borderLight
+
+                                    Text {
+                                        id: syncLabel
+                                        anchors.centerIn: parent
+                                        text: qsTr("Сдвиг: %1%2 с").arg(lyricsManager.offsetMs > 0 ? "+" : "").arg((lyricsManager.offsetMs / 1000.0).toFixed(1))
+                                        font.pixelSize: 11
+                                        font.bold: lyricsManager.offsetMs !== 0
+                                        color: lyricsManager.offsetMs !== 0 ? Theme.accent : Theme.textSecondary
                                     }
                                 }
 
                                 Button {
-                                    id: openLrcBtn
-                                    text: qsTr("Файл .lrc")
+                                    id: shiftPlusBtn
+                                    text: qsTr("+0.5 с")
                                     ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Загрузить файл .lrc с компьютера")
-                                    onClicked: lrcFileDialog.open()
+                                    ToolTip.text: qsTr("Сдвинуть текст на 0.5 секунды вперёд")
+                                    onClicked: lyricsManager.adjustSyncOffset(500)
                                     contentItem: Text {
-                                        text: openLrcBtn.text
-                                        font.pixelSize: Theme.fontCaption
+                                        text: shiftPlusBtn.text
+                                        font.pixelSize: 11
                                         font.bold: true
                                         color: Theme.textPrimary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
                                     }
                                     background: Rectangle {
-                                        implicitWidth: 90
+                                        implicitWidth: 54
                                         implicitHeight: 28
                                         radius: 14
-                                        color: openLrcBtn.hovered ? Theme.surfaceHover : Theme.surface
+                                        color: shiftPlusBtn.hovered ? Theme.surfaceHover : Theme.surface
                                         border.color: Theme.borderLight
-                                    }
-                                }
-
-                                Item { Layout.fillWidth: true }
-
-                                Button {
-                                    id: deleteLyricsBtn
-                                    visible: player.hasTrack
-                                    text: qsTr("Сбросить")
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Удалить текст из кэша и выполнить новый каскадный поиск")
-                                    onClicked: lyricsManager.deleteAndReSearch()
-                                    contentItem: Text {
-                                        text: deleteLyricsBtn.text
-                                        font.pixelSize: Theme.fontCaption
-                                        font.bold: true
-                                        color: "#FF6B6B"
-                                    }
-                                    background: Rectangle {
-                                        implicitWidth: 95
-                                        implicitHeight: 28
-                                        radius: 14
-                                        color: deleteLyricsBtn.hovered ? "#381818" : Theme.surface
-                                        border.color: "#5C2020"
                                     }
                                 }
                             }
 
-                            // Ряд 2: Тонкая настройка синхронизации [-0.5 с] [Сдвиг] [+0.5 с] и "Это не тот текст"
-                            RowLayout {
-                                Layout.fillWidth: true
+                            Item { Layout.fillWidth: true }
+
+                            // 2: Кнопка "Это не тот текст" в мягких янтарных тонах с центровкой
+                            Button {
+                                id: notThisLyricsBtn
                                 visible: lyricsManager.hasLyrics && !lyricsSection.showAlternatives
-                                spacing: 8
-
-                                RowLayout {
-                                    spacing: 4
-
-                                    Button {
-                                        id: shiftMinusBtn
-                                        text: qsTr("-0.5 с")
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: qsTr("Сдвинуть текст на 0.5 секунды назад")
-                                        onClicked: lyricsManager.adjustSyncOffset(-500)
-                                        contentItem: Text {
-                                            text: shiftMinusBtn.text
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: Theme.textPrimary
-                                        }
-                                        background: Rectangle {
-                                            implicitWidth: 50
-                                            implicitHeight: 26
-                                            radius: 13
-                                            color: shiftMinusBtn.hovered ? Theme.surfaceHover : Theme.surface
-                                            border.color: Theme.borderLight
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        implicitHeight: 26
-                                        implicitWidth: syncLabel.implicitWidth + 14
-                                        radius: 13
-                                        color: lyricsManager.offsetMs !== 0 ? Theme.accentDim : Theme.surface
-                                        border.color: lyricsManager.offsetMs !== 0 ? Theme.accent : Theme.borderLight
-
-                                        Text {
-                                            id: syncLabel
-                                            anchors.centerIn: parent
-                                            text: qsTr("Сдвиг: %1%2 с").arg(lyricsManager.offsetMs > 0 ? "+" : "").arg((lyricsManager.offsetMs / 1000.0).toFixed(1))
-                                            font.pixelSize: 11
-                                            font.bold: lyricsManager.offsetMs !== 0
-                                            color: lyricsManager.offsetMs !== 0 ? Theme.accent : Theme.textSecondary
-                                        }
-                                    }
-
-                                    Button {
-                                        id: shiftPlusBtn
-                                        text: qsTr("+0.5 с")
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: qsTr("Сдвинуть текст на 0.5 секунды вперёд")
-                                        onClicked: lyricsManager.adjustSyncOffset(500)
-                                        contentItem: Text {
-                                            text: shiftPlusBtn.text
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: Theme.textPrimary
-                                        }
-                                        background: Rectangle {
-                                            implicitWidth: 50
-                                            implicitHeight: 26
-                                            radius: 13
-                                            color: shiftPlusBtn.hovered ? Theme.surfaceHover : Theme.surface
-                                            border.color: Theme.borderLight
-                                        }
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Показать список других вариантов текста для выбора")
+                                onClicked: {
+                                    lyricsSection.showAlternatives = true;
+                                    if (!lyricsManager.hasSearchResults) {
+                                        lyricsManager.retrySearch();
                                     }
                                 }
-
-                                Item { Layout.fillWidth: true }
-
-                                Button {
-                                    id: notThisLyricsBtn
-                                    text: qsTr("Это не тот текст")
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Показать список других вариантов текста для выбора")
-                                    onClicked: {
-                                        lyricsSection.showAlternatives = true;
-                                        if (!lyricsManager.hasSearchResults) {
-                                            lyricsManager.retrySearch();
-                                        }
+                                contentItem: RowLayout {
+                                    spacing: 6
+                                    AppIcon {
+                                        name: "search"
+                                        implicitWidth: 15
+                                        implicitHeight: 15
+                                        iconColor: "#FFB074"
                                     }
-                                    contentItem: Text {
-                                        text: notThisLyricsBtn.text
+                                    Text {
+                                        text: qsTr("Это не тот текст")
                                         font.pixelSize: 11
                                         font.bold: true
                                         color: "#FFB074"
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
                                     }
-                                    background: Rectangle {
-                                        implicitWidth: 140
-                                        implicitHeight: 26
-                                        radius: 13
-                                        color: notThisLyricsBtn.hovered ? "#3D2B1C" : Theme.surface
-                                        border.color: "#734A26"
+                                }
+                                background: Rectangle {
+                                    implicitHeight: 28
+                                    radius: 14
+                                    color: notThisLyricsBtn.hovered ? "#3D2B1C" : Theme.surface
+                                    border.color: notThisLyricsBtn.hovered ? "#FFB074" : "#734A26"
+                                    border.width: 1
+                                }
+                            }
+
+                            // 3: Сгруппированное выкидное меню действий с текстом
+                            Button {
+                                id: lyricsOptionsBtn
+                                visible: player.hasTrack
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Опции и действия с файлами текста (.lrc)")
+                                onClicked: lyricsMenu.popup(lyricsOptionsBtn, 0, lyricsOptionsBtn.height + 4)
+                                contentItem: RowLayout {
+                                    spacing: 6
+                                    AppIcon {
+                                        name: "lyrics"
+                                        implicitWidth: 15
+                                        implicitHeight: 15
+                                        iconColor: Theme.textPrimary
                                     }
+                                    Text {
+                                        text: qsTr("Опции текста")
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    AppIcon {
+                                        name: "expand"
+                                        implicitWidth: 14
+                                        implicitHeight: 14
+                                        iconColor: Theme.textSecondary
+                                    }
+                                }
+                                background: Rectangle {
+                                    implicitHeight: 28
+                                    radius: 14
+                                    color: lyricsOptionsBtn.hovered ? Theme.surfaceHover : Theme.surface
+                                    border.color: Theme.borderLight
+                                    border.width: 1
                                 }
                             }
                         }
@@ -5031,8 +5151,29 @@ ApplicationWindow {
                                 }
 
                                 Button {
+                                    id: clearHistoryBtn
                                     text: qsTr("Очистить...")
                                     onClicked: clearStatsConfirmDialog.open()
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Сбросить историю прослушиваний")
+                                    scale: pressed ? 0.96 : (hovered ? 1.02 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    contentItem: Text {
+                                        text: clearHistoryBtn.text
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: "#FF6B6B"
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        implicitWidth: 100
+                                        implicitHeight: 32
+                                        radius: Theme.radiusMedium
+                                        color: clearHistoryBtn.hovered ? "#381818" : Theme.surfaceVariant
+                                        border.color: clearHistoryBtn.hovered ? "#FF6B6B" : Theme.borderLight
+                                        border.width: 1
+                                    }
                                 }
                             }
                         }
@@ -5167,145 +5308,205 @@ ApplicationWindow {
                                 }
                             }
 
-                            // Панель действий (Flow автоматически переносит кнопки при сужении окна)
-                            Flow {
+                            // Панель действий: кнопки с обозначениями перемешивания, центровкой текста и выкидным меню
+                            RowLayout {
                                 Layout.fillWidth: true
-                                spacing: 8
+                                spacing: 10
 
-                                Button {
-                                    text: qsTr("Слушать всё")
-                                    onClicked: playlistManager.playDailyPlaylist(player)
-                                    contentItem: Text {
-                                        text: qsTr("Слушать всё")
-                                        font.pixelSize: Theme.fontCaption
-                                        font.bold: true
-                                        color: Theme.textOnAccent
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    background: Rectangle {
-                                        implicitWidth: 110
-                                        implicitHeight: 32
-                                        radius: Theme.radiusMedium
-                                        color: Theme.accent
-                                    }
-                                }
+                                // Выкидное меню дополнительных действий с плейлистом
+                                Menu {
+                                    id: dailyPlaylistMenu
 
-                                Button {
-                                    text: ""
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Перемешать и слушать")
-                                    onClicked: playlistManager.shuffleDailyPlaylist(player)
-                                    contentItem: Text {
-                                        text: ""
-                                        font.pixelSize: 14
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
                                     background: Rectangle {
-                                        implicitWidth: 32
-                                        implicitHeight: 32
-                                        radius: Theme.radiusMedium
+                                        implicitWidth: 260
                                         color: Theme.surface
                                         border.color: Theme.borderLight
+                                        border.width: 1
+                                        radius: Theme.radiusMedium
                                     }
-                                }
 
-                                Button {
-                                    text: qsTr("Сохранить копию")
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сохранить в ваши плейлисты")
-                                    onClicked: {
-                                        if (playlistManager.saveDailyPlaylistCopy()) {
-                                            dailyPlaylistSection.statusMessage = qsTr("Копия сохранена в ваши плейлисты!");
-                                            statusTimer.restart();
+                                    delegate: MenuItem {
+                                        id: dailyMenuItem
+                                        implicitWidth: 260
+                                        implicitHeight: 36
+
+                                        contentItem: Text {
+                                            text: dailyMenuItem.text
+                                            font.pixelSize: Theme.fontBody
+                                            color: dailyMenuItem.highlighted ? Theme.accent : Theme.textPrimary
+                                            verticalAlignment: Text.AlignVCenter
+                                            leftPadding: 14
+                                            rightPadding: 14
+                                        }
+
+                                        background: Rectangle {
+                                            radius: Theme.radiusSmall
+                                            color: dailyMenuItem.highlighted ? Theme.surfaceHover : "transparent"
                                         }
                                     }
-                                    contentItem: Text {
-                                        text: qsTr("Сохранить копию")
-                                        font.pixelSize: Theme.fontCaption
-                                        color: Theme.textPrimary
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
+
+                                    MenuItem {
+                                        text: qsTr("Сохранить копию в плейлисты")
+                                        onTriggered: {
+                                            if (playlistManager.saveDailyPlaylistCopy()) {
+                                                dailyPlaylistSection.statusMessage = qsTr("Копия сохранена в ваши плейлисты!");
+                                                statusTimer.restart();
+                                            }
+                                        }
                                     }
-                                    background: Rectangle {
-                                        implicitWidth: 130
-                                        implicitHeight: 32
-                                        radius: Theme.radiusMedium
-                                        color: Theme.surface
-                                        border.color: Theme.borderLight
+
+                                    MenuItem {
+                                        text: qsTr("Экспортировать в файл .m3u8")
+                                        onTriggered: {
+                                            exportPlaylistDialog.playlistIdToExport = 1;
+                                            exportPlaylistDialog.suggestedFileName = "Playlist_of_the_Day.m3u8";
+                                            exportPlaylistDialog.open();
+                                        }
+                                    }
+
+                                    MenuItem {
+                                        text: qsTr("Импортировать плейлист (.m3u8 / .m3u)...")
+                                        onTriggered: importPlaylistDialog.open()
                                     }
                                 }
 
+                                // 1: Основная кнопка "Слушать всё"
                                 Button {
-                                    text: ""
+                                    id: playDailyAllBtn
+                                    onClicked: playlistManager.playDailyPlaylist(player)
+                                    scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    contentItem: RowLayout {
+                                        spacing: 6
+                                        AppIcon {
+                                            name: "play_arrow"
+                                            implicitWidth: 18
+                                            implicitHeight: 18
+                                            iconColor: Theme.textOnAccent
+                                        }
+                                        Text {
+                                            text: qsTr("Слушать всё")
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: Theme.textOnAccent
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                    background: Rectangle {
+                                        implicitHeight: 32
+                                        radius: Theme.radiusMedium
+                                        color: playDailyAllBtn.pressed ? Theme.accentPressed : (playDailyAllBtn.hovered ? Theme.accentHover : Theme.accent)
+                                    }
+                                }
+
+                                // 2: Кнопка "Перемешать" с явным обозначением и иконкой
+                                Button {
+                                    id: shuffleDailyBtn
                                     ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сгенерировать новый набор на сегодня")
+                                    ToolTip.text: qsTr("Перемешать и включить плейлист")
+                                    onClicked: playlistManager.shuffleDailyPlaylist(player)
+                                    scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    contentItem: RowLayout {
+                                        spacing: 6
+                                        AppIcon {
+                                            name: "shuffle"
+                                            implicitWidth: 16
+                                            implicitHeight: 16
+                                            iconColor: Theme.textPrimary
+                                        }
+                                        Text {
+                                            text: qsTr("Перемешать")
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                    background: Rectangle {
+                                        implicitHeight: 32
+                                        radius: Theme.radiusMedium
+                                        color: shuffleDailyBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
+                                        border.color: Theme.borderLight
+                                        border.width: 1
+                                    }
+                                }
+
+                                // 3: Кнопка "Новый микс" (обновление рекомендаций)
+                                Button {
+                                    id: refreshDailyBtn
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Сгенерировать новый набор треков на сегодня")
                                     onClicked: {
                                         playlistManager.refreshDailyPlaylist(true);
                                         dailyPlaylistSection.statusMessage = qsTr("Плейлист дня обновлён новым миксом!");
                                         statusTimer.restart();
                                     }
-                                    contentItem: Text {
-                                        text: ""
-                                        font.pixelSize: 14
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
+                                    scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    contentItem: RowLayout {
+                                        spacing: 6
+                                        AppIcon {
+                                            name: "refresh"
+                                            implicitWidth: 16
+                                            implicitHeight: 16
+                                            iconColor: Theme.textPrimary
+                                        }
+                                        Text {
+                                            text: qsTr("Новый микс")
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
                                     }
                                     background: Rectangle {
-                                        implicitWidth: 32
                                         implicitHeight: 32
                                         radius: Theme.radiusMedium
-                                        color: Theme.surface
+                                        color: refreshDailyBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
                                         border.color: Theme.borderLight
+                                        border.width: 1
                                     }
                                 }
 
+                                // 4: Сгруппированное выкидное меню (Сохранить копию, Экспорт, Импорт)
                                 Button {
-                                    text: qsTr("Экспорт")
+                                    id: dailyMoreBtn
                                     ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Экспортировать в файл .m3u8")
-                                    onClicked: {
-                                        exportPlaylistDialog.playlistIdToExport = 1;
-                                        exportPlaylistDialog.suggestedFileName = "Playlist_of_the_Day.m3u8";
-                                        exportPlaylistDialog.open();
-                                    }
-                                    contentItem: Text {
-                                        text: qsTr("Экспорт")
-                                        font.pixelSize: Theme.fontCaption
-                                        color: Theme.textPrimary
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
+                                    ToolTip.text: qsTr("Дополнительные действия с плейлистом")
+                                    onClicked: dailyPlaylistMenu.popup(dailyMoreBtn, 0, dailyMoreBtn.height + 4)
+                                    scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    contentItem: RowLayout {
+                                        spacing: 4
+                                        Text {
+                                            text: qsTr("Ещё")
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: Theme.textSecondary
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        AppIcon {
+                                            name: "expand"
+                                            implicitWidth: 14
+                                            implicitHeight: 14
+                                            iconColor: Theme.textSecondary
+                                        }
                                     }
                                     background: Rectangle {
-                                        implicitWidth: 90
                                         implicitHeight: 32
                                         radius: Theme.radiusMedium
-                                        color: Theme.surface
+                                        color: dailyMoreBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
                                         border.color: Theme.borderLight
+                                        border.width: 1
                                     }
                                 }
 
-                                Button {
-                                    text: qsTr("Импорт")
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Импортировать плейлист из файла .m3u8 / .m3u")
-                                    onClicked: importPlaylistDialog.open()
-                                    contentItem: Text {
-                                        text: qsTr("Импорт")
-                                        font.pixelSize: Theme.fontCaption
-                                        color: Theme.textPrimary
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                    background: Rectangle {
-                                        implicitWidth: 90
-                                        implicitHeight: 32
-                                        radius: Theme.radiusMedium
-                                        color: Theme.surface
-                                        border.color: Theme.borderLight
-                                    }
-                                }
+                                Item { Layout.fillWidth: true }
                             }
                         }
                     }
@@ -5520,8 +5721,9 @@ ApplicationWindow {
                             }
                         }
 
-                        // Кнопки воспроизведения
+                        // Кнопки воспроизведения избранного
                         Button {
+                            id: playFavoritesBtn
                             visible: favoriteTrackModel.count > 0
                             text: qsTr("Слушать всё")
                             onClicked: {
@@ -5534,27 +5736,38 @@ ApplicationWindow {
                                     player.playTrack(list[0].filePath);
                                 }
                             }
-                            contentItem: Text {
-                                text: qsTr("Слушать всё")
-                                font.pixelSize: Theme.fontCaption
-                                font.bold: true
-                                color: Theme.textOnAccent
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 100 } }
+                            contentItem: RowLayout {
+                                spacing: 6
+                                AppIcon {
+                                    name: "play_arrow"
+                                    implicitWidth: 18
+                                    implicitHeight: 18
+                                    iconColor: Theme.textOnAccent
+                                }
+                                Text {
+                                    text: playFavoritesBtn.text
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: true
+                                    color: Theme.textOnAccent
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                             }
                             background: Rectangle {
-                                implicitWidth: 110
                                 implicitHeight: 32
                                 radius: Theme.radiusMedium
-                                color: Theme.accent
+                                color: playFavoritesBtn.pressed ? Theme.accentPressed : (playFavoritesBtn.hovered ? Theme.accentHover : Theme.accent)
                             }
                         }
 
                         Button {
+                            id: shuffleFavoritesBtn
                             visible: favoriteTrackModel.count > 0
-                            text: ""
+                            text: qsTr("Перемешать")
                             ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Перемешать избранное")
+                            ToolTip.text: qsTr("Перемешать и включить избранное")
                             onClicked: {
                                 var list = favoriteTrackModel.getAllTracksAsList();
                                 if (list.length > 0) {
@@ -5571,18 +5784,31 @@ ApplicationWindow {
                                     player.playTrack(list[0].filePath);
                                 }
                             }
-                            contentItem: Text {
-                                text: ""
-                                font.pixelSize: 14
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 100 } }
+                            contentItem: RowLayout {
+                                spacing: 6
+                                AppIcon {
+                                    name: "shuffle"
+                                    implicitWidth: 16
+                                    implicitHeight: 16
+                                    iconColor: Theme.textPrimary
+                                }
+                                Text {
+                                    text: shuffleFavoritesBtn.text
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                             }
                             background: Rectangle {
-                                implicitWidth: 32
                                 implicitHeight: 32
                                 radius: Theme.radiusMedium
-                                color: Theme.surface
+                                color: shuffleFavoritesBtn.hovered ? Theme.surfaceHover : Theme.surfaceVariant
                                 border.color: Theme.borderLight
+                                border.width: 1
                             }
                         }
                     }
@@ -5713,20 +5939,23 @@ ApplicationWindow {
                                     }
 
                                     Button {
+                                        id: removeFavBtn
                                         implicitWidth: 30
                                         implicitHeight: 30
                                         ToolTip.visible: hovered
                                         ToolTip.text: qsTr("Удалить из избранного")
                                         onClicked: favoriteTrackModel.setTrackRating(model.id, 0)
-                                        contentItem: Text {
-                                            text: ""
-                                            font.pixelSize: 13
-                                            horizontalAlignment: Text.AlignHCenter
-                                            verticalAlignment: Text.AlignVCenter
+                                        scale: pressed ? 0.90 : (hovered ? 1.10 : 1.0)
+                                        Behavior on scale { NumberAnimation { duration: 100 } }
+                                        contentItem: AppIcon {
+                                            name: "favorite"
+                                            implicitWidth: 18
+                                            implicitHeight: 18
+                                            iconColor: removeFavBtn.hovered ? "#FF6B6B" : Theme.accent
                                         }
                                         background: Rectangle {
                                             radius: 15
-                                            color: parent.hovered ? Theme.surfaceHover : "transparent"
+                                            color: removeFavBtn.hovered ? Theme.surfaceHover : "transparent"
                                         }
                                     }
 
