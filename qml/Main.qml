@@ -98,25 +98,25 @@ ApplicationWindow {
             }
 
             Platform.MenuItem {
-                text: root.isMiniPlayer ? qsTr("⤢ Обычный размер окна") : qsTr("🗗 Компактный мини-плеер")
+                text: root.isMiniPlayer ? qsTr("Обычный размер окна") : qsTr("Компактный мини-плеер")
                 onTriggered: root.toggleMiniPlayer()
             }
 
             Platform.MenuSeparator {}
 
             Platform.MenuItem {
-                text: player.isPlaying ? qsTr("❚❚ Пауза") : qsTr("▶ Воспроизведение")
+                text: player.isPlaying ? qsTr("Пауза") : qsTr("Воспроизведение")
                 onTriggered: player.togglePlayPause()
             }
 
             Platform.MenuItem {
-                text: qsTr("⏭ Следующий трек")
+                text: qsTr("Следующий трек")
                 enabled: player.hasTrack
                 onTriggered: player.playNext()
             }
 
             Platform.MenuItem {
-                text: qsTr("⏮ Предыдущий трек")
+                text: qsTr("Предыдущий трек")
                 enabled: player.hasTrack
                 onTriggered: player.playPrevious()
             }
@@ -303,7 +303,7 @@ ApplicationWindow {
         property int playlistIdToExport: 1
         onAccepted: {
             if (playlistManager.exportPlaylistToM3u(playlistIdToExport, selectedFile)) {
-                dailyPlaylistSection.statusMessage = qsTr("✓ Плейлист успешно экспортирован в .m3u8!");
+                dailyPlaylistSection.statusMessage = qsTr("Плейлист успешно экспортирован в .m3u8!");
                 statusTimer.restart();
             }
         }
@@ -321,7 +321,7 @@ ApplicationWindow {
         onAccepted: {
             var newId = playlistManager.importPlaylistFromM3u(selectedFile);
             if (newId > 0) {
-                dailyPlaylistSection.statusMessage = qsTr("✓ Плейлист успешно импортирован!");
+                dailyPlaylistSection.statusMessage = qsTr("Плейлист успешно импортирован!");
                 statusTimer.restart();
             }
         }
@@ -402,7 +402,7 @@ ApplicationWindow {
         }
 
         Action {
-            text: qsTr("▶ Воспроизвести сейчас")
+            text: qsTr("Воспроизвести сейчас")
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
                     player.playTrack(trackContextMenu.targetTrack.filePath);
@@ -411,7 +411,7 @@ ApplicationWindow {
         }
 
         Action {
-            text: qsTr("⏭ Воспроизвести следующим")
+            text: qsTr("Воспроизвести следующим")
             onTriggered: {
                 if (trackContextMenu.targetTrack) {
                     player.playNextInQueue(trackContextMenu.targetTrack);
@@ -420,7 +420,7 @@ ApplicationWindow {
         }
 
         Action {
-            text: qsTr("➕ Добавить в очередь")
+            text: qsTr("Добавить в очередь")
             onTriggered: {
                 if (trackContextMenu.targetTrack) {
                     player.addToQueue(trackContextMenu.targetTrack);
@@ -436,7 +436,7 @@ ApplicationWindow {
         }
 
         Action {
-            text: qsTr("📁 Добавить в плейлист...")
+            text: qsTr("Добавить в плейлист...")
             onTriggered: {
                 if (trackContextMenu.targetTrack) {
                     addToPlaylistDialog.trackToAdd = trackContextMenu.targetTrack;
@@ -453,7 +453,7 @@ ApplicationWindow {
         }
 
         Action {
-            text: qsTr("📂 Показать в Проводнике")
+            text: qsTr("Показать в Проводнике")
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
                     player.showInExplorer(trackContextMenu.targetTrack.filePath);
@@ -462,7 +462,7 @@ ApplicationWindow {
         }
 
         Action {
-            text: qsTr("ℹ Свойства файла...")
+            text: qsTr("Свойства файла...")
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
                     propertiesDialog.trackData = player.getTrackProperties(trackContextMenu.targetTrack.filePath);
@@ -472,7 +472,7 @@ ApplicationWindow {
         }
 
         Action {
-            text: qsTr("✏ Редактировать теги...")
+            text: qsTr("Редактировать теги...")
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
                     var props = player.getTrackProperties(trackContextMenu.targetTrack.filePath);
@@ -707,7 +707,7 @@ ApplicationWindow {
                         anchors.rightMargin: 8
 
                         Text {
-                            text: "🎵 " + (modelData.name || "")
+                            text: (modelData.name || "")
                             font.pixelSize: Theme.fontBody
                             color: Theme.textPrimary
                             Layout.fillWidth: true
@@ -759,7 +759,7 @@ ApplicationWindow {
 
                     Text {
                         anchors.centerIn: parent
-                        text: propertiesDialog.trackData ? (propertiesDialog.trackData.format || "MP3") : "🎵"
+                        text: propertiesDialog.trackData ? (propertiesDialog.trackData.format || "MP3") : qsTr("Аудио")
                         font.pixelSize: 14
                         font.bold: true
                         color: Theme.accent
@@ -838,7 +838,7 @@ ApplicationWindow {
             }
 
             Button {
-                text: qsTr("📂 Открыть папку с файлом в Проводнике")
+                text: qsTr("Открыть папку с файлом в Проводнике")
                 Layout.alignment: Qt.AlignRight
                 onClicked: {
                     if (propertiesDialog.trackData && propertiesDialog.trackData.filePath) {
@@ -914,7 +914,7 @@ ApplicationWindow {
                     }
                     contentItem: Text {
                         text: qsTr("Очистить")
-                        color: "#FFFFFF"
+                        color: Theme.textOnAccent
                         font.pixelSize: Theme.fontCaption
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
@@ -1030,10 +1030,11 @@ ApplicationWindow {
                     anchors.rightMargin: 10
                     spacing: 8
 
-                    Text {
-                        text: "🔍"
-                        font.pixelSize: 13
-                        color: Theme.textTertiary
+                    AppIcon {
+                        name: "search"
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        iconColor: Theme.textTertiary
                     }
 
                     TextInput {
@@ -1107,7 +1108,7 @@ ApplicationWindow {
                             color: "transparent"
                         }
                         contentItem: Text {
-                            text: "✕"
+                            text: ""
                             font.pixelSize: 11
                             color: Theme.textSecondary
                             horizontalAlignment: Text.AlignHCenter
@@ -1210,15 +1211,15 @@ ApplicationWindow {
 
                     Repeater {
                         model: [
-                            { name: qsTr("Треки"), icon: "🎵", index: 0 },
-                            { name: qsTr("Избранное"), icon: "❤️", index: 8 },
-                            { name: qsTr("Плейлист дня"), icon: "✨", index: 7 },
-                            { name: qsTr("Альбомы"), icon: "💿", index: 1 },
-                            { name: qsTr("Исполнители"), icon: "👤", index: 2 },
-                            { name: qsTr("Папки"), icon: "📁", index: 3 },
-                            { name: qsTr("Текст песни"), icon: "🎤", index: 4 },
-                            { name: qsTr("Статистика"), icon: "📊", index: 5 },
-                            { name: qsTr("Настройки"), icon: "⚙️", index: 6 }
+                            { name: qsTr("Треки"), icon: "music_note", index: 0 },
+                            { name: qsTr("Избранное"), icon: "favorite", index: 8 },
+                            { name: qsTr("Плейлист дня"), icon: "auto_awesome", index: 7 },
+                            { name: qsTr("Альбомы"), icon: "album", index: 1 },
+                            { name: qsTr("Исполнители"), icon: "person", index: 2 },
+                            { name: qsTr("Папки"), icon: "folder", index: 3 },
+                            { name: qsTr("Текст песни"), icon: "lyrics", index: 4 },
+                            { name: qsTr("Статистика"), icon: "bar_chart", index: 5 },
+                            { name: qsTr("Настройки"), icon: "settings", index: 6 }
                         ]
 
                         delegate: Rectangle {
@@ -1253,9 +1254,11 @@ ApplicationWindow {
                                 anchors.rightMargin: 10
                                 spacing: 10
 
-                                Text {
-                                    text: modelData.icon
-                                    font.pixelSize: 15
+                                AppIcon {
+                                    name: modelData.icon
+                                    implicitWidth: 20
+                                    implicitHeight: 20
+                                    iconColor: root.currentSection === modelData.index ? Theme.accent : Theme.textPrimary
                                 }
 
                                 Text {
@@ -1318,7 +1321,7 @@ ApplicationWindow {
 
                         Text {
                             anchors.centerIn: parent
-                            text: "♪"
+                            text: ""
                             font.pixelSize: 60
                             color: player.hasTrack ? Theme.accent : Theme.textTertiary
                             visible: !player.hasCover
@@ -1380,7 +1383,7 @@ ApplicationWindow {
                         id: openLyricsCardBtn
                         Layout.alignment: Qt.AlignHCenter
                         visible: player.hasTrack
-                        text: qsTr("🎤 Текст песни")
+                        text: qsTr("Текст песни")
                         onClicked: root.currentSection = 4
                         contentItem: Text {
                             text: openLyricsCardBtn.text
@@ -1471,12 +1474,13 @@ ApplicationWindow {
                                                 fillMode: Image.PreserveAspectCrop
                                             }
 
-                                            Text {
+                                            AppIcon {
                                                 anchors.centerIn: parent
-                                                text: index === 0 ? "✨" : (index === 1 ? "🎵" : (index === 2 ? "🎧" : "💿"))
-                                                font.pixelSize: 12
+                                                name: index === 0 ? "auto_awesome" : (index === 1 ? "music_note" : (index === 2 ? "devices" : "album"))
+                                                implicitWidth: 16
+                                                implicitHeight: 16
                                                 visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
-                                                color: Theme.textTertiary
+                                                iconColor: Theme.textTertiary
                                             }
                                         }
                                     }
@@ -1499,7 +1503,7 @@ ApplicationWindow {
                                         Text {
                                             id: dailyTagText
                                             anchors.centerIn: parent
-                                            text: qsTr("✨ ПЕРСОНАЛЬНЫЙ МИКС")
+                                            text: qsTr("ПЕРСОНАЛЬНЫЙ МИКС")
                                             font.pixelSize: 9
                                             font.bold: true
                                             color: Theme.accent
@@ -1534,13 +1538,13 @@ ApplicationWindow {
                                 spacing: 8
 
                                 Button {
-                                    text: qsTr("▶ Слушать")
+                                    text: qsTr("Слушать")
                                     onClicked: playlistManager.playDailyPlaylist(player)
                                     contentItem: Text {
-                                        text: qsTr("▶ Слушать")
+                                        text: qsTr("Слушать")
                                         font.pixelSize: Theme.fontCaption
                                         font.bold: true
-                                        color: "#FFFFFF"
+                                        color: Theme.textOnAccent
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
@@ -1553,12 +1557,12 @@ ApplicationWindow {
                                 }
 
                                 Button {
-                                    text: "🔀"
+                                    text: ""
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Перемешать и включить")
                                     onClicked: playlistManager.shuffleDailyPlaylist(player)
                                     contentItem: Text {
-                                        text: "🔀"
+                                        text: ""
                                         font.pixelSize: 13
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
@@ -1608,7 +1612,7 @@ ApplicationWindow {
                         Button {
                             id: shuffleAllBtn
                             visible: trackModel.count > 0
-                            text: qsTr("🔀 Перемешать всё")
+                            text: qsTr("Перемешать всё")
                             onClicked: {
                                 player.shuffle = true;
                                 player.setQueue(trackModel.getAllTracksAsList(), Math.floor(Math.random() * trackModel.count));
@@ -1705,7 +1709,7 @@ ApplicationWindow {
                                     Text {
                                         anchors.centerIn: parent
                                         visible: !trackThumbImg.visible
-                                        text: "♪"
+                                        text: ""
                                         font.pixelSize: 16
                                         color: Theme.textTertiary
                                     }
@@ -1737,7 +1741,7 @@ ApplicationWindow {
 
                                 Text {
                                     visible: model.rating !== undefined && model.rating !== 0
-                                    text: model.rating === 1 ? "❤️" : "👎"
+                                    text: model.rating === 1 ? qsTr("Нравится") : qsTr("Не нравится")
                                     font.pixelSize: 11
                                 }
 
@@ -1817,7 +1821,7 @@ ApplicationWindow {
 
                                         Text {
                                             anchors.centerIn: parent
-                                            text: "💿"
+                                            text: ""
                                             font.pixelSize: 42
                                             visible: model.coverUri === ""
                                         }
@@ -1873,7 +1877,7 @@ ApplicationWindow {
 
                         // Кнопка «Назад»
                         Button {
-                            text: qsTr("← Назад к альбомам")
+                            text: qsTr("Назад к альбомам")
                             onClicked: root.selectedAlbumId = -1
 
                             contentItem: Text {
@@ -1899,7 +1903,7 @@ ApplicationWindow {
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "💿"
+                                    text: ""
                                     font.pixelSize: 48
                                     visible: !root.selectedAlbumData || !root.selectedAlbumData.coverUri
                                 }
@@ -1949,7 +1953,7 @@ ApplicationWindow {
                                     Layout.topMargin: 6
 
                                     Button {
-                                        text: qsTr("▶ Играть альбом")
+                                        text: qsTr("Играть альбом")
                                         onClicked: {
                                             player.shuffle = false;
                                             player.setQueue(albumTrackModel.getAllTracksAsList(), 0);
@@ -1963,7 +1967,7 @@ ApplicationWindow {
                                     }
 
                                     Button {
-                                        text: qsTr("🔀 Перемешать")
+                                        text: qsTr("Перемешать")
                                         onClicked: {
                                             player.shuffle = true;
                                             player.setQueue(albumTrackModel.getAllTracksAsList(), Math.floor(Math.random() * albumTrackModel.count));
@@ -2120,7 +2124,7 @@ ApplicationWindow {
 
                                         Text {
                                             anchors.centerIn: parent
-                                            text: "👤"
+                                            text: ""
                                             font.pixelSize: 42
                                             visible: model.coverUri === ""
                                         }
@@ -2168,7 +2172,7 @@ ApplicationWindow {
                         visible: root.selectedArtistId !== -1
 
                         Button {
-                            text: qsTr("← Назад к исполнителям")
+                            text: qsTr("Назад к исполнителям")
                             onClicked: root.selectedArtistId = -1
 
                             contentItem: Text {
@@ -2194,7 +2198,7 @@ ApplicationWindow {
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "👤"
+                                    text: ""
                                     font.pixelSize: 42
                                     visible: !root.selectedArtistData || !root.selectedArtistData.coverUri
                                 }
@@ -2232,7 +2236,7 @@ ApplicationWindow {
                                     Layout.topMargin: 4
 
                                     Button {
-                                        text: qsTr("▶ Играть все треки")
+                                        text: qsTr("Играть все треки")
                                         onClicked: {
                                             player.shuffle = false;
                                             player.setQueue(artistTrackModel.getAllTracksAsList(), 0);
@@ -2246,7 +2250,7 @@ ApplicationWindow {
                                     }
 
                                     Button {
-                                        text: qsTr("🔀 Перемешать")
+                                        text: qsTr("Перемешать")
                                         onClicked: {
                                             player.shuffle = true;
                                             player.setQueue(artistTrackModel.getAllTracksAsList(), Math.floor(Math.random() * artistTrackModel.count));
@@ -2421,7 +2425,7 @@ ApplicationWindow {
                                 spacing: 10
 
                                 Text {
-                                    text: "📁"
+                                    text: ""
                                     font.pixelSize: 18
                                 }
 
@@ -2502,7 +2506,7 @@ ApplicationWindow {
                             Text {
                                 anchors.centerIn: parent
                                 visible: !player.hasCover || !bottomCoverImg.visible
-                                text: "♪"
+                                text: ""
                                 font.pixelSize: 22
                                 color: Theme.textTertiary
                             }
@@ -2590,7 +2594,7 @@ ApplicationWindow {
                                 Button {
                                     id: saveLrcBtn
                                     visible: lyricsManager.hasLyrics && lyricsManager.canSaveBeside
-                                    text: qsTr("💾 В папку трека")
+                                    text: qsTr("В папку трека")
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Сохранить .lrc файл рядом с аудиофайлом на диске")
                                     onClicked: lyricsManager.saveLrcBesideTrack()
@@ -2612,7 +2616,7 @@ ApplicationWindow {
                                 Button {
                                     id: saveLrcAsBtn
                                     visible: lyricsManager.hasLyrics
-                                    text: qsTr("💾 Сохранить как...")
+                                    text: qsTr("Сохранить как...")
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Сохранить текст в файл (.lrc) в выбранную папку")
                                     onClicked: {
@@ -2637,7 +2641,7 @@ ApplicationWindow {
 
                                 Button {
                                     id: openLrcBtn
-                                    text: qsTr("📁 Файл .lrc")
+                                    text: qsTr("Файл .lrc")
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Загрузить файл .lrc с компьютера")
                                     onClicked: lrcFileDialog.open()
@@ -2661,7 +2665,7 @@ ApplicationWindow {
                                 Button {
                                     id: deleteLyricsBtn
                                     visible: player.hasTrack
-                                    text: qsTr("🗑️ Сбросить")
+                                    text: qsTr("Сбросить")
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Удалить текст из кэша и выполнить новый каскадный поиск")
                                     onClicked: lyricsManager.deleteAndReSearch()
@@ -2754,7 +2758,7 @@ ApplicationWindow {
 
                                 Button {
                                     id: notThisLyricsBtn
-                                    text: qsTr("⚠️ Это не тот текст")
+                                    text: qsTr("Это не тот текст")
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Показать список других вариантов текста для выбора")
                                     onClicked: {
@@ -2797,7 +2801,7 @@ ApplicationWindow {
                             spacing: 8
 
                             Text {
-                                text: lyricsManager.saveNotificationIsError ? "⚠️" : "✓"
+                                text: lyricsManager.saveNotificationIsError ? "" : ""
                                 font.pixelSize: 13
                                 color: lyricsManager.saveNotificationIsError ? "#FF6B6B" : Theme.accent
                             }
@@ -2851,7 +2855,7 @@ ApplicationWindow {
                             visible: !lyricsManager.isLoading && lyricsManager.isInstrumental
 
                             Text {
-                                text: "🎷"
+                                text: ""
                                 font.pixelSize: 52
                                 Layout.alignment: Qt.AlignHCenter
                             }
@@ -2900,7 +2904,7 @@ ApplicationWindow {
                                 Button {
                                     id: closeAltBtn
                                     visible: lyricsManager.hasLyrics
-                                    text: qsTr("← Назад к тексту")
+                                    text: qsTr("Назад к тексту")
                                     onClicked: lyricsSection.showAlternatives = false
                                     contentItem: Text {
                                         text: closeAltBtn.text
@@ -2960,7 +2964,7 @@ ApplicationWindow {
 
                                 Button {
                                     id: altSearchBtn
-                                    text: qsTr("🔍 Искать")
+                                    text: qsTr("Искать")
                                     onClicked: lyricsManager.searchCustom(altArtistInput.text, altTitleInput.text)
                                     contentItem: Text {
                                         text: altSearchBtn.text
@@ -3102,7 +3106,7 @@ ApplicationWindow {
                             visible: !lyricsManager.isLoading && !lyricsManager.hasLyrics && !lyricsManager.isInstrumental && !lyricsManager.hasSearchResults && !lyricsSection.showAlternatives
 
                             Text {
-                                text: "📜"
+                                text: ""
                                 font.pixelSize: 48
                                 Layout.alignment: Qt.AlignHCenter
                             }
@@ -3179,7 +3183,7 @@ ApplicationWindow {
 
                                         Button {
                                             id: manualSearchBtn
-                                            text: qsTr("🔍 Искать")
+                                            text: qsTr("Искать")
                                             onClicked: lyricsManager.searchCustom(customArtistInput.text, customTitleInput.text)
                                             contentItem: Text {
                                                 text: manualSearchBtn.text
@@ -3206,7 +3210,7 @@ ApplicationWindow {
 
                                 Button {
                                     id: retryBtn
-                                    text: qsTr("🔄 Повторить поиск")
+                                    text: qsTr("Повторить поиск")
                                     onClicked: lyricsManager.retrySearch()
                                     contentItem: Text {
                                         text: retryBtn.text
@@ -3226,7 +3230,7 @@ ApplicationWindow {
 
                                 Button {
                                     id: pickLrcBtn
-                                    text: qsTr("📁 Выбрать .lrc файл")
+                                    text: qsTr("Выбрать .lrc файл")
                                     onClicked: lrcFileDialog.open()
                                     contentItem: Text {
                                         text: pickLrcBtn.text
@@ -3293,7 +3297,7 @@ ApplicationWindow {
                                         id: lineText
                                         anchors.centerIn: parent
                                         width: parent.width - 24
-                                        text: modelData.text !== "" ? modelData.text : "♪"
+                                        text: modelData.text !== "" ? modelData.text : ""
                                         horizontalAlignment: Text.AlignHCenter
                                         wrapMode: Text.WordWrap
                                         font.pixelSize: lineCard.isCurrent ? 20 : 15
@@ -3409,7 +3413,7 @@ ApplicationWindow {
                                             text: modelData.text
                                             font.pixelSize: Theme.fontCaption
                                             font.bold: statsManager.period === modelData.period
-                                            color: statsManager.period === modelData.period ? "#FFFFFF" : Theme.textPrimary
+                                            color: statsManager.period === modelData.period ? Theme.textOnAccent : Theme.textPrimary
                                         }
 
                                         MouseArea {
@@ -3428,7 +3432,7 @@ ApplicationWindow {
                             implicitHeight: 32
                             onClicked: clearStatsConfirmDialog.open()
                             contentItem: Text {
-                                text: qsTr("🗑️ Сбросить")
+                                text: qsTr("Сбросить")
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
@@ -3527,7 +3531,7 @@ ApplicationWindow {
                                             color: Theme.textTertiary
                                         }
                                         Text {
-                                            text: statsManager.streakDays > 0 ? qsTr("🔥 %1 %2").arg(statsManager.streakDays).arg(statsManager.streakDays === 1 ? "день" : (statsManager.streakDays < 5 ? "дня" : "дней")) : qsTr("💤 0 дней")
+                                            text: statsManager.streakDays > 0 ? qsTr("%1 %2").arg(statsManager.streakDays).arg(statsManager.streakDays === 1 ? "день" : (statsManager.streakDays < 5 ? "дня" : "дней")) : qsTr("0 дней")
                                             font.pixelSize: 18
                                             font.bold: true
                                             color: statsManager.streakDays > 0 ? "#FF9800" : Theme.textSecondary
@@ -3564,10 +3568,10 @@ ApplicationWindow {
                                             color: Theme.textTertiary
                                         }
                                         Text {
-                                            text: statsManager.favoriteTimeOfDay === "Утро" ? "🌅 Утро"
-                                                : (statsManager.favoriteTimeOfDay === "День" ? "☀️ День"
-                                                : (statsManager.favoriteTimeOfDay === "Вечер" ? "🌆 Вечер"
-                                                : (statsManager.favoriteTimeOfDay === "Ночь" ? "🌙 Ночь" : "—")))
+                                            text: statsManager.favoriteTimeOfDay === "Утро" ? qsTr("Утро")
+                                                : (statsManager.favoriteTimeOfDay === "День" ? qsTr("День")
+                                                : (statsManager.favoriteTimeOfDay === "Вечер" ? qsTr("Вечер")
+                                                : (statsManager.favoriteTimeOfDay === "Ночь" ? qsTr("Ночь") : "—")))
                                             font.pixelSize: 18
                                             font.bold: true
                                             color: Theme.textPrimary
@@ -3936,7 +3940,7 @@ ApplicationWindow {
                                                             text: modelData
                                                             font.pixelSize: Theme.fontCaption
                                                             font.bold: topSectionCard.currentTopTab === index
-                                                            color: topSectionCard.currentTopTab === index ? "#FFFFFF" : Theme.textSecondary
+                                                            color: topSectionCard.currentTopTab === index ? Theme.textOnAccent : Theme.textSecondary
                                                         }
 
                                                         MouseArea {
@@ -4008,7 +4012,7 @@ ApplicationWindow {
                                                         }
                                                         Text {
                                                             anchors.centerIn: parent
-                                                            text: "🎵"
+                                                            text: ""
                                                             font.pixelSize: 12
                                                             visible: !modelData.coverUri
                                                         }
@@ -4104,7 +4108,7 @@ ApplicationWindow {
                                                         }
                                                         Text {
                                                             anchors.centerIn: parent
-                                                            text: "👤"
+                                                            text: ""
                                                             font.pixelSize: 12
                                                             visible: !modelData.coverUri
                                                         }
@@ -4188,7 +4192,7 @@ ApplicationWindow {
                                                         }
                                                         Text {
                                                             anchors.centerIn: parent
-                                                            text: "💿"
+                                                            text: ""
                                                             font.pixelSize: 12
                                                             visible: !modelData.coverUri
                                                         }
@@ -4280,7 +4284,7 @@ ApplicationWindow {
                                     spacing: 14
 
                                     Text {
-                                        text: qsTr("🎨 Тема оформления (Material 3 Dynamic)")
+                                        text: qsTr("Тема оформления (Material 3 Dynamic)")
                                         font.pixelSize: 16
                                         font.bold: true
                                         color: Theme.textPrimary
@@ -4301,9 +4305,9 @@ ApplicationWindow {
 
                                         Repeater {
                                             model: [
-                                                { mode: "dark", label: "🌙 Тёмная" },
-                                                { mode: "light", label: "☀️ Светлая" },
-                                                { mode: "system", label: "💻 Системная" }
+                                                { mode: "dark", label: qsTr("Тёмная") },
+                                                { mode: "light", label: qsTr("Светлая") },
+                                                { mode: "system", label: qsTr("Системная") }
                                             ]
 
                                             Button {
@@ -4424,7 +4428,7 @@ ApplicationWindow {
                                     spacing: 12
 
                                     Text {
-                                        text: qsTr("📁 Музыкальная библиотека и файлы")
+                                        text: qsTr("Музыкальная библиотека и файлы")
                                         font.pixelSize: 16
                                         font.bold: true
                                         color: Theme.textPrimary
@@ -4465,7 +4469,7 @@ ApplicationWindow {
                                         Button {
                                             id: settingsRescanBtn
                                             enabled: !scanner.isScanning && folderModel.count > 0
-                                            text: qsTr("🔄 Пересканировать библиотеку")
+                                            text: qsTr("Пересканировать библиотеку")
                                             onClicked: scanner.rescanAll()
                                             contentItem: Text {
                                                 text: settingsRescanBtn.text
@@ -4486,7 +4490,7 @@ ApplicationWindow {
 
                                         Button {
                                             id: settingsOpenFileBtn
-                                            text: qsTr("🎵 Открыть аудиофайл...")
+                                            text: qsTr("Открыть аудиофайл...")
                                             onClicked: fileDialog.open()
                                             contentItem: Text {
                                                 text: settingsOpenFileBtn.text
@@ -4590,7 +4594,7 @@ ApplicationWindow {
                                                 text: modelData.text
                                                 font.pixelSize: 11
                                                 font.bold: player.crossfadeMs === modelData.val
-                                                color: player.crossfadeMs === modelData.val ? "#FFFFFF" : Theme.textSecondary
+                                                color: player.crossfadeMs === modelData.val ? Theme.textOnAccent : Theme.textSecondary
                                             }
                                         }
                                     }
@@ -4625,7 +4629,7 @@ ApplicationWindow {
                                     spacing: 2
 
                                     Text {
-                                        text: qsTr("🎚 Эквалайзер и предусиление")
+                                        text: qsTr("Эквалайзер и предусиление")
                                         font.pixelSize: 16
                                         font.bold: true
                                         color: Theme.textPrimary
@@ -4644,10 +4648,10 @@ ApplicationWindow {
                                     text: eqManager.enabled ? qsTr("ВКЛ") : qsTr("ВЫКЛ")
                                     onClicked: eqManager.enabled = !eqManager.enabled
                                     contentItem: Text {
-                                        text: eqManager.enabled ? qsTr("✓ ВКЛЮЧЁН") : qsTr("ВЫКЛЮЧЕН")
+                                        text: eqManager.enabled ? qsTr("ВКЛЮЧЁН") : qsTr("ВЫКЛЮЧЕН")
                                         font.pixelSize: 11
                                         font.bold: true
-                                        color: eqManager.enabled ? "#FFFFFF" : Theme.textSecondary
+                                        color: eqManager.enabled ? Theme.textOnAccent : Theme.textSecondary
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
@@ -4720,7 +4724,7 @@ ApplicationWindow {
                                                 text: modelData
                                                 font.pixelSize: 11
                                                 font.bold: eqManager.currentPreset === modelData
-                                                color: eqManager.currentPreset === modelData ? "#FFFFFF" : Theme.textSecondary
+                                                color: eqManager.currentPreset === modelData ? Theme.textOnAccent : Theme.textSecondary
                                             }
                                         }
                                     }
@@ -4778,7 +4782,7 @@ ApplicationWindow {
                                                 width: 14
                                                 height: 14
                                                 radius: 7
-                                                color: bandSlider.hovered ? "#FFFFFF" : Theme.accent
+                                                color: bandSlider.hovered ? Theme.textOnAccent : Theme.accent
                                             }
                                         }
 
@@ -5015,7 +5019,7 @@ ApplicationWindow {
 
                                                 Text {
                                                     anchors.centerIn: parent
-                                                    text: index === 0 ? "✨" : (index === 1 ? "🎵" : (index === 2 ? "🎧" : "💿"))
+                                                    text: index === 0 ? "" : (index === 1 ? "" : (index === 2 ? "" : ""))
                                                     font.pixelSize: 12
                                                     visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
                                                     color: Theme.textTertiary
@@ -5041,7 +5045,7 @@ ApplicationWindow {
                                             Text {
                                                 id: dailyTagText2
                                                 anchors.centerIn: parent
-                                                text: qsTr("✨ ПЕРСОНАЛЬНЫЙ МИКС")
+                                                text: qsTr("ПЕРСОНАЛЬНЫЙ МИКС")
                                                 font.pixelSize: 10
                                                 font.bold: true
                                                 color: Theme.accent
@@ -5078,13 +5082,13 @@ ApplicationWindow {
                                 spacing: 8
 
                                 Button {
-                                    text: qsTr("▶ Слушать всё")
+                                    text: qsTr("Слушать всё")
                                     onClicked: playlistManager.playDailyPlaylist(player)
                                     contentItem: Text {
-                                        text: qsTr("▶ Слушать всё")
+                                        text: qsTr("Слушать всё")
                                         font.pixelSize: Theme.fontCaption
                                         font.bold: true
-                                        color: "#FFFFFF"
+                                        color: Theme.textOnAccent
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
@@ -5097,12 +5101,12 @@ ApplicationWindow {
                                 }
 
                                 Button {
-                                    text: "🔀"
+                                    text: ""
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Перемешать и слушать")
                                     onClicked: playlistManager.shuffleDailyPlaylist(player)
                                     contentItem: Text {
-                                        text: "🔀"
+                                        text: ""
                                         font.pixelSize: 14
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
@@ -5117,17 +5121,17 @@ ApplicationWindow {
                                 }
 
                                 Button {
-                                    text: qsTr("💾 Сохранить копию")
+                                    text: qsTr("Сохранить копию")
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Сохранить в ваши плейлисты")
                                     onClicked: {
                                         if (playlistManager.saveDailyPlaylistCopy()) {
-                                            dailyPlaylistSection.statusMessage = qsTr("✓ Копия сохранена в ваши плейлисты!");
+                                            dailyPlaylistSection.statusMessage = qsTr("Копия сохранена в ваши плейлисты!");
                                             statusTimer.restart();
                                         }
                                     }
                                     contentItem: Text {
-                                        text: qsTr("💾 Сохранить копию")
+                                        text: qsTr("Сохранить копию")
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.textPrimary
                                         horizontalAlignment: Text.AlignHCenter
@@ -5143,16 +5147,16 @@ ApplicationWindow {
                                 }
 
                                 Button {
-                                    text: "🔄"
+                                    text: ""
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Сгенерировать новый набор на сегодня")
                                     onClicked: {
                                         playlistManager.refreshDailyPlaylist(true);
-                                        dailyPlaylistSection.statusMessage = qsTr("✓ Плейлист дня обновлён новым миксом!");
+                                        dailyPlaylistSection.statusMessage = qsTr("Плейлист дня обновлён новым миксом!");
                                         statusTimer.restart();
                                     }
                                     contentItem: Text {
-                                        text: "🔄"
+                                        text: ""
                                         font.pixelSize: 14
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
@@ -5167,7 +5171,7 @@ ApplicationWindow {
                                 }
 
                                 Button {
-                                    text: qsTr("📤 Экспорт")
+                                    text: qsTr("Экспорт")
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Экспортировать в файл .m3u8")
                                     onClicked: {
@@ -5176,7 +5180,7 @@ ApplicationWindow {
                                         exportPlaylistDialog.open();
                                     }
                                     contentItem: Text {
-                                        text: qsTr("📤 Экспорт")
+                                        text: qsTr("Экспорт")
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.textPrimary
                                         horizontalAlignment: Text.AlignHCenter
@@ -5192,12 +5196,12 @@ ApplicationWindow {
                                 }
 
                                 Button {
-                                    text: qsTr("📥 Импорт")
+                                    text: qsTr("Импорт")
                                     ToolTip.visible: hovered
                                     ToolTip.text: qsTr("Импортировать плейлист из файла .m3u8 / .m3u")
                                     onClicked: importPlaylistDialog.open()
                                     contentItem: Text {
-                                        text: qsTr("📥 Импорт")
+                                        text: qsTr("Импорт")
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.textPrimary
                                         horizontalAlignment: Text.AlignHCenter
@@ -5307,7 +5311,7 @@ ApplicationWindow {
 
                                     Text {
                                         anchors.centerIn: parent
-                                        text: "♪"
+                                        text: ""
                                         font.pixelSize: 15
                                         color: Theme.textTertiary
                                         visible: !modelData.coverUri
@@ -5356,10 +5360,10 @@ ApplicationWindow {
                                         id: reasonBadgeText
                                         anchors.centerIn: parent
                                         text: {
-                                            if (modelData.reason === "Любимое") return "💜 " + modelData.reason;
-                                            if (modelData.reason === "Давно не слушали") return "⏳ " + modelData.reason;
-                                            if (modelData.reason === "Новое по вкусам") return "✨ " + modelData.reason;
-                                            return "🎲 " + modelData.reason;
+                                            if (modelData.reason === "Любимое") return modelData.reason;
+                                            if (modelData.reason === "Давно не слушали") return " " + modelData.reason;
+                                            if (modelData.reason === "Новое по вкусам") return " " + modelData.reason;
+                                            return modelData.reason;
                                         }
                                         font.pixelSize: 10
                                         font.bold: true
@@ -5374,7 +5378,7 @@ ApplicationWindow {
 
                                 // Оценка (лайк/дизлайк) если есть
                                 Text {
-                                    text: modelData.rating === 1 ? "❤️" : (modelData.rating === -1 ? "👎" : "")
+                                    text: modelData.rating === 1 ? qsTr("Нравится") : (modelData.rating === -1 ? qsTr("Не нравится") : "")
                                     font.pixelSize: 12
                                     visible: modelData.rating !== 0
                                 }
@@ -5428,7 +5432,7 @@ ApplicationWindow {
                         // Кнопки воспроизведения
                         Button {
                             visible: favoriteTrackModel.count > 0
-                            text: qsTr("▶ Слушать всё")
+                            text: qsTr("Слушать всё")
                             onClicked: {
                                 var list = favoriteTrackModel.getAllTracksAsList();
                                 if (list.length > 0) {
@@ -5440,10 +5444,10 @@ ApplicationWindow {
                                 }
                             }
                             contentItem: Text {
-                                text: qsTr("▶ Слушать всё")
+                                text: qsTr("Слушать всё")
                                 font.pixelSize: Theme.fontCaption
                                 font.bold: true
-                                color: "#FFFFFF"
+                                color: Theme.textOnAccent
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -5457,7 +5461,7 @@ ApplicationWindow {
 
                         Button {
                             visible: favoriteTrackModel.count > 0
-                            text: "🔀"
+                            text: ""
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Перемешать избранное")
                             onClicked: {
@@ -5477,7 +5481,7 @@ ApplicationWindow {
                                 }
                             }
                             contentItem: Text {
-                                text: "🔀"
+                                text: ""
                                 font.pixelSize: 14
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
@@ -5504,7 +5508,7 @@ ApplicationWindow {
                             visible: favoriteTrackModel.count === 0
 
                             Text {
-                                text: "🤍"
+                                text: ""
                                 font.pixelSize: 48
                                 Layout.alignment: Qt.AlignHCenter
                             }
@@ -5518,7 +5522,7 @@ ApplicationWindow {
                             }
 
                             Text {
-                                text: qsTr("Нажимайте на сердечко ❤️ у любых треков, чтобы добавлять их сюда")
+                                text: qsTr("Нажимайте на сердечко у любых треков, чтобы добавлять их сюда")
                                 font.pixelSize: Theme.fontBody
                                 color: Theme.textSecondary
                                 Layout.alignment: Qt.AlignHCenter
@@ -5584,7 +5588,7 @@ ApplicationWindow {
 
                                         Text {
                                             anchors.centerIn: parent
-                                            text: "♪"
+                                            text: ""
                                             font.pixelSize: 15
                                             color: Theme.textTertiary
                                             visible: !model.coverUri
@@ -5622,7 +5626,7 @@ ApplicationWindow {
                                         ToolTip.text: qsTr("Удалить из избранного")
                                         onClicked: favoriteTrackModel.setTrackRating(model.id, 0)
                                         contentItem: Text {
-                                            text: "❤️"
+                                            text: ""
                                             font.pixelSize: 13
                                             horizontalAlignment: Text.AlignHCenter
                                             verticalAlignment: Text.AlignVCenter
@@ -5812,7 +5816,7 @@ ApplicationWindow {
                                 width: positionSlider.pressed ? 16 : (positionSlider.hovered ? 14 : 10)
                                 height: width
                                 radius: width / 2
-                                color: (positionSlider.hovered || positionSlider.pressed) ? "#FFFFFF" : Theme.accent
+                                color: (positionSlider.hovered || positionSlider.pressed) ? Theme.textOnAccent : Theme.accent
                                 border.color: Theme.accent
                                 border.width: positionSlider.pressed ? 2 : 0
 
@@ -5864,7 +5868,7 @@ ApplicationWindow {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "♪"
+                                text: ""
                                 font.pixelSize: 14
                                 visible: !player.hasCover
                                 color: Theme.textTertiary
@@ -5903,11 +5907,11 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: player.currentTrackRating === 1 ? qsTr("Вам нравится этот трек") : qsTr("Нравится")
                             onClicked: player.toggleLike()
-                            contentItem: Text {
-                                text: player.currentTrackRating === 1 ? "❤️" : "🤍"
-                                font.pixelSize: 13
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: AppIcon {
+                                name: player.currentTrackRating === 1 ? "favorite" : "favorite_border"
+                                implicitWidth: 16
+                                implicitHeight: 16
+                                iconColor: player.currentTrackRating === 1 ? Theme.primary : Theme.textSecondary
                             }
                             background: Rectangle {
                                 radius: 14
@@ -5927,12 +5931,11 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: player.currentTrackRating === -1 ? qsTr("Вам не нравится этот трек") : qsTr("Не нравится")
                             onClicked: player.toggleDislike()
-                            contentItem: Text {
-                                text: "👎"
-                                font.pixelSize: 12
-                                color: player.currentTrackRating === -1 ? "#E57373" : (dislikeBtn.hovered ? Theme.textPrimary : Theme.textTertiary)
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: AppIcon {
+                                name: "thumb_down"
+                                implicitWidth: 16
+                                implicitHeight: 16
+                                iconColor: player.currentTrackRating === -1 ? "#E57373" : (dislikeBtn.hovered ? Theme.textPrimary : Theme.textTertiary)
                             }
                             background: Rectangle {
                                 radius: 14
@@ -5955,12 +5958,11 @@ ApplicationWindow {
                         ToolTip.text: player.shuffle ? qsTr("Перемешивание: включено") : qsTr("Перемешивание: выключено")
                         onClicked: player.toggleShuffle()
 
-                        contentItem: Text {
-                            text: "🔀"
-                            font.pixelSize: 14
-                            color: player.shuffle ? Theme.accent : (shuffleBtn.hovered ? "#FFFFFF" : Theme.textTertiary)
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: AppIcon {
+                            name: "shuffle"
+                            implicitWidth: 18
+                            implicitHeight: 18
+                            iconColor: player.shuffle ? Theme.accent : (shuffleBtn.hovered ? Theme.textOnAccent : Theme.textTertiary)
                         }
 
                         background: Rectangle {
@@ -5984,12 +5986,11 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Предыдущий трек")
                         onClicked: player.playPrevious()
 
-                        contentItem: Text {
-                            text: "⏮"
-                            font.pixelSize: 15
-                            color: prevBtn.enabled ? (prevBtn.hovered ? "#FFFFFF" : Theme.textPrimary) : Theme.textTertiary
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: AppIcon {
+                            name: "skip_previous"
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            iconColor: prevBtn.enabled ? (prevBtn.hovered ? Theme.textOnAccent : Theme.textPrimary) : Theme.textTertiary
                         }
 
                         background: Rectangle {
@@ -6015,12 +6016,11 @@ ApplicationWindow {
                             }
                         }
 
-                        contentItem: Text {
-                            text: player.isPlaying ? "❚❚" : "▶"
-                            font.pixelSize: 16
-                            color: (player.hasTrack || trackModel.count > 0) ? "#FFFFFF" : Theme.textTertiary
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: AppIcon {
+                            name: player.isPlaying ? "pause" : "play_arrow"
+                            implicitWidth: 22
+                            implicitHeight: 22
+                            iconColor: (player.hasTrack || trackModel.count > 0) ? Theme.textOnAccent : Theme.textTertiary
                         }
 
                         background: Rectangle {
@@ -6042,12 +6042,11 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Следующий трек")
                         onClicked: player.playNext()
 
-                        contentItem: Text {
-                            text: "⏭"
-                            font.pixelSize: 15
-                            color: nextBtn.enabled ? (nextBtn.hovered ? "#FFFFFF" : Theme.textPrimary) : Theme.textTertiary
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: AppIcon {
+                            name: "skip_next"
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            iconColor: nextBtn.enabled ? (nextBtn.hovered ? Theme.textOnAccent : Theme.textPrimary) : Theme.textTertiary
                         }
 
                         background: Rectangle {
@@ -6064,9 +6063,11 @@ ApplicationWindow {
                         Layout.preferredWidth: 215
                         spacing: 8
 
-                        Text {
-                            text: player.volume === 0 ? "🔇" : (player.volume < 0.5 ? "🔉" : "🔊")
-                            font.pixelSize: 13
+                        AppIcon {
+                            name: player.volume === 0 ? "volume_off" : "volume_up"
+                            implicitWidth: 18
+                            implicitHeight: 18
+                            iconColor: Theme.textSecondary
                         }
 
                         // Кнопка быстрого перехода к тексту в мини-плеере
@@ -6079,12 +6080,11 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Текст песни")
                             onClicked: root.currentSection = (root.currentSection === 4 ? 0 : 4)
-                            contentItem: Text {
-                                text: "🎤"
-                                font.pixelSize: 13
-                                color: root.currentSection === 4 ? Theme.accent : (miniLyricsBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: AppIcon {
+                                name: "lyrics"
+                                implicitWidth: 16
+                                implicitHeight: 16
+                                iconColor: root.currentSection === 4 ? Theme.accent : (miniLyricsBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
                             }
                             background: Rectangle {
                                 radius: 14
@@ -6103,12 +6103,11 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Компактный мини-плеер (Ctrl+M)")
                             onClicked: root.toggleMiniPlayer()
-                            contentItem: Text {
-                                text: "🗗"
-                                font.pixelSize: 13
-                                color: miniPlayerToggleBtn.hovered ? Theme.textPrimary : Theme.textSecondary
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: AppIcon {
+                                name: "expand"
+                                implicitWidth: 16
+                                implicitHeight: 16
+                                iconColor: miniPlayerToggleBtn.hovered ? Theme.textPrimary : Theme.textSecondary
                             }
                             background: Rectangle {
                                 radius: 14
@@ -6170,7 +6169,7 @@ ApplicationWindow {
                                 width: volumeSlider.pressed ? 14 : (volumeSlider.hovered ? 12 : 10)
                                 height: width
                                 radius: width / 2
-                                color: (volumeSlider.hovered || volumeSlider.pressed) ? "#FFFFFF" : Theme.accent
+                                color: (volumeSlider.hovered || volumeSlider.pressed) ? Theme.textOnAccent : Theme.accent
                                 border.color: Theme.accent
                                 border.width: volumeSlider.pressed ? 2 : 0
 
@@ -6249,7 +6248,7 @@ ApplicationWindow {
                     }
                     Text {
                         anchors.centerIn: parent
-                        text: "🎵"
+                        text: ""
                         font.pixelSize: 22
                         visible: !player.hasCover || !miniCoverImg.visible
                     }
@@ -6280,16 +6279,15 @@ ApplicationWindow {
 
                 // Кнопка разворачивания обратно в полноразмерное окно
                 Button {
-                    text: "⤢"
+                    text: ""
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Развернуть в обычный размер (Ctrl+M)")
                     onClicked: root.toggleMiniPlayer()
-                    contentItem: Text {
-                        text: "⤢"
-                        font.pixelSize: 15
-                        color: parent.hovered ? Theme.accent : Theme.textSecondary
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                    contentItem: AppIcon {
+                        name: "expand"
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        iconColor: parent.hovered ? Theme.accent : Theme.textSecondary
                     }
                     background: Rectangle {
                         implicitWidth: 30
@@ -6306,23 +6304,23 @@ ApplicationWindow {
                 spacing: 8
 
                 Button {
-                    text: "⏮"
+                    text: ""
                     onClicked: player.playPrevious()
-                    contentItem: Text { text: "⏮"; font.pixelSize: 12; color: Theme.textPrimary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: AppIcon { name: "skip_previous"; implicitWidth: 16; implicitHeight: 16; iconColor: Theme.textPrimary }
                     background: Rectangle { implicitWidth: 28; implicitHeight: 28; radius: 14; color: parent.hovered ? Theme.surfaceHover : "transparent" }
                 }
 
                 Button {
-                    text: player.isPlaying ? "⏸" : "▶"
+                    text: player.isPlaying ? "" : ""
                     onClicked: player.togglePlayPause()
-                    contentItem: Text { text: player.isPlaying ? "⏸" : "▶"; font.pixelSize: 14; color: "#FFFFFF"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: AppIcon { name: player.isPlaying ? "pause" : "play_arrow"; implicitWidth: 16; implicitHeight: 16; iconColor: Theme.textOnAccent }
                     background: Rectangle { implicitWidth: 30; implicitHeight: 30; radius: 15; color: Theme.accent }
                 }
 
                 Button {
-                    text: "⏭"
+                    text: ""
                     onClicked: player.playNext()
-                    contentItem: Text { text: "⏭"; font.pixelSize: 12; color: Theme.textPrimary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: AppIcon { name: "skip_next"; implicitWidth: 16; implicitHeight: 16; iconColor: Theme.textPrimary }
                     background: Rectangle { implicitWidth: 28; implicitHeight: 28; radius: 14; color: parent.hovered ? Theme.surfaceHover : "transparent" }
                 }
 
@@ -6404,7 +6402,7 @@ ApplicationWindow {
 
                 Text {
                     anchors.centerIn: parent
-                    text: "🎵"
+                    text: ""
                     font.pixelSize: 40
                 }
             }

@@ -127,12 +127,45 @@ qt_add_qml_module(MusicPlayer
         src/paletteextractor.cpp
     QML_FILES
         qml/Theme.qml
+        qml/AppIcon.qml
         qml/Main.qml
     RESOURCES
         resources/icon.jpg
         resources/app_icon.png
         resources/icon.png
         resources/icon.ico
+        resources/icons/add.svg
+        resources/icons/album.svg
+        resources/icons/audio_file.svg
+        resources/icons/auto_awesome.svg
+        resources/icons/bar_chart.svg
+        resources/icons/dark_mode.svg
+        resources/icons/delete.svg
+        resources/icons/devices.svg
+        resources/icons/download.svg
+        resources/icons/expand.svg
+        resources/icons/favorite.svg
+        resources/icons/favorite_border.svg
+        resources/icons/folder.svg
+        resources/icons/light_mode.svg
+        resources/icons/lyrics.svg
+        resources/icons/music_note.svg
+        resources/icons/pause.svg
+        resources/icons/person.svg
+        resources/icons/play_arrow.svg
+        resources/icons/refresh.svg
+        resources/icons/repeat.svg
+        resources/icons/repeat_one.svg
+        resources/icons/save.svg
+        resources/icons/search.svg
+        resources/icons/settings.svg
+        resources/icons/shuffle.svg
+        resources/icons/skip_next.svg
+        resources/icons/skip_previous.svg
+        resources/icons/thumb_down.svg
+        resources/icons/upload.svg
+        resources/icons/volume_off.svg
+        resources/icons/volume_up.svg
 )
 
 # Линковка зависимостей Qt и TagLib
