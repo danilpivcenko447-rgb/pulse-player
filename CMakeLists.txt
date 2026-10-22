@@ -39,12 +39,20 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(taglib)
 
 # Исполняемый файл приложения
-qt_add_executable(MusicPlayer
+set(APP_SOURCES
     src/main.cpp
+)
+if(WIN32)
+    list(APPEND APP_SOURCES resources/app.rc)
+endif()
+
+qt_add_executable(MusicPlayer
+    ${APP_SOURCES}
 )
 
 target_include_directories(MusicPlayer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/resources
     ${taglib_SOURCE_DIR}
     ${taglib_SOURCE_DIR}/taglib
     ${taglib_SOURCE_DIR}/taglib/toolkit
@@ -123,6 +131,8 @@ qt_add_qml_module(MusicPlayer
     RESOURCES
         resources/icon.jpg
         resources/app_icon.png
+        resources/icon.png
+        resources/icon.ico
 )
 
 # Линковка зависимостей Qt и TagLib

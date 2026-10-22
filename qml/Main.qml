@@ -84,6 +84,7 @@ ApplicationWindow {
     Platform.SystemTrayIcon {
         id: trayIcon
         visible: true
+        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icon.png"
         tooltip: player.hasTrack ? (player.trackTitle + " — " + player.artist) : qsTr("Music Player")
 
         menu: Platform.Menu {
@@ -980,7 +981,7 @@ ApplicationWindow {
 
                 Image {
                     id: appTitleIcon
-                    source: "qrc:/qt/qml/MusicPlayer/resources/app_icon.png"
+                    source: "qrc:/qt/qml/MusicPlayer/resources/icon.png"
                     Layout.preferredWidth: 26
                     Layout.preferredHeight: 26
                     fillMode: Image.PreserveAspectFit

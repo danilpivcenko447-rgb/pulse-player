@@ -39,18 +39,21 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     
-    // Установка иконки приложения
-    QIcon appIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/app_icon.png"));
-    if (appIcon.isNull()) {
+    // Установка иконки приложения (для окна и панели задач)
+    QIcon appIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/icon.ico"));
+    if (appIcon.isNull() || appIcon.availableSizes().isEmpty()) {
+        appIcon = QIcon(QStringLiteral("resources/icon.ico"));
+    }
+    if (appIcon.isNull() || appIcon.availableSizes().isEmpty()) {
+        appIcon = QIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/icon.png"));
+    }
+    if (appIcon.isNull() || appIcon.availableSizes().isEmpty()) {
+        appIcon = QIcon(QStringLiteral("resources/icon.png"));
+    }
+    if (appIcon.isNull() || appIcon.availableSizes().isEmpty()) {
         appIcon = QIcon(QStringLiteral("resources/app_icon.png"));
     }
-    if (appIcon.isNull()) {
-        appIcon = QIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/icon.jpg"));
-    }
-    if (appIcon.isNull()) {
-        appIcon = QIcon(QStringLiteral("resources/icon.jpg"));
-    }
-    if (appIcon.isNull()) {
+    if (appIcon.isNull() || appIcon.availableSizes().isEmpty()) {
         appIcon = createAppIcon();
     }
     app.setWindowIcon(appIcon);
