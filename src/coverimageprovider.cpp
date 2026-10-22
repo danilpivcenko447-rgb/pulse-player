@@ -27,19 +27,19 @@ QImage CoverImageProvider::requestImage(const QString &id, QSize *size, const QS
     QString filePath = cleanId;
 
     // Если передан только хэш или имя файла без пути — ищем в папке кэша
-    if (!QFileInfo::exists(filePath)) {
+    if (!QFileInfo::exists(filePath) || QFileInfo(filePath).size() == 0) {
         const QString fromCache = QDir(DatabaseManager::instance().coverCacheDirectory()).filePath(cleanId);
-        if (QFileInfo::exists(fromCache)) {
+        if (QFileInfo::exists(fromCache) && QFileInfo(fromCache).size() > 0) {
             filePath = fromCache;
         } else if (!cleanId.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive)) {
             const QString withExt = fromCache + QStringLiteral(".jpg");
-            if (QFileInfo::exists(withExt)) {
+            if (QFileInfo::exists(withExt) && QFileInfo(withExt).size() > 0) {
                 filePath = withExt;
             }
         }
     }
 
-    if (!QFileInfo::exists(filePath)) {
+    if (!QFileInfo::exists(filePath) || QFileInfo(filePath).size() == 0) {
         return QImage();
     }
 

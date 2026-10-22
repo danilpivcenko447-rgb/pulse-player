@@ -67,14 +67,17 @@ target_compile_definitions(MusicPlayer PRIVATE
 
 # Строгие предупреждения компилятора для нашего кода
 if(MSVC)
-    target_compile_options(MusicPlayer PRIVATE /W4)
+    target_compile_options(MusicPlayer PRIVATE /W4 /bigobj)
 else()
-    target_compile_options(MusicPlayer PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(MusicPlayer PRIVATE -Wall -Wextra -Wpedantic -Wa,-mbig-obj)
 endif()
 
 # Настройка свойств QML файлов (Theme.qml - синглтон)
 set_source_files_properties(qml/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
+)
+set_source_files_properties(qml/Main.qml PROPERTIES
+    QT_QML_SKIP_CACHEGEN TRUE
 )
 
 # Регистрация модуля QML, исходников C++ и ресурсов
@@ -128,8 +131,8 @@ target_link_libraries(MusicPlayer PRIVATE
     tag
 )
 
-# Для Windows: скрываем консольное окно в Release-сборке
-if(WIN32 AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+# Для Windows: скрываем консольное окно при запуске приложения
+if(WIN32)
     set_property(TARGET MusicPlayer PROPERTY WIN32_EXECUTABLE TRUE)
 endif()
 

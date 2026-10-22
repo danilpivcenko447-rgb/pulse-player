@@ -230,7 +230,7 @@ ApplicationWindow {
     EqualizerManager {
         id: eqManager
         onPreampFactorChanged: (factor) => player.setPreampFactor(factor)
-        Component.onCompleted: player.setPreampFactor(effectivePreampFactor())
+        Component.onCompleted: player.setPreampFactor(eqManager.effectivePreampFactor())
     }
 
     Connections {
@@ -420,7 +420,6 @@ ApplicationWindow {
 
         MenuSeparator {
             contentItem: Rectangle {
-                implicitWidth: parent.width
                 implicitHeight: 1
                 color: Theme.divider
             }
@@ -438,7 +437,6 @@ ApplicationWindow {
 
         MenuSeparator {
             contentItem: Rectangle {
-                implicitWidth: parent.width
                 implicitHeight: 1
                 color: Theme.divider
             }
@@ -863,7 +861,7 @@ ApplicationWindow {
 
             Text {
                 text: qsTr("Очистить историю?")
-                font.pixelSize: Theme.fontHeading
+                font.pixelSize: Theme.fontHeader
                 font.bold: true
                 color: Theme.textPrimary
             }
@@ -1495,7 +1493,7 @@ ApplicationWindow {
                                 }
 
                                 Text {
-                                    text: qsTr("%1 треков • %2 • Обновляется ежедневно").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
+                                    text: qsTr("%1 треков • %2").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.textSecondary
                                     elide: Text.ElideRight
@@ -1662,24 +1660,26 @@ ApplicationWindow {
                                     color: Theme.surfaceVariant
                                     clip: true
 
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: model.coverUri === ""
-                                        text: "♪"
-                                        font.pixelSize: 16
-                                        color: Theme.textTertiary
-                                    }
-
                                     Image {
+                                        id: trackThumbImg
                                         anchors.fill: parent
-                                        source: model.coverUri
-                                        visible: model.coverUri !== ""
+                                        source: model.coverUri || ""
+                                        visible: status === Image.Ready
                                         fillMode: Image.PreserveAspectCrop
                                         smooth: true
+                                        mipmap: true
                                         asynchronous: true
                                         cache: true
                                         sourceSize.width: 76
                                         sourceSize.height: 76
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: !trackThumbImg.visible
+                                        text: "♪"
+                                        font.pixelSize: 16
+                                        color: Theme.textTertiary
                                     }
                                 }
 
@@ -2461,14 +2461,19 @@ ApplicationWindow {
                             clip: true
 
                             Image {
+                                id: bottomCoverImg
                                 anchors.fill: parent
                                 source: player.coverArtUrl
-                                visible: player.hasCover
+                                visible: player.hasCover && status === Image.Ready
                                 fillMode: Image.PreserveAspectCrop
+                                smooth: true
+                                mipmap: true
+                                sourceSize.width: 104
+                                sourceSize.height: 104
                             }
                             Text {
                                 anchors.centerIn: parent
-                                visible: !player.hasCover
+                                visible: !player.hasCover || !bottomCoverImg.visible
                                 text: "♪"
                                 font.pixelSize: 22
                                 color: Theme.textTertiary
@@ -4353,32 +4358,35 @@ ApplicationWindow {
                                 color: Theme.textPrimary
                             }
 
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 12
+                                spacing: 10
 
-                                ColumnLayout {
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    spacing: 4
+                                    spacing: 8
 
                                     Text {
                                         text: qsTr("Плавный переход между треками (Crossfade)")
                                         font.pixelSize: Theme.fontBody
                                         font.bold: true
                                         color: Theme.textPrimary
+                                        Layout.fillWidth: true
                                     }
 
                                     Text {
                                         text: player.crossfadeMs === 0
-                                            ? qsTr("Мягкое затухание/нарастание (180 мс) без щелчков")
-                                            : qsTr("Плавное угасание и наложение треков: %1 сек").arg(player.crossfadeMs / 1000)
+                                            ? qsTr("Выкл (мягко 180 мс)")
+                                            : qsTr("Активен: %1 сек").arg(player.crossfadeMs / 1000)
                                         font.pixelSize: Theme.fontCaption
+                                        font.bold: true
                                         color: Theme.accent
                                     }
                                 }
 
-                                RowLayout {
-                                    spacing: 6
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
 
                                     Repeater {
                                         model: [
@@ -4390,7 +4398,7 @@ ApplicationWindow {
                                         ]
 
                                         delegate: Rectangle {
-                                            width: 58
+                                            width: 64
                                             height: 30
                                             radius: Theme.radiusSmall
                                             color: player.crossfadeMs === modelData.val ? Theme.accent : (cfMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
@@ -6057,16 +6065,21 @@ ApplicationWindow {
                     clip: true
 
                     Image {
+                        id: miniCoverImg
                         anchors.fill: parent
-                        source: player.coverUri
+                        source: player.coverArtUrl
                         fillMode: Image.PreserveAspectCrop
-                        visible: player.hasCover
+                        smooth: true
+                        mipmap: true
+                        sourceSize.width: 96
+                        sourceSize.height: 96
+                        visible: player.hasCover && status === Image.Ready
                     }
                     Text {
                         anchors.centerIn: parent
                         text: "🎵"
                         font.pixelSize: 22
-                        visible: !player.hasCover
+                        visible: !player.hasCover || !miniCoverImg.visible
                     }
                 }
 

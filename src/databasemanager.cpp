@@ -250,7 +250,7 @@ QString DatabaseManager::saveCoverThumbnail(const QString &albumKey, const QByte
     );
 
     const QString destPath = QDir(m_coverCacheDir).filePath(hash + QStringLiteral(".jpg"));
-    if (QFileInfo::exists(destPath)) {
+    if (QFileInfo::exists(destPath) && QFileInfo(destPath).size() > 0) {
         return destPath;
     }
 

@@ -43,7 +43,7 @@ public:
     Q_INVOKABLE void resetToFlat();
 
     // Линейный коэффициент предусиления для регулировки громкости в AudioPlayer
-    double effectivePreampFactor() const;
+    Q_INVOKABLE double effectivePreampFactor() const;
 
 signals:
     void enabledChanged();
