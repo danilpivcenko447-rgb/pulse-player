@@ -6,6 +6,7 @@
 #include <QIcon>
 #include "databasemanager.h"
 #include "coverimageprovider.h"
+#include "paletteextractor.h"
 
 static QIcon createAppIcon()
 {
@@ -38,8 +39,14 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     
-    // Установка иконки приложения из docs/ref/icon.jpg
-    QIcon appIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/icon.jpg"));
+    // Установка иконки приложения
+    QIcon appIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/app_icon.png"));
+    if (appIcon.isNull()) {
+        appIcon = QIcon(QStringLiteral("resources/app_icon.png"));
+    }
+    if (appIcon.isNull()) {
+        appIcon = QIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/icon.jpg"));
+    }
     if (appIcon.isNull()) {
         appIcon = QIcon(QStringLiteral("resources/icon.jpg"));
     }
@@ -50,6 +57,12 @@ int main(int argc, char *argv[])
 
     QCoreApplication::setOrganizationName(QStringLiteral("MusicPlayer"));
     QCoreApplication::setApplicationName(QStringLiteral("MusicPlayer"));
+
+    // Инициализация менеджера динамической палитры Material 3
+    auto *palette = PaletteExtractor::instance();
+    if (!palette) {
+        palette = new PaletteExtractor(&app);
+    }
 
     // Инициализация базы данных SQLite
     if (!DatabaseManager::instance().init()) {

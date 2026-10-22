@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Test Core Sql Network Multimedia)
+find_package(Qt6 REQUIRED COMPONENTS Test Core Sql Network Multimedia Gui)
 
 set(TEST_COMMON_INCLUDES
     ${CMAKE_SOURCE_DIR}/src
@@ -33,6 +33,7 @@ function(add_player_test TEST_NAME)
         Qt6::Sql
         Qt6::Network
         Qt6::Multimedia
+        Qt6::Gui
         tag
     )
     add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
@@ -88,4 +89,10 @@ add_player_test(test_daily_playlist
     test_daily_playlist.cpp
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/dailyplaylistgenerator.cpp
+)
+
+# 8. Тесты палитры Material 3 и модели HCT
+add_player_test(test_palette
+    test_palette.cpp
+    ${CMAKE_SOURCE_DIR}/src/paletteextractor.cpp
 )

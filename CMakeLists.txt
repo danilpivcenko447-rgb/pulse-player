@@ -75,6 +75,7 @@ endif()
 # Настройка свойств QML файлов (Theme.qml - синглтон)
 set_source_files_properties(qml/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
+    QT_QML_SKIP_CACHEGEN TRUE
 )
 set_source_files_properties(qml/Main.qml PROPERTIES
     QT_QML_SKIP_CACHEGEN TRUE
@@ -114,11 +115,14 @@ qt_add_qml_module(MusicPlayer
         src/playlistmanager.cpp
         src/equalizermanager.h
         src/equalizermanager.cpp
+        src/paletteextractor.h
+        src/paletteextractor.cpp
     QML_FILES
         qml/Theme.qml
         qml/Main.qml
     RESOURCES
         resources/icon.jpg
+        resources/app_icon.png
 )
 
 # Линковка зависимостей Qt и TagLib

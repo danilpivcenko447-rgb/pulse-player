@@ -10,8 +10,8 @@ ApplicationWindow {
 
     width: 1060
     height: 700
-    minimumWidth: isMiniPlayer ? 320 : 960
-    minimumHeight: isMiniPlayer ? 100 : 600
+    minimumWidth: isMiniPlayer ? 320 : 1024
+    minimumHeight: isMiniPlayer ? 100 : 680
     flags: isMiniPlayer ? (Qt.Window | Qt.WindowStaysOnTopHint) : Qt.Window
     visible: true
     title: qsTr("Music Player")
@@ -66,6 +66,18 @@ ApplicationWindow {
 
     AudioPlayer {
         id: player
+    }
+
+    // Автоматическая адаптация палитры Material 3 под обложку текущего трека
+    Connections {
+        target: player
+        function onCoverArtUrlChanged() {
+            if (player.hasCover && player.coverArtUrl !== "") {
+                PaletteExtractor.extractFromUrl(player.coverArtUrl);
+            } else {
+                PaletteExtractor.resetToDefault();
+            }
+        }
     }
 
     // ================== ИКОНКА В СИСТЕМНОМ ТРЕЕ WINDOWS ==================
@@ -962,12 +974,28 @@ ApplicationWindow {
             Layout.fillWidth: true
             spacing: 12
 
-            Text {
-                id: topBarAppTitle
-                text: qsTr("Music Player")
-                font.pixelSize: Theme.fontTitle
-                font.bold: true
-                color: Theme.textPrimary
+            RowLayout {
+                spacing: 8
+                Layout.alignment: Qt.AlignVCenter
+
+                Image {
+                    id: appTitleIcon
+                    source: "qrc:/qt/qml/MusicPlayer/resources/app_icon.png"
+                    Layout.preferredWidth: 26
+                    Layout.preferredHeight: 26
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
+                }
+
+                Text {
+                    id: topBarAppTitle
+                    text: qsTr("Music Player")
+                    font.pixelSize: Theme.fontTitle
+                    font.bold: true
+                    color: Theme.textPrimary
+                    Layout.alignment: Qt.AlignVCenter
+                }
             }
 
             // Глобальный хоткей Ctrl+F для быстрого перехода к поиску
@@ -4235,7 +4263,151 @@ ApplicationWindow {
                             width: settingsFlickable.width - (settingsScrollBar.visible ? 16 : 0)
                             spacing: 16
 
-                    // Карточка: Управление библиотекой и папки
+                            // Карточка: Тема оформления и палитра Material 3
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: appearanceSettingsCol.implicitHeight + 28
+                                radius: Theme.radiusLarge
+                                color: Theme.surfaceVariant
+                                border.color: Theme.borderLight
+
+                                ColumnLayout {
+                                    id: appearanceSettingsCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 14
+                                    spacing: 14
+
+                                    Text {
+                                        text: qsTr("🎨 Тема оформления (Material 3 Dynamic)")
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Text {
+                                        text: qsTr("Выберите режим темы (тёмная, светлая или системная). При включённой динамической адаптации цвета плеера гармонично подстраиваются под обложку текущего трека.")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+
+                                    // Выбор режима: Dark, Light, System
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 10
+
+                                        Repeater {
+                                            model: [
+                                                { mode: "dark", label: "🌙 Тёмная" },
+                                                { mode: "light", label: "☀️ Светлая" },
+                                                { mode: "system", label: "💻 Системная" }
+                                            ]
+
+                                            Button {
+                                                id: themeBtn
+                                                text: modelData.label
+                                                checkable: true
+                                                checked: Theme.themeMode === modelData.mode
+                                                Layout.preferredHeight: 36
+                                                Layout.fillWidth: true
+                                                onClicked: Theme.themeMode = modelData.mode
+
+                                                contentItem: Text {
+                                                    text: themeBtn.text
+                                                    font.pixelSize: Theme.fontBody
+                                                    font.bold: themeBtn.checked
+                                                    color: themeBtn.checked ? Theme.onPrimary : Theme.textPrimary
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+
+                                                background: Rectangle {
+                                                    radius: Theme.radiusMedium
+                                                    color: themeBtn.checked ? Theme.primary : (themeBtn.hovered ? Theme.surfaceHover : Theme.surface)
+                                                    border.color: themeBtn.checked ? Theme.primary : Theme.cardBorder
+                                                    border.width: 1
+
+                                                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Переключатель: Динамические цвета из обложки альбома
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 12
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+
+                                            Text {
+                                                text: qsTr("Динамические цвета из альбома")
+                                                font.pixelSize: Theme.fontBody
+                                                font.bold: true
+                                                color: Theme.textPrimary
+                                            }
+
+                                            Text {
+                                                text: qsTr("Извлекать доминантный оттенок из обложки и перекрашивать интерфейс")
+                                                font.pixelSize: Theme.fontCaption
+                                                color: Theme.textSecondary
+                                            }
+                                        }
+
+                                        Switch {
+                                            id: dynamicColorsSwitch
+                                            checked: Theme.dynamicColors
+                                            onToggled: Theme.dynamicColors = checked
+                                        }
+                                    }
+
+                                    // Индикатор текущей палитры токенов Material 3
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Text {
+                                            text: qsTr("Палитра:")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textTertiary
+                                        }
+
+                                        Repeater {
+                                            model: [
+                                                { label: "Primary", col: Theme.primary },
+                                                { label: "Secondary", col: Theme.secondary },
+                                                { label: "Tertiary", col: Theme.tertiary },
+                                                { label: "Container", col: Theme.primaryContainer },
+                                                { label: "Surface", col: Theme.surface }
+                                            ]
+
+                                            Rectangle {
+                                                width: 22
+                                                height: 22
+                                                radius: 11
+                                                color: modelData.col
+                                                border.color: Theme.cardBorder
+                                                border.width: 1
+                                                ToolTip.visible: swatchMouse.containsMouse
+                                                ToolTip.text: modelData.label
+
+                                                MouseArea {
+                                                    id: swatchMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Карточка: Управление библиотекой и папки
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: librarySettingsCol.implicitHeight + 28
