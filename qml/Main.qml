@@ -1118,8 +1118,6 @@ ApplicationWindow {
                         visible: searchInput.text !== ""
                         implicitWidth: 22
                         implicitHeight: 22
-                        ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Очистить поиск (Esc)")
                         onClicked: {
                             searchInput.text = "";
                             searchInput.forceActiveFocus();
@@ -1245,8 +1243,6 @@ ApplicationWindow {
                             Layout.alignment: root.sidebarCollapsed ? Qt.AlignHCenter : Qt.AlignRight
                             scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                            ToolTip.visible: hovered
-                            ToolTip.text: root.sidebarCollapsed ? qsTr("Развернуть панель") : qsTr("Свернуть панель")
                             onClicked: root.sidebarCollapsed = !root.sidebarCollapsed
 
                             contentItem: AppIcon {
@@ -1633,8 +1629,6 @@ ApplicationWindow {
 
                                 Button {
                                     id: bannerShuffleBtn
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Перемешать и включить")
                                     onClicked: playlistManager.shuffleDailyPlaylist(player)
                                     scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
                                     Behavior on scale { NumberAnimation { duration: 100 } }
@@ -2852,8 +2846,6 @@ ApplicationWindow {
                                 Button {
                                     id: shiftMinusBtn
                                     text: qsTr("-0.5 с")
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сдвинуть текст на 0.5 секунды назад")
                                     onClicked: lyricsManager.adjustSyncOffset(-500)
                                     contentItem: Text {
                                         text: shiftMinusBtn.text
@@ -2892,8 +2884,6 @@ ApplicationWindow {
                                 Button {
                                     id: shiftPlusBtn
                                     text: qsTr("+0.5 с")
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сдвинуть текст на 0.5 секунды вперёд")
                                     onClicked: lyricsManager.adjustSyncOffset(500)
                                     contentItem: Text {
                                         text: shiftPlusBtn.text
@@ -2919,8 +2909,6 @@ ApplicationWindow {
                             Button {
                                 id: notThisLyricsBtn
                                 visible: lyricsManager.hasLyrics && !lyricsSection.showAlternatives
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Показать список других вариантов текста для выбора")
                                 onClicked: {
                                     lyricsSection.showAlternatives = true;
                                     if (!lyricsManager.hasSearchResults) {
@@ -2957,8 +2945,6 @@ ApplicationWindow {
                             Button {
                                 id: lyricsOptionsBtn
                                 visible: player.hasTrack
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Опции и действия с файлами текста (.lrc)")
                                 onClicked: lyricsMenu.popup(lyricsOptionsBtn, 0, lyricsOptionsBtn.height + 4)
                                 contentItem: RowLayout {
                                     spacing: 6
@@ -4879,8 +4865,6 @@ ApplicationWindow {
                                 Button {
                                     text: qsTr("Сброс")
                                     visible: eqManager.enabled
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сбросить все полосы в 0 дБ")
                                     onClicked: eqManager.resetToFlat()
                                     contentItem: Text {
                                         text: qsTr("Сброс")
@@ -5154,8 +5138,6 @@ ApplicationWindow {
                                     id: clearHistoryBtn
                                     text: qsTr("Очистить...")
                                     onClicked: clearStatsConfirmDialog.open()
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сбросить историю прослушиваний")
                                     scale: pressed ? 0.96 : (hovered ? 1.02 : 1.0)
                                     Behavior on scale { NumberAnimation { duration: 100 } }
                                     contentItem: Text {
@@ -5403,8 +5385,6 @@ ApplicationWindow {
                                 // 2: Кнопка "Перемешать" с явным обозначением и иконкой
                                 Button {
                                     id: shuffleDailyBtn
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Перемешать и включить плейлист")
                                     onClicked: playlistManager.shuffleDailyPlaylist(player)
                                     scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
                                     Behavior on scale { NumberAnimation { duration: 100 } }
@@ -5437,8 +5417,6 @@ ApplicationWindow {
                                 // 3: Кнопка "Новый микс" (обновление рекомендаций)
                                 Button {
                                     id: refreshDailyBtn
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Сгенерировать новый набор треков на сегодня")
                                     onClicked: {
                                         playlistManager.refreshDailyPlaylist(true);
                                         dailyPlaylistSection.statusMessage = qsTr("Плейлист дня обновлён новым миксом!");
@@ -5475,8 +5453,6 @@ ApplicationWindow {
                                 // 4: Сгруппированное выкидное меню (Сохранить копию, Экспорт, Импорт)
                                 Button {
                                     id: dailyMoreBtn
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Дополнительные действия с плейлистом")
                                     onClicked: dailyPlaylistMenu.popup(dailyMoreBtn, 0, dailyMoreBtn.height + 4)
                                     scale: pressed ? 0.96 : (hovered ? 1.03 : 1.0)
                                     Behavior on scale { NumberAnimation { duration: 100 } }
@@ -5766,8 +5742,6 @@ ApplicationWindow {
                             id: shuffleFavoritesBtn
                             visible: favoriteTrackModel.count > 0
                             text: qsTr("Перемешать")
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Перемешать и включить избранное")
                             onClicked: {
                                 var list = favoriteTrackModel.getAllTracksAsList();
                                 if (list.length > 0) {
@@ -5942,8 +5916,6 @@ ApplicationWindow {
                                         id: removeFavBtn
                                         implicitWidth: 30
                                         implicitHeight: 30
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: qsTr("Удалить из избранного")
                                         onClicked: favoriteTrackModel.setTrackRating(model.id, 0)
                                         scale: pressed ? 0.90 : (hovered ? 1.10 : 1.0)
                                         Behavior on scale { NumberAnimation { duration: 100 } }
@@ -6226,8 +6198,6 @@ ApplicationWindow {
                             implicitHeight: 28
                             scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                            ToolTip.visible: hovered
-                            ToolTip.text: player.currentTrackRating === 1 ? qsTr("Вам нравится этот трек") : qsTr("Нравится")
                             onClicked: player.toggleLike()
                             contentItem: AppIcon {
                                 name: player.currentTrackRating === 1 ? "favorite" : "favorite_border"
@@ -6250,8 +6220,6 @@ ApplicationWindow {
                             implicitHeight: 28
                             scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                            ToolTip.visible: hovered
-                            ToolTip.text: player.currentTrackRating === -1 ? qsTr("Вам не нравится этот трек") : qsTr("Не нравится")
                             onClicked: player.toggleDislike()
                             contentItem: AppIcon {
                                 name: "thumb_down"
@@ -6276,8 +6244,6 @@ ApplicationWindow {
                         implicitHeight: 34
                         scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
                         Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                        ToolTip.visible: hovered
-                        ToolTip.text: player.shuffle ? qsTr("Перемешивание: включено") : qsTr("Перемешивание: выключено")
                         onClicked: player.toggleShuffle()
 
                         contentItem: AppIcon {
@@ -6304,8 +6270,6 @@ ApplicationWindow {
                         implicitHeight: 34
                         scale: pressed ? 0.90 : (hovered && enabled ? 1.08 : 1.0)
                         Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                        ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Предыдущий трек")
                         onClicked: player.playPrevious()
 
                         contentItem: AppIcon {
@@ -6360,8 +6324,6 @@ ApplicationWindow {
                         implicitHeight: 34
                         scale: pressed ? 0.90 : (hovered && enabled ? 1.08 : 1.0)
                         Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                        ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Следующий трек")
                         onClicked: player.playNext()
 
                         contentItem: AppIcon {
@@ -6385,8 +6347,6 @@ ApplicationWindow {
                         implicitHeight: 34
                         scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
                         Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                        ToolTip.visible: hovered
-                        ToolTip.text: player.repeatMode === 1 ? qsTr("Повтор: трек") : (player.repeatMode === 2 ? qsTr("Повтор: все") : qsTr("Повтор: выключен"))
                         onClicked: player.repeatMode = (player.repeatMode + 1) % 3
 
                         contentItem: AppIcon {
@@ -6419,8 +6379,6 @@ ApplicationWindow {
                             scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                             onClicked: player.volume = (player.volume === 0 ? 0.5 : 0)
-                            ToolTip.visible: hovered
-                            ToolTip.text: player.volume === 0 ? qsTr("Включить звук") : qsTr("Выключить звук")
 
                             contentItem: AppIcon {
                                 name: player.volume === 0 ? "volume_off" : "volume_up"
@@ -6443,8 +6401,6 @@ ApplicationWindow {
                             implicitHeight: 28
                             scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                            ToolTip.visible: hovered
-                            ToolTip.text: root.nowPlayingCollapsed ? qsTr("Показать карточку трека") : qsTr("Скрыть карточку трека")
                             onClicked: root.nowPlayingCollapsed = !root.nowPlayingCollapsed
                             contentItem: AppIcon {
                                 name: "album"
@@ -6466,8 +6422,6 @@ ApplicationWindow {
                             implicitHeight: 28
                             scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Текст песни")
                             onClicked: root.currentSection = (root.currentSection === 4 ? 0 : 4)
                             contentItem: AppIcon {
                                 name: "lyrics"
@@ -6489,8 +6443,6 @@ ApplicationWindow {
                             implicitHeight: 28
                             scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
                             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Компактный мини-плеер (Ctrl+M)")
                             onClicked: root.toggleMiniPlayer()
                             contentItem: AppIcon {
                                 name: "expand"
@@ -6670,8 +6622,6 @@ ApplicationWindow {
                 // Кнопка разворачивания обратно в полноразмерное окно
                 Button {
                     text: ""
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Развернуть в обычный размер (Ctrl+M)")
                     onClicked: root.toggleMiniPlayer()
                     contentItem: AppIcon {
                         name: "expand"
