@@ -101,8 +101,14 @@ PaletteExtractor::PaletteExtractor(QObject *parent)
     m_anim.setEndValue(1.0f);
     m_anim.setEasingCurve(QEasingCurve::OutCubic);
     connect(&m_anim, &QVariantAnimation::valueChanged, this, &PaletteExtractor::onAnimationValueChanged);
+    connect(&m_anim, &QVariantAnimation::finished, this, [this]() {
+        m_current = m_toPalette;
+        emit paletteChanged();
+    });
 
     updateEffectiveTheme();
+    m_fromPalette = m_current;
+    m_toPalette = m_current;
 }
 
 PaletteExtractor::~PaletteExtractor()
@@ -333,7 +339,7 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
     if (isDark) {
         // ================== МАТЕРИАЛ 3: ТЁМНАЯ ТЕМА ==================
         p.primary = hctToRgb(hue, effChroma, 80.0f);
-        p.onPrimary = hctToRgb(hue, effChroma, 20.0f);
+        p.onPrimary = hctToRgb(hue, effChroma, 15.0f);
         p.primaryContainer = hctToRgb(hue, effChroma * 0.75f, 30.0f);
         p.onPrimaryContainer = hctToRgb(hue, effChroma * 0.5f, 90.0f);
 
@@ -347,16 +353,16 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
         p.surface = hctToRgb(hue, 4.0f, 6.0f);
         p.surfaceContainerLow = hctToRgb(hue, 5.0f, 10.0f);
         p.surfaceContainer = hctToRgb(hue, 5.0f, 12.0f);
-        p.surfaceContainerHigh = hctToRgb(hue, 6.0f, 17.0f);
-        p.surfaceContainerHighest = hctToRgb(hue, 6.0f, 22.0f);
+        p.surfaceContainerHigh = hctToRgb(hue, 6.0f, 16.0f);
+        p.surfaceContainerHighest = hctToRgb(hue, 6.0f, 20.0f);
 
-        // Контраст текста:
-        // OnSurface: Тон 90 (мягкая тонировка, НЕ чистый #FFFFFF, контраст около 7:1 к фону)
-        p.onSurface = hctToRgb(hue, 4.0f, 90.0f);
-        // OnSurfaceVariant: Тон 80 (контраст > 4.5:1 к фону)
-        p.onSurfaceVariant = hctToRgb(hue, 8.0f, 80.0f);
-        p.outline = hctToRgb(hue, 8.0f, 60.0f);
-        p.outlineVariant = hctToRgb(hue, 8.0f, 30.0f);
+        // Контраст текста (Material 3 Dark Theme):
+        // OnSurface: Тон 93 (чёткий высококонтрастный читаемый текст)
+        p.onSurface = hctToRgb(hue, 4.0f, 93.0f);
+        // OnSurfaceVariant: Тон 82 (читаемый вторичный текст)
+        p.onSurfaceVariant = hctToRgb(hue, 6.0f, 82.0f);
+        p.outline = hctToRgb(hue, 6.0f, 65.0f);
+        p.outlineVariant = hctToRgb(hue, 6.0f, 28.0f);
     } else {
         // ================== МАТЕРИАЛ 3: СВЕТЛАЯ ТЕМА ==================
         p.primary = hctToRgb(hue, effChroma, 40.0f);

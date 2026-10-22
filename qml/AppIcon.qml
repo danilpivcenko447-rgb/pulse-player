@@ -1,26 +1,29 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.impl
 
-// Векторная иконка Material Symbols из qrc; цвет задаётся через icon.color.
-AbstractButton {
+// Векторная иконка Material Symbols из ресурсов с динамической перекраской (tinting)
+Item {
     id: root
 
-    property string name
-    property color iconColor: Theme.onSurface
+    property string name: ""
+    property color iconColor: Theme.textPrimary
+    property int size: 20
 
-    implicitWidth: 22
-    implicitHeight: 22
-    padding: 0
-    spacing: 0
-    hoverEnabled: false
-    focusPolicy: Qt.NoFocus
-    display: AbstractButton.IconOnly
-    enabled: true
+    implicitWidth: size
+    implicitHeight: size
 
-    icon.source: name ? ("qrc:/qt/qml/MusicPlayer/resources/icons/" + name + ".svg") : ""
-    icon.width: width > 0 ? width : implicitWidth
-    icon.height: height > 0 ? height : implicitHeight
-    icon.color: iconColor
-
-    background: Item {}
+    IconImage {
+        id: iconImg
+        anchors.centerIn: parent
+        width: root.width > 0 ? root.width : root.implicitWidth
+        height: root.height > 0 ? root.height : root.implicitHeight
+        source: root.name ? ("qrc:/qt/qml/MusicPlayer/resources/icons/" + root.name + ".svg") : ""
+        sourceSize.width: Math.max(16, width * 2)
+        sourceSize.height: Math.max(16, height * 2)
+        color: root.iconColor
+        fillMode: Image.PreserveAspectFit
+        smooth: true
+        mipmap: true
+        visible: root.name !== ""
+    }
 }

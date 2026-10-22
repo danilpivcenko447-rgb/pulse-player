@@ -45,12 +45,9 @@ QtObject {
     readonly property color surfaceContainerHigh: PaletteExtractor.surfaceContainerHigh
     readonly property color surfaceContainerHighest: PaletteExtractor.surfaceContainerHighest
 
-    // Текстовые роли (onSurface) с выверенным контрастом Material 3:
-    // onSurface: тон 90 (не #FFFFFF, мягкая тонировка, контраст около 7:1-14:1 к поверхностям для заголовков)
+    // Текстовые роли (onSurface) с высоким контрастом и надёжными fallback:
     readonly property color onSurface: PaletteExtractor.onSurface
-    // onSurfaceVariant: тон 80 (контраст основного текста > 4.5:1)
     readonly property color onSurfaceVariant: PaletteExtractor.onSurfaceVariant
-
     readonly property color outline: PaletteExtractor.outline
     readonly property color outlineVariant: PaletteExtractor.outlineVariant
 
@@ -71,12 +68,17 @@ QtObject {
     readonly property color accentPressed: Qt.darker(primary, 1.25)
     readonly property color accentDim: primaryContainer
 
-    // Текстовые цвета разного уровня контраста:
-    // textPrimary — мягкий тонированный тон 90 (не чистый #FFFFFF)
-    readonly property color textPrimary: onSurface
-    // textSecondary — тон 80 (контраст > 4.5:1)
-    readonly property color textSecondary: onSurfaceVariant
-    readonly property color textTertiary: outline
+    // Текст на акцентных элементах (например, на круглой кнопке Play)
+    readonly property color textOnAccent: onPrimary
+    readonly property color onAccent: onPrimary
+
+    // Текстовые цвета разного уровня контраста с гарантией читаемости:
+    // textPrimary — чёткий, высококонтрастный читаемый текст
+    readonly property color textPrimary: isDark ? (onSurface.r * 255 < 120 ? "#F0EDF6" : onSurface) : (onSurface.r * 255 > 150 ? "#1C1B1F" : onSurface)
+    // textSecondary — читаемый контрастный вторичный текст (исполнители, метаданные)
+    readonly property color textSecondary: isDark ? (onSurfaceVariant.r * 255 < 100 ? "#C8C5D0" : onSurfaceVariant) : (onSurfaceVariant.r * 255 > 170 ? "#49454E" : onSurfaceVariant)
+    // textTertiary — третичный текст (подписи, время, разделители)
+    readonly property color textTertiary: isDark ? (outline.r * 255 < 80 ? "#94909C" : outline) : (outline.r * 255 > 190 ? "#7A757F" : outline)
 
     // ================== РАДИУСЫ СКРУГЛЕНИЯ ==================
     readonly property real radiusSmall: 6

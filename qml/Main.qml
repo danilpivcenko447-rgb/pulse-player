@@ -52,6 +52,10 @@ ApplicationWindow {
     // 0: Треки, 1: Альбомы, 2: Исполнители, 3: Папки
     property int currentSection: 0
 
+    // Сворачиваемая боковая панель и карточка текущего трека (в стиле Spotify)
+    property bool sidebarCollapsed: false
+    property bool nowPlayingCollapsed: false
+
     // Выбранный альбом для детального просмотра (-1 = сетка альбомов)
     property int selectedAlbumId: -1
     property var selectedAlbumData: null
@@ -1185,9 +1189,11 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 14
 
-            // БОКОВАЯ ПАНЕЛЬ НАВИГАЦИИ (Sidebar)
+            // БОКОВАЯ ПАНЕЛЬ НАВИГАЦИИ (Sidebar в стиле Spotify)
             Rectangle {
-                Layout.preferredWidth: 175
+                id: sidebarRect
+                Layout.preferredWidth: root.sidebarCollapsed ? 64 : 185
+                Behavior on Layout.preferredWidth { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
                 Layout.fillHeight: true
                 radius: Theme.radiusCard
                 color: Theme.surface
@@ -1196,17 +1202,50 @@ ApplicationWindow {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 10
+                    anchors.margins: root.sidebarCollapsed ? 6 : 10
                     spacing: 6
 
-                    Text {
-                        text: qsTr("РАЗДЕЛЫ")
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: Theme.textTertiary
-                        Layout.leftMargin: 8
-                        Layout.topMargin: 4
-                        Layout.bottomMargin: 4
+                    // Шапка боковой панели с кнопкой сворачивания
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: root.sidebarCollapsed ? 0 : 6
+                        Layout.rightMargin: 0
+                        Layout.topMargin: 2
+                        Layout.bottomMargin: 2
+
+                        Text {
+                            text: qsTr("РАЗДЕЛЫ")
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: Theme.textTertiary
+                            visible: !root.sidebarCollapsed
+                            Layout.fillWidth: true
+                        }
+
+                        Button {
+                            id: collapseSidebarBtn
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            Layout.alignment: root.sidebarCollapsed ? Qt.AlignHCenter : Qt.AlignRight
+                            scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                            ToolTip.visible: hovered
+                            ToolTip.text: root.sidebarCollapsed ? qsTr("Развернуть панель") : qsTr("Свернуть панель")
+                            onClicked: root.sidebarCollapsed = !root.sidebarCollapsed
+
+                            contentItem: AppIcon {
+                                name: root.sidebarCollapsed ? "skip_next" : "skip_previous"
+                                implicitWidth: 16
+                                implicitHeight: 16
+                                iconColor: collapseSidebarBtn.hovered ? Theme.accent : Theme.textTertiary
+                            }
+
+                            background: Rectangle {
+                                radius: 14
+                                color: collapseSidebarBtn.hovered ? Theme.surfaceHover : "transparent"
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                            }
+                        }
                     }
 
                     Repeater {
@@ -1231,7 +1270,12 @@ ApplicationWindow {
                                 ? Theme.accentDim
                                 : (navMouse.containsMouse ? Theme.surfaceHover : "transparent")
 
+                            scale: navMouse.pressed ? 0.97 : (navMouse.containsMouse ? 1.02 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                            ToolTip.visible: root.sidebarCollapsed && navMouse.containsMouse
+                            ToolTip.text: modelData.name
 
                             MouseArea {
                                 id: navMouse
@@ -1250,14 +1294,15 @@ ApplicationWindow {
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 10
-                                spacing: 10
+                                anchors.leftMargin: root.sidebarCollapsed ? 0 : 12
+                                anchors.rightMargin: root.sidebarCollapsed ? 0 : 10
+                                spacing: root.sidebarCollapsed ? 0 : 10
 
                                 AppIcon {
                                     name: modelData.icon
                                     implicitWidth: 20
                                     implicitHeight: 20
+                                    Layout.alignment: root.sidebarCollapsed ? Qt.AlignHCenter : Qt.AlignVCenter
                                     iconColor: root.currentSection === modelData.index ? Theme.accent : Theme.textPrimary
                                 }
 
@@ -1269,6 +1314,9 @@ ApplicationWindow {
                                         ? Theme.accent
                                         : Theme.textPrimary
                                     Layout.fillWidth: true
+                                    visible: !root.sidebarCollapsed
+                                    opacity: root.sidebarCollapsed ? 0.0 : 1.0
+                                    Behavior on opacity { NumberAnimation { duration: 150 } }
                                 }
                             }
                         }
@@ -1281,6 +1329,9 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.leftMargin: 8
                         spacing: 2
+                        visible: !root.sidebarCollapsed
+                        opacity: root.sidebarCollapsed ? 0.0 : 1.0
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
 
                         Text {
                             text: qsTr("%1 треков").arg(trackModel.count)
@@ -1296,19 +1347,25 @@ ApplicationWindow {
                 }
             }
 
-            // ЛЕВАЯ КАРТОЧКА: «СЕЙЧАС ИГРАЕТ»
+            // ЛЕВАЯ КАРТОЧКА: «СЕЙЧАС ИГРАЕТ» (выдвижная / сворачиваемая панель)
             Rectangle {
-                Layout.preferredWidth: 260
+                id: nowPlayingCardRect
+                Layout.preferredWidth: root.nowPlayingCollapsed ? 0 : 260
+                visible: Layout.preferredWidth > 0
+                clip: true
+                Behavior on Layout.preferredWidth { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
                 Layout.fillHeight: true
                 radius: Theme.radiusCard
                 color: Theme.surface
                 border.color: Theme.cardBorder
-                border.width: 1
+                border.width: root.nowPlayingCollapsed ? 0 : 1
 
                 ColumnLayout {
                     anchors.centerIn: parent
                     spacing: 12
                     width: parent.width - 32
+                    opacity: root.nowPlayingCollapsed ? 0.0 : 1.0
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
 
                     // Контейнер обложки
                     Rectangle {
@@ -1319,11 +1376,12 @@ ApplicationWindow {
                         color: Theme.surfaceVariant
                         clip: true
 
-                        Text {
+                        AppIcon {
                             anchors.centerIn: parent
-                            text: ""
-                            font.pixelSize: 60
-                            color: player.hasTrack ? Theme.accent : Theme.textTertiary
+                            name: "music_note"
+                            implicitWidth: 54
+                            implicitHeight: 54
+                            iconColor: player.hasTrack ? Theme.accent : Theme.textTertiary
                             visible: !player.hasCover
                         }
 
@@ -1706,12 +1764,13 @@ ApplicationWindow {
                                         sourceSize.height: 76
                                     }
 
-                                    Text {
+                                    AppIcon {
                                         anchors.centerIn: parent
                                         visible: !trackThumbImg.visible
-                                        text: ""
-                                        font.pixelSize: 16
-                                        color: Theme.textTertiary
+                                        name: "music_note"
+                                        implicitWidth: 18
+                                        implicitHeight: 18
+                                        iconColor: Theme.textTertiary
                                     }
                                 }
 
@@ -1819,10 +1878,12 @@ ApplicationWindow {
                                         color: Theme.surfaceVariant
                                         clip: true
 
-                                        Text {
+                                        AppIcon {
                                             anchors.centerIn: parent
-                                            text: ""
-                                            font.pixelSize: 42
+                                            name: "album"
+                                            implicitWidth: 44
+                                            implicitHeight: 44
+                                            iconColor: Theme.textTertiary
                                             visible: model.coverUri === ""
                                         }
 
@@ -2122,10 +2183,12 @@ ApplicationWindow {
                                         color: Theme.surfaceVariant
                                         clip: true
 
-                                        Text {
+                                        AppIcon {
                                             anchors.centerIn: parent
-                                            text: ""
-                                            font.pixelSize: 42
+                                            name: "person"
+                                            implicitWidth: 44
+                                            implicitHeight: 44
+                                            iconColor: Theme.textTertiary
                                             visible: model.coverUri === ""
                                         }
 
@@ -2424,9 +2487,11 @@ ApplicationWindow {
                                 anchors.rightMargin: 12
                                 spacing: 10
 
-                                Text {
-                                    text: ""
-                                    font.pixelSize: 18
+                                AppIcon {
+                                    name: "folder"
+                                    implicitWidth: 20
+                                    implicitHeight: 20
+                                    iconColor: Theme.accent
                                 }
 
                                 Text {
@@ -3105,9 +3170,11 @@ ApplicationWindow {
                             spacing: 12
                             visible: !lyricsManager.isLoading && !lyricsManager.hasLyrics && !lyricsManager.isInstrumental && !lyricsManager.hasSearchResults && !lyricsSection.showAlternatives
 
-                            Text {
-                                text: ""
-                                font.pixelSize: 48
+                            AppIcon {
+                                name: "favorite_border"
+                                implicitWidth: 48
+                                implicitHeight: 48
+                                iconColor: Theme.accent
                                 Layout.alignment: Qt.AlignHCenter
                             }
 
@@ -5507,9 +5574,11 @@ ApplicationWindow {
                             spacing: 12
                             visible: favoriteTrackModel.count === 0
 
-                            Text {
-                                text: ""
-                                font.pixelSize: 48
+                            AppIcon {
+                                name: "favorite_border"
+                                implicitWidth: 48
+                                implicitHeight: 48
+                                iconColor: Theme.accent
                                 Layout.alignment: Qt.AlignHCenter
                             }
 
@@ -5962,7 +6031,7 @@ ApplicationWindow {
                             name: "shuffle"
                             implicitWidth: 18
                             implicitHeight: 18
-                            iconColor: player.shuffle ? Theme.accent : (shuffleBtn.hovered ? Theme.textOnAccent : Theme.textTertiary)
+                            iconColor: player.shuffle ? Theme.accent : (shuffleBtn.hovered ? Theme.accent : Theme.textTertiary)
                         }
 
                         background: Rectangle {
@@ -5990,7 +6059,7 @@ ApplicationWindow {
                             name: "skip_previous"
                             implicitWidth: 20
                             implicitHeight: 20
-                            iconColor: prevBtn.enabled ? (prevBtn.hovered ? Theme.textOnAccent : Theme.textPrimary) : Theme.textTertiary
+                            iconColor: prevBtn.enabled ? (prevBtn.hovered ? Theme.accent : Theme.textPrimary) : Theme.textTertiary
                         }
 
                         background: Rectangle {
@@ -6006,7 +6075,7 @@ ApplicationWindow {
                         enabled: player.hasTrack || trackModel.count > 0
                         implicitWidth: 44
                         implicitHeight: 44
-                        scale: playPauseButton.pressed ? 0.92 : (playPauseButton.hovered ? 1.06 : 1.0)
+                        scale: playPauseButton.pressed ? 0.90 : (playPauseButton.hovered ? 1.08 : 1.0)
                         Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
                         onClicked: {
                             if (!player.hasTrack && trackModel.count > 0) {
@@ -6046,7 +6115,7 @@ ApplicationWindow {
                             name: "skip_next"
                             implicitWidth: 20
                             implicitHeight: 20
-                            iconColor: nextBtn.enabled ? (nextBtn.hovered ? Theme.textOnAccent : Theme.textPrimary) : Theme.textTertiary
+                            iconColor: nextBtn.enabled ? (nextBtn.hovered ? Theme.accent : Theme.textPrimary) : Theme.textTertiary
                         }
 
                         background: Rectangle {
@@ -6056,18 +6125,85 @@ ApplicationWindow {
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
+                    // Кнопка повтора (Repeat)
+                    Button {
+                        id: repeatBtn
+                        implicitWidth: 34
+                        implicitHeight: 34
+                        scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                        ToolTip.visible: hovered
+                        ToolTip.text: player.repeatMode === 1 ? qsTr("Повтор: трек") : (player.repeatMode === 2 ? qsTr("Повтор: все") : qsTr("Повтор: выключен"))
+                        onClicked: player.repeatMode = (player.repeatMode + 1) % 3
 
-                    // Управление громкостью
-                    RowLayout {
-                        Layout.preferredWidth: 215
-                        spacing: 8
-
-                        AppIcon {
-                            name: player.volume === 0 ? "volume_off" : "volume_up"
+                        contentItem: AppIcon {
+                            name: player.repeatMode === 1 ? "repeat_one" : "repeat"
                             implicitWidth: 18
                             implicitHeight: 18
-                            iconColor: Theme.textSecondary
+                            iconColor: player.repeatMode > 0 ? Theme.accent : (repeatBtn.hovered ? Theme.accent : Theme.textTertiary)
+                        }
+
+                        background: Rectangle {
+                            radius: 17
+                            color: player.repeatMode > 0 ? Theme.accentDim : (repeatBtn.hovered ? Theme.surfaceHover : "transparent")
+                            border.color: player.repeatMode > 0 ? Theme.accent : "transparent"
+                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on border.color { ColorAnimation { duration: 150 } }
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    // Управление громкостью и переключатели панелей
+                    RowLayout {
+                        Layout.preferredWidth: 245
+                        spacing: 8
+
+                        Button {
+                            id: muteBtn
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                            onClicked: player.volume = (player.volume === 0 ? 0.5 : 0)
+                            ToolTip.visible: hovered
+                            ToolTip.text: player.volume === 0 ? qsTr("Включить звук") : qsTr("Выключить звук")
+
+                            contentItem: AppIcon {
+                                name: player.volume === 0 ? "volume_off" : "volume_up"
+                                implicitWidth: 18
+                                implicitHeight: 18
+                                iconColor: muteBtn.hovered ? Theme.accent : Theme.textSecondary
+                            }
+
+                            background: Rectangle {
+                                radius: 14
+                                color: muteBtn.hovered ? Theme.surfaceHover : "transparent"
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                            }
+                        }
+
+                        // Кнопка сворачивания/разворачивания карточки «Сейчас играет»
+                        Button {
+                            id: toggleNowPlayingBtn
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            scale: pressed ? 0.88 : (hovered ? 1.08 : 1.0)
+                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                            ToolTip.visible: hovered
+                            ToolTip.text: root.nowPlayingCollapsed ? qsTr("Показать карточку трека") : qsTr("Скрыть карточку трека")
+                            onClicked: root.nowPlayingCollapsed = !root.nowPlayingCollapsed
+                            contentItem: AppIcon {
+                                name: "album"
+                                implicitWidth: 16
+                                implicitHeight: 16
+                                iconColor: !root.nowPlayingCollapsed ? Theme.accent : (toggleNowPlayingBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                            }
+                            background: Rectangle {
+                                radius: 14
+                                color: !root.nowPlayingCollapsed ? Theme.accentDim : (toggleNowPlayingBtn.hovered ? Theme.surfaceHover : "transparent")
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                            }
                         }
 
                         // Кнопка быстрого перехода к тексту в мини-плеере
