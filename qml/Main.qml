@@ -43,14 +43,10 @@ ApplicationWindow {
     }
 
     onClosing: (close) => {
-        // При активном воспроизведении сворачиваем окно в системный трей вместо закрытия
-        if (player.isPlaying) {
-            close.accepted = false;
-            root.hide();
-            trayIcon.showMessage(qsTr("Music Player"),
-                                 qsTr("Воспроизведение продолжается в фоновом режиме"),
-                                 Platform.SystemTrayIcon.Information, 2000);
-        }
+        // При закрытии окна останавливаем музыку, сохраняем сессию и полностью завершаем приложение
+        player.stop();
+        player.saveSession();
+        Qt.quit();
     }
 
     // 0: Треки, 1: Альбомы, 2: Исполнители, 3: Папки
@@ -130,6 +126,7 @@ ApplicationWindow {
             Platform.MenuItem {
                 text: qsTr("Выход")
                 onTriggered: {
+                    player.stop();
                     player.saveSession();
                     Qt.quit();
                 }

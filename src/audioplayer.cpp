@@ -130,6 +130,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
 
 AudioPlayer::~AudioPlayer()
 {
+    stop();
     saveSession();
     flushCurrentPlaySession(true);
 }
@@ -653,6 +654,15 @@ void AudioPlayer::play()
             m_player->play();
             fadeVolume(m_userVolume, m_crossfadeMs > 0 ? m_crossfadeMs : 180);
         }
+    }
+}
+
+void AudioPlayer::stop()
+{
+    m_fadeAnim.stop();
+    m_fadeAnim.disconnect();
+    if (m_player) {
+        m_player->stop();
     }
 }
 

@@ -5,6 +5,8 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QIcon>
+#include <QLocalServer>
+#include <QLocalSocket>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shellapi.h>
@@ -72,6 +74,50 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("MusicPlayer"));
     QCoreApplication::setApplicationName(QStringLiteral("MusicPlayer"));
 
+    // ================== SINGLE INSTANCE: ПРОВЕРКА И СЕРВЕР ==================
+    const QString serverName = QStringLiteral("MusicPlayerSingleInstanceServer");
+    QLocalSocket singleCheckSocket;
+    singleCheckSocket.connectToServer(serverName);
+
+    // Пытаемся подключиться к уже запущенному экземпляру
+    if (singleCheckSocket.waitForConnected(1000)) {
+        // Отправляем команду на активацию существующего окна
+        singleCheckSocket.write("ACTIVATE\n");
+        singleCheckSocket.flush();
+
+        // Ожидаем подтверждения от первого экземпляра до 1.5 секунд
+        if (singleCheckSocket.waitForReadyRead(1500)) {
+            const QByteArray resp = singleCheckSocket.readAll();
+            if (resp.contains("ACK")) {
+                // Первый экземпляр жив и активирован. Завершаем работу второго экземпляра
+                return 0;
+            }
+        }
+        // Если первый экземпляр не ответил за 1-2 секунды — считаем его зависшим
+        qWarning("Первый экземпляр плеера не отвечает на сигнал активации за 1.5 секунды. Считаем его зависшим.");
+        singleCheckSocket.abort();
+    }
+
+    // Удаляем устаревший сокет зависшего или аварийно закрытого экземпляра
+    QLocalServer::removeServer(serverName);
+
+    QLocalServer singleInstanceServer;
+    if (!singleInstanceServer.listen(serverName)) {
+        QLocalServer::removeServer(serverName);
+        singleInstanceServer.listen(serverName);
+    }
+
+    // Закрытие приложения при закрытии последнего окна
+    app.setQuitOnLastWindowClosed(true);
+
+    // При завершении работы приложения: закрываем сервер и удаляем файл сокета
+    QObject::connect(&app, &QGuiApplication::aboutToQuit, [&singleInstanceServer, serverName]() {
+        if (singleInstanceServer.isListening()) {
+            singleInstanceServer.close();
+        }
+        QLocalServer::removeServer(serverName);
+    });
+
     // Инициализация менеджера динамической палитры Material 3
     auto *palette = PaletteExtractor::instance();
     if (!palette) {
@@ -110,6 +156,28 @@ int main(int argc, char *argv[])
             window->setIcon(appIcon);
         }
     }
+
+    // При поступлении команды от повторного запуска активируем и поднимаем главное окно
+    QObject::connect(&singleInstanceServer, &QLocalServer::newConnection, [&singleInstanceServer, &engine]() {
+        while (QLocalSocket *client = singleInstanceServer.nextPendingConnection()) {
+            QObject::connect(client, &QLocalSocket::readyRead, [client, &engine]() {
+                const QByteArray msg = client->readAll();
+                if (msg.contains("ACTIVATE")) {
+                    for (auto *obj : engine.rootObjects()) {
+                        if (auto *window = qobject_cast<QQuickWindow*>(obj)) {
+                            window->show();
+                            window->raise();
+                            window->requestActivate();
+                            break;
+                        }
+                    }
+                    client->write("ACK\n");
+                    client->flush();
+                }
+            });
+            QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
+        }
+    });
 
     return app.exec();
 }

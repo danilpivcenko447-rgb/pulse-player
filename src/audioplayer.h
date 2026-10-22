@@ -115,6 +115,7 @@ public slots:
     // Управление воспроизведением
     void play();
     void pause();
+    Q_INVOKABLE void stop();
     void togglePlayPause();
     void toggleShuffle();
 
