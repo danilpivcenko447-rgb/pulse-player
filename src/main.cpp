@@ -1,9 +1,15 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QPainter>
 #include <QPixmap>
 #include <QIcon>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shellapi.h>
+#include <shobjidl.h>
+#endif
 #include "databasemanager.h"
 #include "coverimageprovider.h"
 #include "paletteextractor.h"
@@ -37,6 +43,11 @@ static QIcon createAppIcon()
 
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_WIN
+    // Явная регистрация AppUserModelID для корректного отображения иконки на панели задач Windows
+    SetCurrentProcessExplicitAppUserModelID(L"MusicPlayer.DesktopApp");
+#endif
+
     QGuiApplication app(argc, argv);
     
     // Установка иконки приложения (для окна и панели задач)
@@ -92,6 +103,13 @@ int main(int argc, char *argv[])
     // В Qt 6.5+ модуль загружается по имени модуля и имени компонента.
     // Движок автоматически обращается к qmldir и находит qml/Main.qml.
     engine.loadFromModule("MusicPlayer", "Main");
+
+    // Явно назначаем иконку главному окну QQuickWindow для заголовка и панели задач Windows
+    for (auto *obj : engine.rootObjects()) {
+        if (auto *window = qobject_cast<QQuickWindow*>(obj)) {
+            window->setIcon(appIcon);
+        }
+    }
 
     return app.exec();
 }

@@ -982,8 +982,10 @@ ApplicationWindow {
                 Image {
                     id: appTitleIcon
                     source: "qrc:/qt/qml/MusicPlayer/resources/icon.png"
-                    Layout.preferredWidth: 26
-                    Layout.preferredHeight: 26
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    sourceSize.width: 56
+                    sourceSize.height: 56
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                     mipmap: true
