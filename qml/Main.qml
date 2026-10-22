@@ -18,6 +18,20 @@ ApplicationWindow {
 
     color: Theme.background
 
+    // Загрузка акцидентного шрифта TT Espina
+    FontLoader {
+        id: espinaRegularLoader
+        source: "qrc:/qt/qml/MusicPlayer/resources/fonts/TTEspina-Regular.ttf"
+    }
+    FontLoader {
+        id: espinaDemiBoldLoader
+        source: "qrc:/qt/qml/MusicPlayer/resources/fonts/TTEspina-DemiBold.ttf"
+    }
+    FontLoader {
+        id: espinaBoldLoader
+        source: "qrc:/qt/qml/MusicPlayer/resources/fonts/TTEspina-Bold.ttf"
+    }
+
     property bool isMiniPlayer: false
     property int normalWidth: 1060
     property int normalHeight: 700
@@ -875,6 +889,7 @@ ApplicationWindow {
 
             Text {
                 text: qsTr("Очистить историю?")
+                font.family: Theme.fontDisplay
                 font.pixelSize: Theme.fontHeader
                 font.bold: true
                 color: Theme.textPrimary
@@ -995,6 +1010,7 @@ ApplicationWindow {
                 Text {
                     id: topBarAppTitle
                     text: qsTr("Music Player")
+                    font.family: Theme.fontDisplay
                     font.pixelSize: Theme.fontTitle
                     font.bold: true
                     color: Theme.textPrimary
@@ -1402,7 +1418,8 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideMiddle
                         text: player.hasTrack ? player.trackTitle : qsTr("Файл не выбран")
-                        font.pixelSize: 16
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 18
                         font.bold: true
                         color: player.hasTrack ? Theme.textPrimary : Theme.textTertiary
                     }
@@ -1661,6 +1678,7 @@ ApplicationWindow {
 
                         Text {
                             text: qsTr("Все треки (%1)").arg(trackModel.count)
+                            font.family: Theme.fontDisplay
                             font.pixelSize: Theme.fontSubtitle
                             font.bold: true
                             color: Theme.textPrimary
@@ -1828,6 +1846,7 @@ ApplicationWindow {
 
                         Text {
                             text: qsTr("Альбомы (%1)").arg(albumModel.count)
+                            font.family: Theme.fontDisplay
                             font.pixelSize: Theme.fontSubtitle
                             font.bold: true
                             color: Theme.textPrimary
@@ -1984,6 +2003,7 @@ ApplicationWindow {
 
                                 Text {
                                     text: root.selectedAlbumData ? root.selectedAlbumData.title : ""
+                                    font.family: Theme.fontDisplay
                                     font.pixelSize: Theme.fontHeader
                                     font.bold: true
                                     color: Theme.textPrimary
@@ -2132,6 +2152,7 @@ ApplicationWindow {
 
                         Text {
                             text: qsTr("Исполнители (%1)").arg(artistModel.count)
+                            font.family: Theme.fontDisplay
                             font.pixelSize: Theme.fontSubtitle
                             font.bold: true
                             color: Theme.textPrimary
@@ -2281,6 +2302,7 @@ ApplicationWindow {
 
                                 Text {
                                     text: root.selectedArtistData ? root.selectedArtistData.name : ""
+                                    font.family: Theme.fontDisplay
                                     font.pixelSize: Theme.fontHeader
                                     font.bold: true
                                     color: Theme.textPrimary
@@ -2437,6 +2459,7 @@ ApplicationWindow {
 
                         Text {
                             text: qsTr("Папки библиотеки (%1)").arg(folderModel.count)
+                            font.family: Theme.fontDisplay
                             font.pixelSize: Theme.fontSubtitle
                             font.bold: true
                             color: Theme.textPrimary
@@ -2585,6 +2608,7 @@ ApplicationWindow {
 
                             Text {
                                 text: player.hasTrack ? player.trackTitle : qsTr("Трек не выбран")
+                                font.family: Theme.fontDisplay
                                 font.pixelSize: Theme.fontSubtitle
                                 font.bold: true
                                 color: Theme.textPrimary
@@ -6397,7 +6421,8 @@ ApplicationWindow {
 
                     Text {
                         text: player.hasTrack ? player.trackTitle : qsTr("Нет активного трека")
-                        font.pixelSize: 13
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 14
                         font.bold: true
                         color: Theme.textPrimary
                         elide: Text.ElideRight
@@ -6545,6 +6570,7 @@ ApplicationWindow {
 
             Text {
                 text: qsTr("Отпустите файлы или папки для воспроизведения")
+                font.family: Theme.fontDisplay
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
                 color: Theme.textPrimary

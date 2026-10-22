@@ -92,6 +92,11 @@ QtObject {
     readonly property int animNormal: 250
     readonly property int animSlow: 350
 
+    // ================== ШРИФТЫ ==================
+    // Акцидентный шрифт (display serif) TT Espina для выразительных заголовков и названий треков
+    readonly property string fontDisplay: "TT Espina Trial"
+    readonly property string fontBodyFamily: ""
+
     // ================== РАЗМЕРЫ ШРИФТОВ ==================
     readonly property int fontCaption: 11
     readonly property int fontBody: 13

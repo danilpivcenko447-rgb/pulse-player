@@ -130,6 +130,9 @@ qt_add_qml_module(MusicPlayer
         qml/AppIcon.qml
         qml/Main.qml
     RESOURCES
+        resources/fonts/TTEspina-Regular.ttf
+        resources/fonts/TTEspina-Bold.ttf
+        resources/fonts/TTEspina-DemiBold.ttf
         resources/icon.jpg
         resources/app_icon.png
         resources/icon.png

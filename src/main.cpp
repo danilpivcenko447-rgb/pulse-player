@@ -5,6 +5,8 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QIcon>
+#include <QFontDatabase>
+#include <QDebug>
 #include <QLocalServer>
 #include <QLocalSocket>
 #ifdef Q_OS_WIN
@@ -70,6 +72,24 @@ int main(int argc, char *argv[])
         appIcon = createAppIcon();
     }
     app.setWindowIcon(appIcon);
+
+    // ================== РЕГИСТРАЦИЯ АКЦИДЕНТНОГО ШРИФТА TT ESPINA ==================
+    int fontRegularId = QFontDatabase::addApplicationFont(QStringLiteral(":/qt/qml/MusicPlayer/resources/fonts/TTEspina-Regular.ttf"));
+    if (fontRegularId == -1) {
+        fontRegularId = QFontDatabase::addApplicationFont(QStringLiteral("resources/fonts/TTEspina-Regular.ttf"));
+    }
+    int fontBoldId = QFontDatabase::addApplicationFont(QStringLiteral(":/qt/qml/MusicPlayer/resources/fonts/TTEspina-Bold.ttf"));
+    if (fontBoldId == -1) {
+        fontBoldId = QFontDatabase::addApplicationFont(QStringLiteral("resources/fonts/TTEspina-Bold.ttf"));
+    }
+    int fontDemiBoldId = QFontDatabase::addApplicationFont(QStringLiteral(":/qt/qml/MusicPlayer/resources/fonts/TTEspina-DemiBold.ttf"));
+    if (fontDemiBoldId == -1) {
+        fontDemiBoldId = QFontDatabase::addApplicationFont(QStringLiteral("resources/fonts/TTEspina-DemiBold.ttf"));
+    }
+    if (fontRegularId != -1) {
+        const QStringList families = QFontDatabase::applicationFontFamilies(fontRegularId);
+        qInfo() << "Акцидентный шрифт TT Espina успешно зарегистрирован:" << families;
+    }
 
     QCoreApplication::setOrganizationName(QStringLiteral("MusicPlayer"));
     QCoreApplication::setApplicationName(QStringLiteral("MusicPlayer"));
