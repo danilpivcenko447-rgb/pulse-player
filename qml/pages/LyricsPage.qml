@@ -72,7 +72,7 @@ Item {
             blurEnabled: true
             blurMax: 64
             blur: 1.0
-            opacity: (player && player.hasCover) ? (root.focusMode ? 0.38 : 0.16) : 0.0
+            opacity: (player && player.hasCover) ? (root.focusMode ? 0.45 : 0.20) : 0.0
             visible: opacity > 0.01
             Behavior on opacity { NumberAnimation { duration: Theme.animSlow } }
         }
@@ -80,7 +80,7 @@ Item {
         // Тональный оверлей для обеспечения контраста Material 3
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, root.focusMode ? 0.82 : 0.94)
+            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, root.focusMode ? 0.65 : 0.88)
             Behavior on color { ColorAnimation { duration: Theme.animNormal } }
         }
     }
@@ -106,6 +106,34 @@ Item {
             opacity: (!root.focusMode || root.headerVisible) ? 1.0 : 0.0
             visible: opacity > 0.001
             Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+
+            // Обложка трека (скруглённая в стиле PixelPlayer)
+            Rectangle {
+                implicitWidth: root.focusMode ? 56 : 50
+                implicitHeight: implicitWidth
+                radius: Theme.radiusMedium
+                color: Theme.surfaceContainerHighest
+                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
+                border.width: 1
+                clip: true
+
+                Image {
+                    anchors.fill: parent
+                    source: (player && player.coverArtUrl) ? player.coverArtUrl : ""
+                    visible: player && player.hasCover && status === Image.Ready
+                    fillMode: Image.PreserveAspectCrop
+                    smooth: true
+                    mipmap: true
+                }
+
+                Icon {
+                    anchors.centerIn: parent
+                    name: "music_note"
+                    size: 26
+                    color: Theme.textTertiary
+                    visible: !player || !player.hasCover
+                }
+            }
 
             // Название трека и исполнитель
             ColumnLayout {
@@ -141,6 +169,16 @@ Item {
                         checked: true
                     }
                 }
+            }
+
+            // Прямая кнопка быстрого сохранения текста в теги
+            IconButton {
+                iconName: "audio_file"
+                iconSize: 20
+                tooltipText: qsTr("Вшить текст песни в теги аудиофайла (TagLib)")
+                enabled: lyricsManager.hasLyrics
+                visible: lyricsManager.hasLyrics
+                onClicked: lyricsManager.saveLyricsToTrackTags()
             }
 
             // Правые кнопки: Переключение фокус-режима и Меню «⋯»
@@ -223,7 +261,48 @@ Item {
                             enabled: lyricsManager.hasLyrics
                             onTriggered: lyricsManager.saveLyricsToTrackTags()
                         }
+
+                        MenuItem {
+                            text: qsTr("Сбросить кэш и найти заново")
+                            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/refresh.svg"
+                            enabled: player && player.hasTrack
+                            onTriggered: lyricsManager.deleteAndReSearch()
+                        }
                     }
+                }
+            }
+        }
+
+        // Баннер подтверждения сохранения в теги / файл
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 34
+            visible: lyricsManager.saveNotification !== ""
+            radius: Theme.radiusMedium
+            color: lyricsManager.saveNotificationIsError ? Qt.rgba(0.8, 0.2, 0.2, 0.25) : Theme.primaryContainer
+            border.color: lyricsManager.saveNotificationIsError ? "#FF6B6B" : Theme.primary
+            border.width: 1
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 8
+
+                Icon {
+                    name: lyricsManager.saveNotificationIsError ? "error" : "check"
+                    size: 16
+                    color: lyricsManager.saveNotificationIsError ? "#FF6B6B" : Theme.primary
+                }
+
+                Text {
+                    text: lyricsManager.saveNotification
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontCaption
+                    font.bold: true
+                    color: lyricsManager.saveNotificationIsError ? "#FF6B6B" : Theme.onPrimaryContainer
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
                 }
             }
         }

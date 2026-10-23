@@ -83,6 +83,19 @@ ApplicationWindow {
         }
     }
 
+    function openTagEditorForTrack(filePath) {
+        if (!filePath) return;
+        var props = player.getTrackProperties(filePath);
+        tagEditorDialog.filePath = filePath;
+        tagEditorDialog.editTitle = props.title || "";
+        tagEditorDialog.editArtist = props.artist || "";
+        tagEditorDialog.editAlbum = props.album || "";
+        tagEditorDialog.editYear = props.year > 0 ? ("" + props.year) : "";
+        tagEditorDialog.editGenre = props.genre || "";
+        tagEditorDialog.editTrackNumber = props.trackNumber > 0 ? ("" + props.trackNumber) : "";
+        tagEditorDialog.open();
+    }
+
     function toggleFocusTrackKaraoke() {
         if (!focusTrackKaraokeMode) {
             savedSectionBeforeFocus = currentSection;
@@ -678,15 +691,7 @@ ApplicationWindow {
             icon.name: "edit"
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
-                    var props = player.getTrackProperties(trackContextMenu.targetTrack.filePath);
-                    tagEditorDialog.filePath = trackContextMenu.targetTrack.filePath;
-                    tagEditorDialog.editTitle = props.title || "";
-                    tagEditorDialog.editArtist = props.artist || "";
-                    tagEditorDialog.editAlbum = props.album || "";
-                    tagEditorDialog.editYear = props.year > 0 ? ("" + props.year) : "";
-                    tagEditorDialog.editGenre = props.genre || "";
-                    tagEditorDialog.editTrackNumber = props.trackNumber > 0 ? ("" + props.trackNumber) : "";
-                    tagEditorDialog.open();
+                    root.openTagEditorForTrack(trackContextMenu.targetTrack.filePath);
                 }
             }
         }
@@ -1118,12 +1123,27 @@ ApplicationWindow {
                 color: Theme.divider
             }
 
-            Button {
-                text: qsTr("Открыть папку с файлом в Проводнике")
+            RowLayout {
                 Layout.alignment: Qt.AlignRight
-                onClicked: {
-                    if (propertiesDialog.trackData && propertiesDialog.trackData.filePath) {
-                        player.showInExplorer(propertiesDialog.trackData.filePath);
+                spacing: 8
+
+                Button {
+                    text: qsTr("Редактировать теги...")
+                    onClicked: {
+                        if (propertiesDialog.trackData && propertiesDialog.trackData.filePath) {
+                            var pPath = propertiesDialog.trackData.filePath;
+                            propertiesDialog.close();
+                            root.openTagEditorForTrack(pPath);
+                        }
+                    }
+                }
+
+                Button {
+                    text: qsTr("Открыть папку в Проводнике")
+                    onClicked: {
+                        if (propertiesDialog.trackData && propertiesDialog.trackData.filePath) {
+                            player.showInExplorer(propertiesDialog.trackData.filePath);
+                        }
                     }
                 }
             }
@@ -2095,6 +2115,7 @@ ApplicationWindow {
                         Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                         onOpenDailyPlaylist: root.currentSection = 7
                         onOpenTracks: root.currentSection = 0
+                        onOpenFavorites: root.currentSection = 8
                     }
 
                     TracksPage {
@@ -2252,6 +2273,11 @@ ApplicationWindow {
                 if (player.hasTrack) {
                     propertiesDialog.trackData = player.getTrackProperties(player.currentFilePath);
                     propertiesDialog.open();
+                }
+            }
+            onOpenTagEditor: {
+                if (player.hasTrack) {
+                    root.openTagEditorForTrack(player.currentFilePath);
                 }
             }
         }

@@ -14,6 +14,7 @@ ScrollView {
 
     signal openDailyPlaylist()
     signal openTracks()
+    signal openFavorites()
 
     contentWidth: availableWidth
     clip: true
@@ -158,7 +159,7 @@ ScrollView {
             }
         }
 
-        // Секция: Быстрый запуск
+        // Секция: Быстрый старт (карточки с четкой окантовкой)
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 12
@@ -171,26 +172,37 @@ ScrollView {
                 color: Theme.textPrimary
             }
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 12
+                columns: root.availableWidth > 800 ? 4 : 2
+                rowSpacing: 12
+                columnSpacing: 12
 
+                // 1. Вся музыка
                 Card {
                     Layout.fillWidth: true
-                    implicitHeight: 72
+                    implicitHeight: 74
                     level: "container"
                     interactive: true
                     onClicked: root.openTracks()
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 14
+                        anchors.margins: 12
                         spacing: 12
 
-                        Icon {
-                            name: "music_note"
-                            size: 28
-                            color: Theme.primary
+                        Rectangle {
+                            implicitWidth: 46
+                            implicitHeight: 46
+                            radius: Theme.radiusMedium
+                            color: Theme.primaryContainer
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "music_note"
+                                size: 24
+                                color: Theme.onPrimaryContainer
+                            }
                         }
 
                         ColumnLayout {
@@ -202,19 +214,24 @@ ScrollView {
                                 font.pixelSize: Theme.fontBody
                                 font.bold: true
                                 color: Theme.textPrimary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                             Text {
                                 text: qsTr("%1 треков").arg(trackModel.count)
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                         }
                     }
                 }
 
+                // 2. Случайный трек
                 Card {
                     Layout.fillWidth: true
-                    implicitHeight: 72
+                    implicitHeight: 74
                     level: "container"
                     interactive: true
                     onClicked: {
@@ -227,13 +244,21 @@ ScrollView {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 14
+                        anchors.margins: 12
                         spacing: 12
 
-                        Icon {
-                            name: "shuffle"
-                            size: 28
-                            color: Theme.secondary
+                        Rectangle {
+                            implicitWidth: 46
+                            implicitHeight: 46
+                            radius: Theme.radiusMedium
+                            color: Theme.secondaryContainer
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "shuffle"
+                                size: 24
+                                color: Theme.onSecondaryContainer
+                            }
                         }
 
                         ColumnLayout {
@@ -245,16 +270,214 @@ ScrollView {
                                 font.pixelSize: Theme.fontBody
                                 font.bold: true
                                 color: Theme.textPrimary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                             Text {
                                 text: qsTr("Включить наугад")
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                }
+
+                // 3. Любимые треки
+                Card {
+                    Layout.fillWidth: true
+                    implicitHeight: 74
+                    level: "container"
+                    interactive: true
+                    onClicked: root.openFavorites()
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 12
+
+                        Rectangle {
+                            implicitWidth: 46
+                            implicitHeight: 46
+                            radius: Theme.radiusMedium
+                            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "favorite"
+                                size: 24
+                                color: Theme.primary
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                text: qsTr("Избранное")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontBody
+                                font.bold: true
+                                color: Theme.textPrimary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: qsTr("Любимая музыка")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                }
+
+                // 4. Плейлист дня
+                Card {
+                    Layout.fillWidth: true
+                    implicitHeight: 74
+                    level: "container"
+                    interactive: true
+                    onClicked: root.openDailyPlaylist()
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 12
+
+                        Rectangle {
+                            implicitWidth: 46
+                            implicitHeight: 46
+                            radius: Theme.radiusMedium
+                            color: Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.20)
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "auto_awesome"
+                                size: 24
+                                color: Theme.secondary
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                text: qsTr("Микс дня")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontBody
+                                font.bold: true
+                                color: Theme.textPrimary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: qsTr("Открыть подборку")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                         }
                     }
                 }
             }
         }
+
+        // Секция: Продолжить прослушивание (если активен трек)
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            visible: player && player.hasTrack
+
+            Text {
+                text: qsTr("Продолжить прослушивание")
+                font.family: Theme.fontDisplay
+                font.pixelSize: 18
+                font.bold: true
+                color: Theme.textPrimary
+            }
+
+            Card {
+                Layout.fillWidth: true
+                implicitHeight: 80
+                level: "high"
+                interactive: true
+                onClicked: player.togglePlayPause()
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 14
+
+                    // Обложка трека
+                    Rectangle {
+                        implicitWidth: 52
+                        implicitHeight: 52
+                        radius: Theme.radiusMedium
+                        color: Theme.surfaceContainerHighest
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            source: (player && player.coverArtUrl) ? player.coverArtUrl : ""
+                            visible: player && player.hasCover && status === Image.Ready
+                            fillMode: Image.PreserveAspectCrop
+                        }
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "music_note"
+                            size: 26
+                            color: Theme.textTertiary
+                            visible: !player || !player.hasCover
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            text: (player && player.hasTrack) ? player.trackTitle : ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSubtitle
+                            font.bold: true
+                            color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+
+                        Text {
+                            text: (player && player.hasTrack) ? (player.artist + (player.album ? ("  •  " + player.album) : "")) : ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.textSecondary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    // Кнопка Play/Pause
+                    Rectangle {
+                        implicitWidth: 44
+                        implicitHeight: 44
+                        radius: 22
+                        color: Theme.primary
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: (player && player.isPlaying) ? "pause" : "play_arrow"
+                            size: 24
+                            color: Theme.onPrimary
+                        }
+                    }
+                }
+            }
+        }
+
+        Item { Layout.preferredHeight: 16 }
     }
 }

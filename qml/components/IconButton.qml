@@ -41,9 +41,9 @@ Button {
         if (control.iconColor !== "transparent" && control.iconColor.a > 0) return control.iconColor;
         if (!control.enabled) return Theme.textTertiary;
         if (control.variant === "filled") return Theme.onPrimary;
-        if (control.checked) return Theme.onPrimaryContainer;
-        if (control.hovered) return Theme.primary;
-        return Theme.onSurface;
+        if (control.checked) return Theme.primary;
+        if (control.hovered) return Theme.textPrimary;
+        return Theme.textSecondary;
     }
 
     background: Rectangle {

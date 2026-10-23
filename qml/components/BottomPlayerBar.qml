@@ -18,10 +18,14 @@ Rectangle {
     signal toggleMiniPlayer()
     signal toggleAlwaysOnTop()
     signal openTrackProperties()
+    signal openTagEditor()
 
     implicitHeight: 88
     radius: Theme.radiusCard
-    color: Theme.surfaceContainer
+    // В темной теме держим поверхность глубокой и темной с тонким контуром
+    color: Theme.isDark ? Qt.rgba(0.08, 0.08, 0.10, 0.95) : Theme.surfaceContainer
+    border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.08)
+    border.width: 1
     clip: false
 
     // Тонкая линия прогресса сверху панели
@@ -541,6 +545,13 @@ Rectangle {
                         icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/thumb_down.svg"
                         enabled: root.player && root.player.hasTrack
                         onTriggered: if (root.player) root.player.toggleDislike()
+                    }
+
+                    MenuItem {
+                        text: qsTr("Редактировать аудио-теги...")
+                        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/edit.svg"
+                        enabled: root.player && root.player.hasTrack
+                        onTriggered: root.openTagEditor()
                     }
 
                     MenuItem {

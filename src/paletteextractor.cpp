@@ -313,7 +313,9 @@ QColor PaletteExtractor::hctToRgb(float hue, float chroma, float tone)
     // Бинарный поиск (бисекция) по хроме для удержания цвета строго в гамме sRGB
     float lowC = 0.0f;
     float highC = std::max(0.0f, chroma);
-    float bestR = 0.0f, bestG = 0.0f, bestB = 0.0f;
+    // При chroma = 0 цвет чисто нейтральный с яркостью tone
+    const float neutralLin = std::clamp(Y / 100.0f, 0.0f, 1.0f);
+    float bestR = neutralLin, bestG = neutralLin, bestB = neutralLin;
 
     for (int iter = 0; iter < 10; ++iter) {
         const float midC = (lowC + highC) * 0.5f;
@@ -363,7 +365,9 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
     const float tertiaryHue = std::fmod(hue + 60.0f, 360.0f);
     const float effChroma = isMonochrome ? 0.0f : std::clamp(chroma, 24.0f, 64.0f);
     const float secChroma = isMonochrome ? 0.0f : 16.0f;
-    const float surfChroma = isMonochrome ? 0.0f : 4.0f;
+    // Для темной темы держим насыщенность поверхностей минимальной (1.5),
+    // чтобы фон оставался глубоким нейтральным/угольным, а не грязным коричневым/рыжим
+    const float surfChroma = isMonochrome ? 0.0f : 1.5f;
 
     if (isDark) {
         // ================== МАТЕРИАЛ 3: ТЁМНАЯ ТЕМА ==================
