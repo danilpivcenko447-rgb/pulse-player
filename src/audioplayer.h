@@ -37,6 +37,7 @@ class AudioPlayer : public QObject
     Q_PROPERTY(QString currentFilePath READ currentFilePath NOTIFY currentFilePathChanged)
     Q_PROPERTY(int queueIndex READ queueIndex NOTIFY queueIndexChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueCountChanged)
+    Q_PROPERTY(QVariantList queueTracks READ queueTracks NOTIFY queueTracksChanged)
 
     // Свойства метаданных трека и обложки
     Q_PROPERTY(QString trackTitle READ trackTitle NOTIFY trackTitleChanged)
@@ -69,6 +70,7 @@ public:
     QString currentFilePath() const;
     int queueIndex() const;
     int queueCount() const;
+    QVariantList queueTracks() const;
 
     QString trackTitle() const;
     QString artist() const;
@@ -109,6 +111,7 @@ public slots:
     void setQueue(const QVariantList &tracks, int startIndex = 0);
     void playQueueIndex(int index);
     void removeQueueIndex(int index);
+    Q_INVOKABLE void clearQueue();
     void playNext();
     void playPrevious();
 
@@ -118,6 +121,7 @@ public slots:
     Q_INVOKABLE void stop();
     void togglePlayPause();
     void toggleShuffle();
+    Q_INVOKABLE void reshuffleQueue();
 
     // Управление позицией и громкостью
     void setPosition(qint64 position);
@@ -136,6 +140,7 @@ signals:
     void currentFilePathChanged();
     void queueIndexChanged();
     void queueCountChanged();
+    void queueTracksChanged();
     void trackFinished();
 
     void trackTitleChanged();

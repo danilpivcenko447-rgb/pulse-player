@@ -233,6 +233,21 @@ bool DatabaseManager::createTables()
         }
     }
 
+    // Миграция: добавляем колонку photo_cache_path в artists для хранения настоящих фото артистов
+    QSqlQuery checkArtistPhoto(db);
+    if (checkArtistPhoto.exec(QStringLiteral("PRAGMA table_info(artists);"))) {
+        bool hasPhotoCol = false;
+        while (checkArtistPhoto.next()) {
+            if (checkArtistPhoto.value(1).toString() == QStringLiteral("photo_cache_path")) {
+                hasPhotoCol = true;
+                break;
+            }
+        }
+        if (!hasPhotoCol) {
+            query.exec(QStringLiteral("ALTER TABLE artists ADD COLUMN photo_cache_path TEXT;"));
+        }
+    }
+
     return true;
 }
 
@@ -842,7 +857,8 @@ QList<ArtistRecord> DatabaseManager::getAllArtists() const
         "SELECT ar.id, ar.name, "
         "       COUNT(DISTINCT al.id) AS album_count, "
         "       COUNT(t.id) AS track_count, "
-        "       COALESCE(MAX(al.cover_cache_path), MAX(t.cover_cache_path), '') AS cover_path "
+        "       COALESCE(NULLIF(ar.photo_cache_path, ''), MAX(al.cover_cache_path), MAX(t.cover_cache_path), '') AS cover_path, "
+        "       COALESCE(ar.photo_cache_path, '') AS photo_path "
         "FROM artists ar "
         "LEFT JOIN tracks t ON t.artist_id = ar.id "
         "LEFT JOIN albums al ON t.album_id = al.id "
@@ -859,10 +875,68 @@ QList<ArtistRecord> DatabaseManager::getAllArtists() const
             r.albumCount = query.value(2).toInt();
             r.trackCount = query.value(3).toInt();
             r.coverCachePath = query.value(4).toString();
+            r.photoCachePath = query.value(5).toString();
             list.append(r);
         }
     }
     return list;
+}
+
+bool DatabaseManager::updateArtistPhoto(int artistId, const QString &photoCachePath)
+{
+    if (artistId <= 0) {
+        return false;
+    }
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("UPDATE artists SET photo_cache_path = :path WHERE id = :id;"));
+    q.bindValue(QStringLiteral(":path"), photoCachePath);
+    q.bindValue(QStringLiteral(":id"), artistId);
+    const bool ok = q.exec();
+    if (ok) {
+        emit databaseUpdated();
+    }
+    return ok;
+}
+
+QList<ArtistRecord> DatabaseManager::getArtistsWithoutPhotos() const
+{
+    QList<ArtistRecord> list;
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    const QString sql = QStringLiteral(
+        "SELECT ar.id, ar.name "
+        "FROM artists ar "
+        "WHERE ar.photo_cache_path IS NULL OR ar.photo_cache_path = '' "
+        "ORDER BY ar.name COLLATE NOCASE ASC;"
+    );
+    if (q.exec(sql)) {
+        while (q.next()) {
+            ArtistRecord r;
+            r.id = q.value(0).toInt();
+            r.name = q.value(1).toString();
+            list.append(r);
+        }
+    }
+    return list;
+}
+
+QStringList DatabaseManager::getArtistTrackPaths(int artistId, int limit) const
+{
+    QStringList paths;
+    if (artistId <= 0) return paths;
+
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT file_path FROM tracks WHERE artist_id = :aid LIMIT :lim;"));
+    q.bindValue(QStringLiteral(":aid"), artistId);
+    q.bindValue(QStringLiteral(":lim"), limit);
+    if (q.exec()) {
+        while (q.next()) {
+            paths.append(q.value(0).toString());
+        }
+    }
+    return paths;
 }
 
 void DatabaseManager::consolidateLibrary()
@@ -1343,12 +1417,13 @@ QVariantList DatabaseManager::getTopArtists(int periodDays, int limit) const
     QSqlQuery q(db);
     q.prepare(QStringLiteral(
         "SELECT ar.id, ar.name, "
-        "       COALESCE(ar.cover_cache_path, '') AS cover_path, "
+        "       COALESCE(NULLIF(ar.photo_cache_path, ''), MAX(al.cover_cache_path), MAX(t.cover_cache_path), '') AS cover_path, "
         "       COUNT(p.id) AS play_count, "
         "       SUM(p.listened_ms) AS total_ms "
         "FROM plays p "
         "JOIN tracks t ON p.track_id = t.id "
         "JOIN artists ar ON t.artist_id = ar.id "
+        "LEFT JOIN albums al ON t.album_id = al.id "
         "WHERE (:cutoff = 0 OR p.started_at >= :cutoff) AND p.completed = 1 "
         "GROUP BY ar.id "
         "ORDER BY play_count DESC, total_ms DESC "
@@ -1389,7 +1464,7 @@ QVariantList DatabaseManager::getTopAlbums(int periodDays, int limit) const
     QSqlQuery q(db);
     q.prepare(QStringLiteral(
         "SELECT al.id, al.title, COALESCE(ar.name, '') AS artist, "
-        "       COALESCE(al.cover_cache_path, '') AS cover_path, "
+        "       COALESCE(al.cover_cache_path, MAX(t.cover_cache_path), '') AS cover_path, "
         "       COUNT(p.id) AS play_count, "
         "       SUM(p.listened_ms) AS total_ms "
         "FROM plays p "

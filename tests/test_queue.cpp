@@ -23,6 +23,8 @@ private slots:
     void testSafeTrackRemovalSingleItem();
     void testSafeTrackRemovalInvalidIndex();
     void testSafeRemovalWhileShuffled();
+    void testDisplayTracksShuffled();
+    void testPlayAndRemoveDisplayIndex();
 
 private:
     QVariantList createSampleTracks(int count);
@@ -228,6 +230,65 @@ void TestQueue::testSafeRemovalWhileShuffled()
     for (int idx : shuffled) {
         QVERIFY(idx >= 0 && idx < 4);
     }
+}
+
+void TestQueue::testDisplayTracksShuffled()
+{
+    PlaybackQueue queue;
+    const int count = 10;
+    queue.setTracks(createSampleTracks(count), 3); // Старт с "Title 3"
+
+    // Без shuffle: displayTracks совпадает с tracks, displayIndex равен currentIndex (3)
+    QCOMPARE(queue.displayIndex(), 3);
+    QCOMPARE(queue.displayTracks().size(), count);
+    QCOMPARE(queue.displayTracks().at(3).toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Title 3"));
+
+    // Включаем shuffle
+    queue.setShuffle(true);
+    QVERIFY(queue.isShuffle());
+
+    // В режиме перемешивания displayTracks возвращает треки в случайном порядке,
+    // но первым идет текущий играющий трек ("Title 3"), а displayIndex равен 0
+    QCOMPARE(queue.displayIndex(), 0);
+    const QVariantList dispTracks = queue.displayTracks();
+    QCOMPARE(dispTracks.size(), count);
+    QCOMPARE(dispTracks.at(0).toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Title 3"));
+
+    // Переход к следующему треку в shuffle
+    QVERIFY(queue.playNext());
+    QCOMPARE(queue.displayIndex(), 1);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(),
+             dispTracks.at(1).toMap().value(QStringLiteral("title")).toString());
+
+    // Выключаем shuffle: displayIndex возвращается к индексу в исходном списке
+    queue.setShuffle(false);
+    QCOMPARE(queue.displayIndex(), queue.currentIndex());
+    QCOMPARE(queue.displayTracks().at(queue.displayIndex()).toMap().value(QStringLiteral("title")).toString(),
+             queue.currentItem().value(QStringLiteral("title")).toString());
+}
+
+void TestQueue::testPlayAndRemoveDisplayIndex()
+{
+    PlaybackQueue queue;
+    const int count = 8;
+    queue.setTracks(createSampleTracks(count), 0);
+    queue.setShuffle(true);
+
+    const QVariantList dispTracks = queue.displayTracks();
+    QCOMPARE(dispTracks.size(), count);
+
+    // Воспроизведение трека по отображаемому индексу 4
+    const QString targetTitle = dispTracks.at(4).toMap().value(QStringLiteral("title")).toString();
+    QVERIFY(queue.playDisplayIndex(4));
+    QCOMPARE(queue.displayIndex(), 4);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), targetTitle);
+
+    // Удаление трека по отображаемому индексу 2 (до текущего)
+    QVERIFY(queue.removeDisplayIndex(2));
+    QCOMPARE(queue.count(), count - 1);
+    // Текущий отображаемый индекс должен стать 3, а трек остаться прежним
+    QCOMPARE(queue.displayIndex(), 3);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), targetTitle);
 }
 
 QTEST_MAIN(TestQueue)

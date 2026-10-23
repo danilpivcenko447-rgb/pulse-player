@@ -8,19 +8,32 @@
 #include <QSet>
 #include <QTimer>
 #include <QPointer>
+#include <QColor>
 #include <QtQml/qqmlregistration.h>
 
 class QNetworkAccessManager;
 class QNetworkReply;
 
 /**
+ * @brief Структура отдельного слова в строке караоке с временными границами
+ */
+struct LyricWordEntry
+{
+    qint64 startTimeMs = 0; // Время начала произношения/пения слова
+    qint64 endTimeMs = 0;   // Время окончания слова
+    QString word;           // Текст слова
+};
+
+/**
  * @brief Структура одной строки синхронизированного текста (.lrc)
  */
 struct LyricLineEntry
 {
-    qint64 baseTimeMs = 0; // Исходная временная метка из файла
-    qint64 timeMs = 0;     // Итоговое время с учётом сдвига
-    QString text;          // Текст строки
+    qint64 baseTimeMs = 0;       // Исходная временная метка из файла
+    qint64 timeMs = 0;           // Итоговое время с учётом сдвига
+    qint64 endTimeMs = 0;        // Время окончания строки
+    QString text;                // Текст строки
+    QList<LyricWordEntry> words; // Список слов со своими таймингами для караоке
 };
 
 /**
@@ -148,6 +161,25 @@ public:
     Q_INVOKABLE bool saveLrcToFile(const QUrl &fileUrl);
 
     /**
+     * @brief Вшить текущий текст в теги аудиофайла (ID3v2 USLT / FLAC LYRICS / OGG / MP4)
+     */
+    Q_INVOKABLE bool saveLyricsToTrackTags();
+
+    /**
+     * @brief Форматирование строки караоке с пословным выделением в виде RichText/HTML
+     * @param lineIndex Индекс строки в списке
+     * @param currentPosMs Текущая позиция воспроизведения в миллисекундах
+     * @param accentColor Акцентный цвет для поющегося в данный момент слова
+     * @param primaryColor Основной цвет для уже спетых слов
+     * @param dimColor Приглушённый цвет для предстоящих слов
+     */
+    Q_INVOKABLE QString formatKaraokeLineHtml(int lineIndex,
+                                             qint64 currentPosMs,
+                                             const QColor &accentColor,
+                                             const QColor &primaryColor,
+                                             const QColor &dimColor) const;
+
+    /**
      * @brief Сброс состояния текстов
      */
     Q_INVOKABLE void clear();
@@ -157,6 +189,7 @@ public:
     static QString cleanArtistName(const QString &artist);
     static QString cleanTrackTitle(const QString &title);
     static bool parseLrcString(const QString &content, QList<LyricLineEntry> &outLines, qint64 &outLrcOffsetMs);
+    static void computeWordTimings(QList<LyricLineEntry> &lines);
 
 signals:
     void isLoadingChanged();

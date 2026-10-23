@@ -19,6 +19,8 @@ private slots:
     void testCleanArtistName();
     void testCleanTrackTitle();
     void testNormalizeText();
+    void testKaraokeWordTimings();
+    void testKaraokeHtmlFormatting();
 };
 
 void TestLyrics::testEmptyAndGarbageLrc()
@@ -236,6 +238,79 @@ void TestLyrics::testNormalizeText()
              QStringLiteral("song"));
     QCOMPARE(LyricsManager::normalizeText(QStringLiteral("  Spaces   and   TABS\t")),
              QStringLiteral("spaces and tabs"));
+}
+
+void TestLyrics::testKaraokeWordTimings()
+{
+    const QString lrc = QStringLiteral(
+        "[00:02.00]Even if one of them sounds\n"
+        "[00:06.00]Second line here\n"
+    );
+
+    QList<LyricLineEntry> lines;
+    qint64 offset = 0;
+    QVERIFY(LyricsManager::parseLrcString(lrc, lines, offset));
+    QCOMPARE(lines.size(), 2);
+
+    // В первой строке 6 слов: Even, if, one, of, them, sounds
+    const auto &words = lines[0].words;
+    QCOMPARE(words.size(), 6);
+    QCOMPARE(words[0].word, QStringLiteral("Even"));
+    QCOMPARE(words[5].word, QStringLiteral("sounds"));
+
+    // Проверяем непрерывность и хронологию таймингов слов
+    QCOMPARE(words[0].startTimeMs, 2000);
+    for (int i = 0; i < words.size(); ++i) {
+        QVERIFY(words[i].startTimeMs < words[i].endTimeMs);
+        if (i > 0) {
+            QCOMPARE(words[i].startTimeMs, words[i - 1].endTimeMs);
+        }
+    }
+    QCOMPARE(words.last().endTimeMs, lines[0].endTimeMs);
+}
+
+void TestLyrics::testKaraokeHtmlFormatting()
+{
+    LyricsManager manager;
+    const QString lrc = QStringLiteral(
+        "[00:02.00]Hello world\n"
+        "[00:06.00]Next line\n"
+    );
+
+    QList<LyricLineEntry> lines;
+    qint64 offset = 0;
+    LyricsManager::parseLrcString(lrc, lines, offset);
+
+    // Проверяем через loadLrcFromFile или прямой вызов applyLyrics
+    // По таймингам: 2000..6000
+    // Слово "Hello" начинается в 2000, "world" идет следом.
+    // Если позиция 2100 (во время "Hello"):
+    // "Hello" должно быть с акцентным цветом, а "world" с приглушенным
+    QVERIFY(!lines[0].words.isEmpty());
+    const qint64 midHello = (lines[0].words[0].startTimeMs + lines[0].words[0].endTimeMs) / 2;
+
+    // Проверим formatKaraokeLineHtml, симулируя загрузку в менеджер
+    // Используем приватный метод через публичный updatePosition/lines
+    // Проверим генерацию HTML напрямую:
+    QColor accent(100, 180, 255);
+    QColor primary(255, 255, 255);
+    QColor dim(120, 120, 120);
+
+    // Добавим строки в менеджер через файл или метод
+    QTemporaryFile tempFile;
+    QVERIFY(tempFile.open());
+    tempFile.write(lrc.toUtf8());
+    tempFile.close();
+
+    manager.loadLrcFromFile(QUrl::fromLocalFile(tempFile.fileName()));
+    QVERIFY(manager.hasLyrics());
+    QVERIFY(manager.isSynced());
+
+    QString htmlAtHello = manager.formatKaraokeLineHtml(0, midHello, accent, primary, dim);
+    QVERIFY(htmlAtHello.contains(accent.name()));
+    QVERIFY(htmlAtHello.contains(QStringLiteral("Hello")));
+    QVERIFY(htmlAtHello.contains(dim.name()));
+    QVERIFY(htmlAtHello.contains(QStringLiteral("world")));
 }
 
 QTEST_MAIN(TestLyrics)

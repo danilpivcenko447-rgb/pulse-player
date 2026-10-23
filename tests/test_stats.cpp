@@ -24,6 +24,7 @@ private slots:
     void testStreakDaysCalculation();
     void testUnplayedMusicCount();
     void testClearPlaybackHistory();
+    void testStatsManagerPeriodSwitch();
 
 private:
     QTemporaryDir m_tempDir;
@@ -175,6 +176,15 @@ void TestStats::testPlayRecordingAndSummary()
     QVariantList topTracks = DatabaseManager::instance().getTopTracks(7, 10);
     QCOMPARE(topTracks.size(), 2); // Только completed треки
     QCOMPARE(topTracks.first().toMap().value(QStringLiteral("id")).toInt(), m_testTrack1Id);
+
+    // Топ артисты
+    QVariantList topArtists = DatabaseManager::instance().getTopArtists(7, 10);
+    QVERIFY(!topArtists.isEmpty());
+    QVERIFY(topArtists.first().toMap().contains(QStringLiteral("coverUri")));
+
+    // Топ альбомы
+    QVariantList topAlbums = DatabaseManager::instance().getTopAlbums(7, 10);
+    QVERIFY(!topAlbums.isEmpty());
 }
 
 void TestStats::testPeriodCutoffFiltering()
@@ -271,6 +281,21 @@ void TestStats::testClearPlaybackHistory()
     StatsSummary sumAfter = DatabaseManager::instance().getStatsSummary(0);
     QCOMPARE(sumAfter.completedPlays, 0);
     QCOMPARE(sumAfter.totalListenedMs, 0);
+}
+
+void TestStats::testStatsManagerPeriodSwitch()
+{
+    StatsManager sm;
+    QCOMPARE(sm.period(), 7);
+    QCOMPARE(sm.periodTitle(), QStringLiteral("За 7 дней"));
+
+    sm.setPeriod(30);
+    QCOMPARE(sm.period(), 30);
+    QCOMPARE(sm.periodTitle(), QStringLiteral("За 30 дней"));
+
+    sm.setPeriod(0);
+    QCOMPARE(sm.period(), 0);
+    QCOMPARE(sm.periodTitle(), QStringLiteral("За всё время"));
 }
 
 QTEST_MAIN(TestStats)

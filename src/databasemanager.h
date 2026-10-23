@@ -81,7 +81,8 @@ struct ArtistRecord {
     QString name;
     int albumCount{0};
     int trackCount{0};
-    QString coverCachePath;
+    QString coverCachePath; // Обложка: фото артиста, либо обложка альбома при отсутствии фото
+    QString photoCachePath; // Локальный путь к настоящей фотографии артиста
 };
 
 struct FolderRecord {
@@ -152,6 +153,15 @@ public:
 
     // Получение всех исполнителей со статистикой
     QList<ArtistRecord> getAllArtists() const;
+
+    // Обновление пути к фотографии исполнителя
+    bool updateArtistPhoto(int artistId, const QString &photoCachePath);
+
+    // Список артистов, для которых ещё не загружена фотография
+    QList<ArtistRecord> getArtistsWithoutPhotos() const;
+
+    // Получение путей файлов треков исполнителя (для поиска локальных обложек/фото)
+    QStringList getArtistTrackPaths(int artistId, int limit = 3) const;
 
     // Получение трека по пути
     TrackRecord getTrackByPath(const QString &filePath) const;

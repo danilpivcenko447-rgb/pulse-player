@@ -333,8 +333,12 @@ QColor PaletteExtractor::hctToRgb(float hue, float chroma, float tone)
 M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark)
 {
     M3Palette p;
+    // Если насыщенность очень низкая, обложка чёрно-белая/монохромная -> нейтральная палитра
+    const bool isMonochrome = (chroma < 12.0f);
     const float tertiaryHue = std::fmod(hue + 60.0f, 360.0f);
-    const float effChroma = std::clamp(chroma, 32.0f, 64.0f);
+    const float effChroma = isMonochrome ? 0.0f : std::clamp(chroma, 24.0f, 64.0f);
+    const float secChroma = isMonochrome ? 0.0f : 16.0f;
+    const float surfChroma = isMonochrome ? 0.0f : 4.0f;
 
     if (isDark) {
         // ================== МАТЕРИАЛ 3: ТЁМНАЯ ТЕМА ==================
@@ -343,26 +347,26 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
         p.primaryContainer = hctToRgb(hue, effChroma * 0.75f, 30.0f);
         p.onPrimaryContainer = hctToRgb(hue, effChroma * 0.5f, 90.0f);
 
-        p.secondary = hctToRgb(hue, 16.0f, 80.0f);
-        p.secondaryContainer = hctToRgb(hue, 16.0f, 30.0f);
-        p.onSecondaryContainer = hctToRgb(hue, 16.0f, 90.0f);
+        p.secondary = hctToRgb(hue, secChroma, 80.0f);
+        p.secondaryContainer = hctToRgb(hue, secChroma, 30.0f);
+        p.onSecondaryContainer = hctToRgb(hue, secChroma, 90.0f);
 
-        p.tertiary = hctToRgb(tertiaryHue, 24.0f, 80.0f);
+        p.tertiary = isMonochrome ? hctToRgb(hue, 0.0f, 80.0f) : hctToRgb(tertiaryHue, 24.0f, 80.0f);
 
         // Поверхности: тонированный темный фон (нейтральный тон 6-22)
-        p.surface = hctToRgb(hue, 4.0f, 6.0f);
-        p.surfaceContainerLow = hctToRgb(hue, 5.0f, 10.0f);
-        p.surfaceContainer = hctToRgb(hue, 5.0f, 12.0f);
-        p.surfaceContainerHigh = hctToRgb(hue, 6.0f, 16.0f);
-        p.surfaceContainerHighest = hctToRgb(hue, 6.0f, 20.0f);
+        p.surface = hctToRgb(hue, surfChroma, 6.0f);
+        p.surfaceContainerLow = hctToRgb(hue, surfChroma + 1.0f, 10.0f);
+        p.surfaceContainer = hctToRgb(hue, surfChroma + 1.0f, 12.0f);
+        p.surfaceContainerHigh = hctToRgb(hue, surfChroma + 2.0f, 16.0f);
+        p.surfaceContainerHighest = hctToRgb(hue, surfChroma + 2.0f, 20.0f);
 
         // Контраст текста (Material 3 Dark Theme):
         // OnSurface: Тон 93 (чёткий высококонтрастный читаемый текст)
-        p.onSurface = hctToRgb(hue, 4.0f, 93.0f);
+        p.onSurface = hctToRgb(hue, surfChroma, 93.0f);
         // OnSurfaceVariant: Тон 82 (читаемый вторичный текст)
-        p.onSurfaceVariant = hctToRgb(hue, 6.0f, 82.0f);
-        p.outline = hctToRgb(hue, 6.0f, 65.0f);
-        p.outlineVariant = hctToRgb(hue, 6.0f, 28.0f);
+        p.onSurfaceVariant = hctToRgb(hue, surfChroma + 2.0f, 82.0f);
+        p.outline = hctToRgb(hue, surfChroma + 2.0f, 65.0f);
+        p.outlineVariant = hctToRgb(hue, surfChroma + 2.0f, 28.0f);
     } else {
         // ================== МАТЕРИАЛ 3: СВЕТЛАЯ ТЕМА ==================
         p.primary = hctToRgb(hue, effChroma, 40.0f);
@@ -370,22 +374,22 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
         p.primaryContainer = hctToRgb(hue, effChroma * 0.75f, 90.0f);
         p.onPrimaryContainer = hctToRgb(hue, effChroma * 0.5f, 10.0f);
 
-        p.secondary = hctToRgb(hue, 16.0f, 40.0f);
-        p.secondaryContainer = hctToRgb(hue, 16.0f, 90.0f);
-        p.onSecondaryContainer = hctToRgb(hue, 16.0f, 10.0f);
+        p.secondary = hctToRgb(hue, secChroma, 40.0f);
+        p.secondaryContainer = hctToRgb(hue, secChroma, 90.0f);
+        p.onSecondaryContainer = hctToRgb(hue, secChroma, 10.0f);
 
-        p.tertiary = hctToRgb(tertiaryHue, 24.0f, 40.0f);
+        p.tertiary = isMonochrome ? hctToRgb(hue, 0.0f, 40.0f) : hctToRgb(tertiaryHue, 24.0f, 40.0f);
 
-        p.surface = hctToRgb(hue, 4.0f, 98.0f);
-        p.surfaceContainerLow = hctToRgb(hue, 5.0f, 96.0f);
-        p.surfaceContainer = hctToRgb(hue, 5.0f, 94.0f);
-        p.surfaceContainerHigh = hctToRgb(hue, 6.0f, 92.0f);
-        p.surfaceContainerHighest = hctToRgb(hue, 6.0f, 90.0f);
+        p.surface = hctToRgb(hue, surfChroma, 98.0f);
+        p.surfaceContainerLow = hctToRgb(hue, surfChroma + 1.0f, 96.0f);
+        p.surfaceContainer = hctToRgb(hue, surfChroma + 1.0f, 94.0f);
+        p.surfaceContainerHigh = hctToRgb(hue, surfChroma + 2.0f, 92.0f);
+        p.surfaceContainerHighest = hctToRgb(hue, surfChroma + 2.0f, 90.0f);
 
-        p.onSurface = hctToRgb(hue, 4.0f, 10.0f);
-        p.onSurfaceVariant = hctToRgb(hue, 8.0f, 30.0f);
-        p.outline = hctToRgb(hue, 8.0f, 50.0f);
-        p.outlineVariant = hctToRgb(hue, 8.0f, 80.0f);
+        p.onSurface = hctToRgb(hue, surfChroma, 10.0f);
+        p.onSurfaceVariant = hctToRgb(hue, surfChroma + 2.0f, 30.0f);
+        p.outline = hctToRgb(hue, surfChroma + 2.0f, 50.0f);
+        p.outlineVariant = hctToRgb(hue, surfChroma + 2.0f, 80.0f);
     }
     return p;
 }
@@ -531,12 +535,30 @@ void PaletteExtractor::extractFromUrl(const QString &urlOrPath)
     if (urlOrPath.startsWith(QStringLiteral("file:///"))) {
         localPath = QUrl(urlOrPath).toLocalFile();
     } else if (urlOrPath.startsWith(QStringLiteral("image://covers/"))) {
-        const QString cleanId = urlOrPath.mid(15);
+        QString cleanId = QUrl::fromPercentEncoding(urlOrPath.mid(15).toUtf8());
+        if (cleanId.startsWith(QLatin1Char('/')) && cleanId.length() > 2 && cleanId.at(2) == QLatin1Char(':')) {
+            cleanId.remove(0, 1);
+        }
         localPath = cleanId;
     }
 
-    // Если передан относительный путь к обложке в кэше
-    if (!QFileInfo::exists(localPath)) {
+    // Если передан только хэш или имя файла без пути — ищем в папке кэша
+    if (!QFileInfo::exists(localPath) || QFileInfo(localPath).size() == 0) {
+        const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        const QString coversDir = QDir(appData).filePath(QStringLiteral("covers"));
+        const QString fromCache = QDir(coversDir).filePath(localPath);
+        if (QFileInfo::exists(fromCache) && QFileInfo(fromCache).size() > 0) {
+            localPath = fromCache;
+        } else if (!localPath.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive)) {
+            const QString withJpg = fromCache + QStringLiteral(".jpg");
+            if (QFileInfo::exists(withJpg) && QFileInfo(withJpg).size() > 0) {
+                localPath = withJpg;
+            }
+        }
+    }
+
+    // Запасной fallback: стандартная папка AppData/covers
+    if (!QFileInfo::exists(localPath) || QFileInfo(localPath).size() == 0) {
         const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
         const QString fromCache = QDir(appData).filePath(QStringLiteral("covers/") + localPath);
         if (QFileInfo::exists(fromCache)) {

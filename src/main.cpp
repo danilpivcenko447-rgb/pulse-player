@@ -52,6 +52,9 @@ int main(int argc, char *argv[])
     SetCurrentProcessExplicitAppUserModelID(L"MusicPlayer.DesktopApp");
 #endif
 
+    // Предотвращение искажения масштаба и размытия на экранах с дробным масштабированием Windows (125%, 150%)
+    QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
+
     QGuiApplication app(argc, argv);
     
     // Установка иконки приложения (для окна и панели задач)

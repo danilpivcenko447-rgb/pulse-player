@@ -1,0 +1,260 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import MusicPlayer
+import "../components"
+
+ScrollView {
+    id: root
+
+    required property var player
+    required property var playlistManager
+    required property var trackModel
+    required property var statsManager
+
+    signal openDailyPlaylist()
+    signal openTracks()
+
+    contentWidth: availableWidth
+    clip: true
+
+    ColumnLayout {
+        width: root.availableWidth
+        spacing: 24
+
+        // Приветствие по времени суток
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 4
+
+            Text {
+                text: {
+                    const hour = new Date().getHours();
+                    if (hour >= 5 && hour < 12) return qsTr("Доброе утро");
+                    if (hour >= 12 && hour < 18) return qsTr("Добрый день");
+                    if (hour >= 18 && hour < 23) return qsTr("Добрый вечер");
+                    return qsTr("Доброй ночи");
+                }
+                font.family: Theme.fontDisplay
+                font.pixelSize: 28
+                font.bold: true
+                color: Theme.textPrimary
+            }
+
+            Text {
+                text: qsTr("Ваша музыка всегда с вами")
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontBody
+                color: Theme.textSecondary
+            }
+        }
+
+        // Большая Hero-карточка: Плейлист дня
+        Card {
+            Layout.fillWidth: true
+            implicitHeight: 120
+            level: "high"
+            interactive: true
+            onClicked: root.openDailyPlaylist()
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 16
+
+                // 2x2 коллаж обложек
+                Rectangle {
+                    Layout.preferredWidth: 88
+                    Layout.preferredHeight: 88
+                    radius: Theme.radiusMedium
+                    color: Theme.surfaceContainerHighest
+                    clip: true
+
+                    Grid {
+                        anchors.fill: parent
+                        columns: 2
+                        rows: 2
+
+                        Repeater {
+                            model: 4
+                            delegate: Rectangle {
+                                width: 44
+                                height: 44
+                                color: Theme.surfaceContainer
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: (index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
+                                    visible: source !== ""
+                                    fillMode: Image.PreserveAspectCrop
+                                }
+
+                                Icon {
+                                    anchors.centerIn: parent
+                                    name: index === 0 ? "auto_awesome" : (index === 1 ? "music_note" : (index === 2 ? "favorite" : "album"))
+                                    size: 18
+                                    visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
+                                    color: Theme.textTertiary
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Инфо плейлиста
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    RowLayout {
+                        spacing: 8
+                        Chip {
+                            text: qsTr("МИКС ДНЯ")
+                            iconName: "auto_awesome"
+                            checked: true
+                        }
+                        Text {
+                            text: "•  " + playlistManager.dailyDateFormatted
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.textTertiary
+                        }
+                    }
+
+                    Text {
+                        text: qsTr("Плейлист дня")
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 20
+                        font.bold: true
+                        color: Theme.textPrimary
+                    }
+
+                    Text {
+                        text: qsTr("%1 треков • %2 • Персональная подборка").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                    }
+                }
+
+                // Кнопки управления
+                RowLayout {
+                    spacing: 8
+
+                    ExpressiveButton {
+                        variant: "filled"
+                        iconName: "play_arrow"
+                        text: qsTr("Слушать")
+                        onClicked: playlistManager.playDailyPlaylist(player)
+                    }
+
+                    ExpressiveButton {
+                        variant: "tonal"
+                        iconName: "shuffle"
+                        text: qsTr("Перемешать")
+                        onClicked: playlistManager.shuffleDailyPlaylist(player)
+                    }
+                }
+            }
+        }
+
+        // Секция: Быстрый запуск
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Text {
+                text: qsTr("Быстрый старт")
+                font.family: Theme.fontDisplay
+                font.pixelSize: 18
+                font.bold: true
+                color: Theme.textPrimary
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Card {
+                    Layout.fillWidth: true
+                    implicitHeight: 72
+                    level: "container"
+                    interactive: true
+                    onClicked: root.openTracks()
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 12
+
+                        Icon {
+                            name: "music_note"
+                            size: 28
+                            color: Theme.primary
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                text: qsTr("Вся музыка")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontBody
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
+                            Text {
+                                text: qsTr("%1 треков").arg(trackModel.count)
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                            }
+                        }
+                    }
+                }
+
+                Card {
+                    Layout.fillWidth: true
+                    implicitHeight: 72
+                    level: "container"
+                    interactive: true
+                    onClicked: {
+                        if (trackModel.count > 0) {
+                            player.shuffle = true;
+                            player.setQueue(trackModel.getAllTracksAsList(), Math.floor(Math.random() * trackModel.count));
+                            player.play();
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 12
+
+                        Icon {
+                            name: "shuffle"
+                            size: 28
+                            color: Theme.secondary
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                text: qsTr("Случайный трек")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontBody
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
+                            Text {
+                                text: qsTr("Включить наугад")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

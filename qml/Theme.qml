@@ -80,17 +80,17 @@ QtObject {
     // textTertiary — третичный текст (подписи, время, разделители)
     readonly property color textTertiary: isDark ? (outline.r * 255 < 80 ? "#94909C" : outline) : (outline.r * 255 > 190 ? "#7A757F" : outline)
 
-    // ================== РАДИУСЫ СКРУГЛЕНИЯ ==================
-    readonly property real radiusSmall: 6
-    readonly property real radiusMedium: 10
-    readonly property real radiusLarge: 14
-    readonly property real radiusCard: 16
+    // ================== РАДИУСЫ СКРУГЛЕНИЯ (MATERIAL 3 EXPRESSIVE) ==================
+    readonly property real radiusSmall: 8
+    readonly property real radiusMedium: 12
+    readonly property real radiusLarge: 16
+    readonly property real radiusCard: 24
     readonly property real radiusPill: 999
 
     // ================== ДЛИТЕЛЬНОСТИ АНИМАЦИЙ ==================
-    readonly property int animFast: 180
+    readonly property int animFast: 150
     readonly property int animNormal: 250
-    readonly property int animSlow: 350
+    readonly property int animSlow: 400
 
     // ================== ШРИФТЫ ==================
     // Единый интерфейсный шрифт для всех элементов (заголовков, треков, кнопок и метаданных)

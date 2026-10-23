@@ -60,8 +60,30 @@ public:
     bool playPrevious();
     bool playIndex(int index);
 
-    // Получение всего списка треков
+    // Получение всего списка треков (в оригинальном исходном порядке)
     QVariantList tracks() const;
+
+    // Полная случайная перетасовка очереди со стартом с первого случайного трека
+    void reshuffle();
+
+    // Восстановление очереди из сохраненной сессии
+    void restoreTracks(const QVariantList &tracks, int currentIndex, bool shuffle,
+                       const QList<int> &shuffledIndices = {}, int shufflePos = 0);
+
+    // Список треков для отображения в интерфейсе (при включенном Shuffle возвращает перемешанный порядок)
+    QVariantList displayTracks() const;
+
+    // Отображаемый индекс текущего трека (при Shuffle возвращает позицию в перемешанном списке)
+    int displayIndex() const;
+
+    // Текущая позиция в перемешанном списке (0 .. count-1)
+    int shufflePosition() const;
+
+    // Воспроизведение трека по отображаемому индексу
+    bool playDisplayIndex(int index);
+
+    // Безопасное удаление трека по отображаемому индексу
+    bool removeDisplayIndex(int index);
 
     // Список перемешанных индексов (для отладки и тестов)
     QList<int> shuffledIndices() const;

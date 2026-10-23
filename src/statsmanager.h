@@ -38,9 +38,9 @@ public:
     explicit StatsManager(QObject *parent = nullptr);
     ~StatsManager() override = default;
 
-    int period() const;
-    void setPeriod(int days);
-    QString periodTitle() const;
+    Q_INVOKABLE int period() const;
+    Q_INVOKABLE void setPeriod(int days);
+    Q_INVOKABLE QString periodTitle() const;
 
     qint64 totalListenedMs() const;
     QString totalTimeFormatted() const;

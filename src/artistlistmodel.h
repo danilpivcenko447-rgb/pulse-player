@@ -21,7 +21,8 @@ public:
         NameRole,
         AlbumCountRole,
         TrackCountRole,
-        CoverUriRole
+        CoverUriRole,
+        HasPhotoRole
     };
     Q_ENUM(ArtistRoles)
 

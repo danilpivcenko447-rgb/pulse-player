@@ -1,0 +1,196 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import MusicPlayer
+
+Rectangle {
+    id: root
+
+    property var trackData: null
+    property bool isCurrentTrack: false
+    property bool isPlaying: false
+    property bool isLiked: trackData ? (trackData.rating === 1) : false
+    property bool isDisliked: trackData ? (trackData.rating === -1) : false
+    property int trackIndex: -1
+    property bool showAlbum: true
+
+    signal playClicked()
+    signal likeClicked()
+    signal dislikeClicked()
+    signal contextMenuRequested(real mouseX, real mouseY)
+
+    implicitHeight: 56
+    Layout.fillWidth: true
+    radius: Theme.radiusMedium
+
+    color: isCurrentTrack
+        ? Theme.primaryContainer
+        : (rowMouse.containsMouse ? Theme.surfaceContainerHighest : "transparent")
+
+    scale: rowMouse.pressed ? 0.99 : 1.0
+    Behavior on scale { NumberAnimation { duration: 100 } }
+    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+    MouseArea {
+        id: rowMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton) {
+                root.contextMenuRequested(mouse.x, mouse.y);
+            } else {
+                root.playClicked();
+            }
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 12
+        anchors.rightMargin: 16
+        spacing: 12
+
+        // Позиция / Номер трека
+        Text {
+            Layout.preferredWidth: 28
+            text: root.trackIndex >= 0 ? (root.trackIndex + 1) : ""
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontCaption
+            font.bold: root.isCurrentTrack
+            color: root.isCurrentTrack ? Theme.primary : Theme.textTertiary
+            horizontalAlignment: Text.AlignRight
+            visible: root.trackIndex >= 0
+        }
+
+        // Обложка с кнопкой Play поверх
+        Rectangle {
+            Layout.preferredWidth: 40
+            Layout.preferredHeight: 40
+            radius: Theme.radiusSmall
+            color: Theme.surfaceContainerHighest
+            clip: true
+
+            Image {
+                anchors.fill: parent
+                source: (root.trackData && root.trackData.coverUri) ? root.trackData.coverUri : ""
+                fillMode: Image.PreserveAspectCrop
+                visible: !!(root.trackData && root.trackData.coverUri)
+                cache: true
+            }
+
+            Icon {
+                anchors.centerIn: parent
+                name: "music_note"
+                size: 20
+                color: Theme.textTertiary
+                visible: !(root.trackData && root.trackData.coverUri)
+            }
+
+            // Оверлей при наведении или воспроизведении
+            Rectangle {
+                anchors.fill: parent
+                color: Qt.rgba(0, 0, 0, 0.45)
+                visible: rowMouse.containsMouse || root.isPlaying
+
+                Icon {
+                    anchors.centerIn: parent
+                    name: root.isPlaying ? "pause" : "play_arrow"
+                    size: 20
+                    color: Qt.rgba(1, 1, 1, 0.95)
+                    visible: !root.isPlaying || rowMouse.containsMouse
+                }
+
+                WaveformBars {
+                    anchors.centerIn: parent
+                    playing: root.isPlaying
+                    barCount: 3
+                    barWidth: 3
+                    barSpacing: 2
+                    maxHeight: 14
+                    barColor: Qt.rgba(1, 1, 1, 0.95)
+                    visible: root.isPlaying && !rowMouse.containsMouse
+                }
+            }
+        }
+
+        // Название трека и исполнитель
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+
+            Text {
+                Layout.fillWidth: true
+                text: (root.trackData && root.trackData.title) ? root.trackData.title : qsTr("Без названия")
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontBody
+                font.bold: root.isCurrentTrack
+                color: root.isCurrentTrack ? Theme.onPrimaryContainer : Theme.textPrimary
+                elide: Text.ElideRight
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: (root.trackData && root.trackData.artist) ? root.trackData.artist : qsTr("Неизвестный исполнитель")
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontCaption
+                color: root.isCurrentTrack ? Qt.darker(Theme.onPrimaryContainer, 1.2) : Theme.textSecondary
+                elide: Text.ElideRight
+            }
+        }
+
+        // Альбом (на широких экранах)
+        Text {
+            Layout.preferredWidth: 180
+            text: (root.trackData && root.trackData.album) ? root.trackData.album : ""
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontCaption
+            color: Theme.textSecondary
+            elide: Text.ElideRight
+            visible: root.showAlbum && root.width > 700
+        }
+
+        // Чип формата (FLAC / MP3 / WAV и т.д.)
+        Rectangle {
+            visible: !!(root.trackData && root.trackData.format)
+            implicitHeight: 20
+            implicitWidth: formatText.implicitWidth + 10
+            radius: 4
+            color: Theme.surfaceContainerHighest
+
+            Text {
+                id: formatText
+                anchors.centerIn: parent
+                text: (root.trackData && root.trackData.format) ? root.trackData.format.toUpperCase() : ""
+                font.family: Theme.fontFamily
+                font.pixelSize: 9
+                font.bold: true
+                color: Theme.textSecondary
+            }
+        }
+
+        // Иконка Like (видна если лайкнут или при ховере)
+        IconButton {
+            implicitWidth: 32
+            implicitHeight: 32
+            iconSize: 18
+            iconName: root.isLiked ? "favorite" : "favorite_border"
+            iconColorValue: root.isLiked ? Theme.primary : Theme.textTertiary
+            visible: root.isLiked || rowMouse.containsMouse
+            tooltipText: root.isLiked ? qsTr("Удалить из избранного") : qsTr("В избранное")
+            onClicked: root.likeClicked()
+        }
+
+        // Длительность
+        Text {
+            Layout.preferredWidth: 44
+            text: (root.trackData && root.trackData.durationText) ? root.trackData.durationText : ""
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontCaption
+            color: root.isCurrentTrack ? Theme.onPrimaryContainer : Theme.textTertiary
+            horizontalAlignment: Text.AlignRight
+        }
+    }
+}

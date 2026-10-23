@@ -39,6 +39,8 @@ QVariant ArtistListModel::data(const QModelIndex &index, int role) const
             return QStringLiteral("image://covers/") + QFileInfo(artist.coverCachePath).fileName();
         }
         return QString();
+    case HasPhotoRole:
+        return !artist.photoCachePath.isEmpty();
     default:
         return QVariant();
     }
@@ -51,7 +53,8 @@ QHash<int, QByteArray> ArtistListModel::roleNames() const
         { NameRole, "name" },
         { AlbumCountRole, "albumCount" },
         { TrackCountRole, "trackCount" },
-        { CoverUriRole, "coverUri" }
+        { CoverUriRole, "coverUri" },
+        { HasPhotoRole, "hasPhoto" }
     };
     return roles;
 }
@@ -113,6 +116,7 @@ QVariantMap ArtistListModel::get(int index) const
         map[QStringLiteral("name")] = artist.name;
         map[QStringLiteral("albumCount")] = artist.albumCount;
         map[QStringLiteral("trackCount")] = artist.trackCount;
+        map[QStringLiteral("hasPhoto")] = !artist.photoCachePath.isEmpty();
         map[QStringLiteral("coverUri")] = !artist.coverCachePath.isEmpty()
             ? (QStringLiteral("image://covers/") + QFileInfo(artist.coverCachePath).fileName())
             : QString();

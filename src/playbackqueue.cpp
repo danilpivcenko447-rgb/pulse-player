@@ -80,6 +80,8 @@ void PlaybackQueue::setShuffle(bool enabled)
     }
 
     emit shuffleChanged(m_shuffle);
+    emit queueChanged();
+    emit currentIndexChanged(m_currentIndex);
 }
 
 void PlaybackQueue::setTracks(const QVariantList &tracks, int startIndex)
@@ -318,6 +320,7 @@ bool PlaybackQueue::playNext(bool isAutomaticFinish)
                 }
                 m_shufflePos = 0;
                 m_currentIndex = m_shuffledIndices.at(0);
+                emit queueChanged();
             } else {
                 return false;
             }
@@ -406,6 +409,125 @@ bool PlaybackQueue::playIndex(int index)
 QVariantList PlaybackQueue::tracks() const
 {
     return m_items;
+}
+
+void PlaybackQueue::reshuffle()
+{
+    if (m_items.isEmpty()) {
+        return;
+    }
+
+    m_shuffle = true;
+    // Полное случайное перемешивание без фиксации текущего трека
+    rebuildShuffleList(-1);
+    m_shufflePos = 0;
+    if (!m_shuffledIndices.isEmpty()) {
+        m_currentIndex = m_shuffledIndices.first();
+    }
+
+    emit shuffleChanged(m_shuffle);
+    emit queueChanged();
+    emit currentIndexChanged(m_currentIndex);
+    emit currentTrackChanged(currentItem());
+}
+
+void PlaybackQueue::restoreTracks(const QVariantList &tracks, int currentIndex, bool shuffle,
+                                   const QList<int> &shuffledIndices, int shufflePos)
+{
+    m_items = tracks;
+    if (m_items.isEmpty()) {
+        clear();
+        return;
+    }
+
+    if (currentIndex >= 0 && currentIndex < m_items.size()) {
+        m_currentIndex = currentIndex;
+    } else {
+        m_currentIndex = 0;
+    }
+
+    m_shuffle = shuffle;
+    if (m_shuffle) {
+        if (!shuffledIndices.isEmpty() && shuffledIndices.size() == m_items.size()) {
+            m_shuffledIndices = shuffledIndices;
+            m_shufflePos = (shufflePos >= 0 && shufflePos < m_shuffledIndices.size()) ? shufflePos : 0;
+        } else {
+            rebuildShuffleList(m_currentIndex);
+        }
+    } else {
+        m_shuffledIndices.clear();
+        m_shufflePos = -1;
+    }
+
+    emit queueChanged();
+    emit shuffleChanged(m_shuffle);
+    emit currentIndexChanged(m_currentIndex);
+    emit currentTrackChanged(currentItem());
+}
+
+QVariantList PlaybackQueue::displayTracks() const
+{
+    if (!m_shuffle) {
+        return m_items;
+    }
+
+    if (m_shuffledIndices.isEmpty() && !m_items.isEmpty()) {
+        return m_items;
+    }
+
+    QVariantList list;
+    list.reserve(m_shuffledIndices.size());
+    for (int idx : m_shuffledIndices) {
+        if (idx >= 0 && idx < m_items.size()) {
+            list.append(m_items.at(idx));
+        }
+    }
+    return list;
+}
+
+int PlaybackQueue::displayIndex() const
+{
+    if (m_shuffle) {
+        return m_shufflePos;
+    }
+    return m_currentIndex;
+}
+
+int PlaybackQueue::shufflePosition() const
+{
+    return m_shufflePos;
+}
+
+bool PlaybackQueue::playDisplayIndex(int index)
+{
+    if (!m_shuffle) {
+        return playIndex(index);
+    }
+
+    if (index < 0 || index >= m_shuffledIndices.size()) {
+        return false;
+    }
+
+    m_shufflePos = index;
+    m_currentIndex = m_shuffledIndices.at(index);
+
+    emit currentIndexChanged(m_currentIndex);
+    emit currentTrackChanged(currentItem());
+    return true;
+}
+
+bool PlaybackQueue::removeDisplayIndex(int index)
+{
+    if (!m_shuffle) {
+        return removeTrack(index);
+    }
+
+    if (index < 0 || index >= m_shuffledIndices.size()) {
+        return false;
+    }
+
+    const int originalIndex = m_shuffledIndices.at(index);
+    return removeTrack(originalIndex);
 }
 
 QList<int> PlaybackQueue::shuffledIndices() const

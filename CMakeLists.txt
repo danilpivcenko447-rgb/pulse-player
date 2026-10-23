@@ -107,6 +107,8 @@ qt_add_qml_module(MusicPlayer
         src/albumlistmodel.cpp
         src/artistlistmodel.h
         src/artistlistmodel.cpp
+        src/artistimagemanager.h
+        src/artistimagemanager.cpp
         src/coverimageprovider.h
         src/coverimageprovider.cpp
         src/libraryscanner.h
@@ -128,6 +130,30 @@ qt_add_qml_module(MusicPlayer
     QML_FILES
         qml/Theme.qml
         qml/AppIcon.qml
+        qml/WaveformBars.qml
+        qml/QueueDrawer.qml
+        qml/components/Icon.qml
+        qml/components/ExpressiveButton.qml
+        qml/components/IconButton.qml
+        qml/components/ConnectedButtonGroup.qml
+        qml/components/Chip.qml
+        qml/components/Card.qml
+        qml/components/Toast.qml
+        qml/components/SectionHeader.qml
+        qml/components/EmptyState.qml
+        qml/components/TrackRow.qml
+        qml/components/AlbumCard.qml
+        qml/components/ArtistCard.qml
+        qml/pages/HomePage.qml
+        qml/pages/TracksPage.qml
+        qml/pages/FavoritesPage.qml
+        qml/pages/DailyPlaylistPage.qml
+        qml/pages/AlbumsPage.qml
+        qml/pages/ArtistsPage.qml
+        qml/pages/FoldersPage.qml
+        qml/pages/LyricsPage.qml
+        qml/pages/StatsPage.qml
+        qml/pages/SettingsPage.qml
         qml/Main.qml
     RESOURCES
         resources/fonts/TTEspina-Regular.ttf
@@ -139,23 +165,33 @@ qt_add_qml_module(MusicPlayer
         resources/icon.ico
         resources/icons/add.svg
         resources/icons/album.svg
+        resources/icons/arrow_back.svg
         resources/icons/audio_file.svg
         resources/icons/auto_awesome.svg
         resources/icons/bar_chart.svg
+        resources/icons/check.svg
+        resources/icons/close.svg
         resources/icons/dark_mode.svg
         resources/icons/delete.svg
         resources/icons/devices.svg
         resources/icons/download.svg
+        resources/icons/drag_indicator.svg
+        resources/icons/edit.svg
+        resources/icons/equalizer.svg
         resources/icons/expand.svg
         resources/icons/favorite.svg
         resources/icons/favorite_border.svg
         resources/icons/folder.svg
+        resources/icons/home.svg
+        resources/icons/info.svg
         resources/icons/light_mode.svg
         resources/icons/lyrics.svg
+        resources/icons/more_horiz.svg
         resources/icons/music_note.svg
         resources/icons/pause.svg
         resources/icons/person.svg
         resources/icons/play_arrow.svg
+        resources/icons/queue.svg
         resources/icons/refresh.svg
         resources/icons/repeat.svg
         resources/icons/repeat_one.svg
@@ -165,6 +201,7 @@ qt_add_qml_module(MusicPlayer
         resources/icons/shuffle.svg
         resources/icons/skip_next.svg
         resources/icons/skip_previous.svg
+        resources/icons/sort.svg
         resources/icons/thumb_down.svg
         resources/icons/upload.svg
         resources/icons/volume_off.svg

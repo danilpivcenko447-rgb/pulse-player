@@ -29,6 +29,7 @@ private slots:
     void testTrackFingerprints();
     void testConsolidateLibrary();
     void testThreadSafetyBasic();
+    void testArtistPhotoManagement();
 
 private:
     QTemporaryDir m_tempDir;
@@ -281,6 +282,44 @@ void TestDatabase::testThreadSafetyBasic()
     thread->start();
     thread->wait();
     delete thread;
+}
+
+void TestDatabase::testArtistPhotoManagement()
+{
+    TrackRecord t;
+    t.filePath = QStringLiteral("C:/Music/test_denzel.mp3");
+    t.title = QStringLiteral("SIRENS");
+    t.artist = QStringLiteral("Denzel Curry");
+    t.album = QStringLiteral("TA13OO");
+    t.coverCachePath = QStringLiteral("C:/Covers/album_art.jpg");
+    QVERIFY(DatabaseManager::instance().insertOrUpdateTrack(t));
+
+    // До загрузки фото: артист есть в списке без фото
+    QList<ArtistRecord> withoutPhotos = DatabaseManager::instance().getArtistsWithoutPhotos();
+    QCOMPARE(withoutPhotos.size(), 1);
+    QCOMPARE(withoutPhotos.first().name, QStringLiteral("Denzel Curry"));
+    const int artistId = withoutPhotos.first().id;
+    QVERIFY(artistId > 0);
+
+    // До обновления: coverCachePath берется из альбома/трека
+    QList<ArtistRecord> artistsBefore = DatabaseManager::instance().getAllArtists();
+    QCOMPARE(artistsBefore.size(), 1);
+    QCOMPARE(artistsBefore.first().coverCachePath, QStringLiteral("C:/Covers/album_art.jpg"));
+    QVERIFY(artistsBefore.first().photoCachePath.isEmpty());
+
+    // Обновляем фото артиста
+    const QString artistPhoto = QStringLiteral("C:/Covers/artist_denzel.jpg");
+    QVERIFY(DatabaseManager::instance().updateArtistPhoto(artistId, artistPhoto));
+
+    // Теперь coverCachePath берет фото артиста, а не обложку альбома
+    QList<ArtistRecord> artistsAfter = DatabaseManager::instance().getAllArtists();
+    QCOMPARE(artistsAfter.size(), 1);
+    QCOMPARE(artistsAfter.first().photoCachePath, artistPhoto);
+    QCOMPARE(artistsAfter.first().coverCachePath, artistPhoto);
+
+    // Артист больше не значится в списке без фото
+    QList<ArtistRecord> withoutPhotosAfter = DatabaseManager::instance().getArtistsWithoutPhotos();
+    QCOMPARE(withoutPhotosAfter.size(), 0);
 }
 
 QTEST_MAIN(TestDatabase)
