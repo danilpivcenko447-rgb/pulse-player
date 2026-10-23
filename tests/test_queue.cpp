@@ -25,6 +25,7 @@ private slots:
     void testSafeRemovalWhileShuffled();
     void testDisplayTracksShuffled();
     void testPlayAndRemoveDisplayIndex();
+    void testMoveTrack();
 
 private:
     QVariantList createSampleTracks(int count);
@@ -289,6 +290,24 @@ void TestQueue::testPlayAndRemoveDisplayIndex()
     // Текущий отображаемый индекс должен стать 3, а трек остаться прежним
     QCOMPARE(queue.displayIndex(), 3);
     QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), targetTitle);
+}
+
+void TestQueue::testMoveTrack()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(5), 1); // Current is "Title 1" at index 1
+
+    // Перемещение элемента 3 на позицию 0: [0, 1, 2, 3, 4] -> [3, 0, 1, 2, 4]
+    QVERIFY(queue.moveTrack(3, 0));
+    // Текущий элемент "Title 1" теперь должен сдвинуться на индекс 2
+    QCOMPARE(queue.currentIndex(), 2);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), QStringLiteral("Title 1"));
+    QCOMPARE(queue.tracks().at(0).toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Title 3"));
+
+    // Перемещение текущего трека с индекса 2 на индекс 4
+    QVERIFY(queue.moveTrack(2, 4));
+    QCOMPARE(queue.currentIndex(), 4);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), QStringLiteral("Title 1"));
 }
 
 QTEST_MAIN(TestQueue)

@@ -50,6 +50,9 @@ public:
     bool removeTrack(int index);
     bool removeCurrentTrack();
 
+    // Перемещение трека в очереди
+    bool moveTrack(int from, int to);
+
     // Очистка очереди
     void clear();
 

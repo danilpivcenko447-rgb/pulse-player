@@ -213,6 +213,31 @@ bool PlaybackQueue::removeCurrentTrack()
     return removeTrack(m_currentIndex);
 }
 
+bool PlaybackQueue::moveTrack(int from, int to)
+{
+    if (from < 0 || from >= m_items.size() || to < 0 || to >= m_items.size() || from == to) {
+        return false;
+    }
+
+    m_items.move(from, to);
+
+    if (m_currentIndex == from) {
+        m_currentIndex = to;
+    } else if (from < m_currentIndex && to >= m_currentIndex) {
+        m_currentIndex--;
+    } else if (from > m_currentIndex && to <= m_currentIndex) {
+        m_currentIndex++;
+    }
+
+    if (m_shuffle) {
+        rebuildShuffleList(m_currentIndex);
+    }
+
+    emit queueChanged();
+    emit currentIndexChanged(m_currentIndex);
+    return true;
+}
+
 void PlaybackQueue::clear()
 {
     m_items.clear();

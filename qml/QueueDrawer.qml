@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import MusicPlayer
 
 // Выдвижная панель «Очередь воспроизведения» (Queue Drawer)
 Item {
@@ -9,7 +10,6 @@ Item {
     property bool isOpen: false
     signal closeRequested()
 
-    // Предотвращение выхода элементов за границы окна при анимации закрытия
     clip: true
 
     function scrollToCurrentTrack() {
@@ -56,31 +56,18 @@ Item {
     Rectangle {
         id: drawerPanel
         clip: true
-        width: Math.min(360, parent.width * 0.5)
+        width: Math.min(380, parent.width * 0.5)
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
 
-        // Плавная анимация выезда справа
         transform: Translate {
             x: root.isOpen ? 0 : drawerPanel.width
             Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
         }
 
-        color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.94)
-        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
-        border.width: 1
+        color: Theme.surfaceContainerLow
 
-        // Блик слева
-        Rectangle {
-            width: 1
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(255, 255, 255, 0.3)
-        }
-
-        // Блокируем клики внутри панели, чтобы они не уходили на scrim
         MouseArea {
             anchors.fill: parent
             onClicked: {}
@@ -91,15 +78,15 @@ Item {
             anchors.margins: 16
             spacing: 12
 
-            // Шапка панели
+            // ================== ШАПКА ПАНЕЛИ ==================
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
-                AppIcon {
+                Icon {
                     name: "queue"
-                    size: 20
-                    iconColor: Theme.accent
+                    size: 22
+                    color: Theme.primary
                 }
 
                 ColumnLayout {
@@ -124,133 +111,53 @@ Item {
                         }
                         font.pixelSize: Theme.fontCaption
                         font.family: Theme.fontFamily
-                        color: player.shuffle ? Theme.accent : Theme.textSecondary
+                        color: player.shuffle ? Theme.primary : Theme.textSecondary
                     }
                 }
 
-                // Кнопка быстрого перехода к текущему играющему треку в очереди
-                Button {
-                    id: scrollToTrackBtn
-                    visible: player.queueCount > 0 && player.queueIndex >= 0
-                    implicitWidth: 28
-                    implicitHeight: 28
-                    onClicked: root.scrollToCurrentTrack()
-                    ToolTip {
-                        visible: scrollToTrackBtn.hovered
-                        delay: 300
-                        timeout: 4000
-                        padding: 6
-                        contentItem: Text {
-                            text: qsTr("К текущему треку")
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textPrimary
-                        }
-                        background: Rectangle {
-                            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.85)
-                            radius: Theme.radiusSmall
-                            border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                            border.width: 1
-                        }
-                    }
-                    contentItem: AppIcon {
-                        anchors.centerIn: parent
-                        name: "play_arrow"
-                        size: 16
-                        iconColor: scrollToTrackBtn.hovered ? Theme.accent : Theme.textSecondary
-                    }
-                    background: Rectangle {
-                        radius: 14
-                        color: scrollToTrackBtn.hovered ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
-                    }
-                }
-
-                // Кнопка переключения случайного порядка (Shuffle)
-                Button {
-                    id: shuffleQueueBtn
+                // Сохранить как плейлист
+                IconButton {
+                    id: savePlBtn
                     visible: player.queueCount > 0
-                    implicitWidth: 28
-                    implicitHeight: 28
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    iconSize: 18
+                    iconName: "save"
+                    tooltipText: qsTr("Сохранить как плейлист")
                     onClicked: {
-                        if (!player.isPlaying) {
-                            player.shuffle = true;
-                            player.reshuffleQueue();
-                            player.playQueueIndex(0);
-                            player.play();
-                        } else {
-                            player.toggleShuffle();
+                        var name = qsTr("Очередь %1").arg(Qt.formatDateTime(new Date(), "dd.MM.yyyy hh:mm"));
+                        var plId = playlistManager.createPlaylist(name);
+                        if (plId > 0) {
+                            var trs = player.queueTracks;
+                            for (var i = 0; i < trs.length; ++i) {
+                                if (trs[i].id) {
+                                    playlistManager.addTrackToPlaylist(plId, trs[i].id);
+                                }
+                            }
+                            root.showQueueToast(qsTr("Очередь сохранена как «%1»").arg(name));
                         }
-                    }
-                    ToolTip {
-                        visible: shuffleQueueBtn.hovered
-                        delay: 300
-                        timeout: 4000
-                        padding: 6
-                        contentItem: Text {
-                            text: player.shuffle ? qsTr("Случайный порядок (ВКЛ)") : qsTr("Включить случайный порядок")
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textPrimary
-                        }
-                        background: Rectangle {
-                            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.85)
-                            radius: Theme.radiusSmall
-                            border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                            border.width: 1
-                        }
-                    }
-                    contentItem: AppIcon {
-                        anchors.centerIn: parent
-                        name: "shuffle"
-                        size: 16
-                        iconColor: player.shuffle ? Theme.accent : (shuffleQueueBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
-                    }
-                    background: Rectangle {
-                        radius: 14
-                        color: player.shuffle
-                            ? (Theme.isDark ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14))
-                            : (shuffleQueueBtn.hovered ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)) : "transparent")
-                        border.color: player.shuffle ? Theme.accent : "transparent"
-                        border.width: player.shuffle ? 1 : 0
                     }
                 }
 
-                // Кнопка очистки очереди
-                Button {
-                    id: clearQueueBtn
+                // Очистить очередь
+                IconButton {
                     visible: player.queueCount > 0
-                    implicitHeight: 26
-                    text: qsTr("Очистить")
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    iconSize: 18
+                    iconName: "delete"
+                    tooltipText: qsTr("Очистить очередь")
                     onClicked: player.clearQueue()
-                    contentItem: Text {
-                        text: clearQueueBtn.text
-                        font.pixelSize: Theme.fontCaption
-                        font.family: Theme.fontFamily
-                        color: clearQueueBtn.hovered ? Theme.accent : Theme.textSecondary
-                        verticalAlignment: Text.AlignVCenter
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                    background: Rectangle {
-                        radius: Theme.radiusSmall
-                        color: clearQueueBtn.hovered ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
-                    }
                 }
 
-                // Кнопка закрытия (крестик)
-                Button {
-                    id: closeQueueBtn
-                    implicitWidth: 28
-                    implicitHeight: 28
+                // Закрыть
+                IconButton {
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    iconSize: 18
+                    iconName: "close"
+                    tooltipText: qsTr("Закрыть (Esc)")
                     onClicked: root.closeRequested()
-                    contentItem: Text {
-                        text: "✕"
-                        font.pixelSize: 14
-                        color: closeQueueBtn.hovered ? Theme.textPrimary : Theme.textSecondary
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        radius: 14
-                        color: closeQueueBtn.hovered ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)) : "transparent"
-                    }
                 }
             }
 
@@ -258,10 +165,10 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 1
-                color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+                color: Theme.outlineVariant
             }
 
-            // Список треков очереди
+            // ================== СПИСОК ТРЕКОВ ==================
             ListView {
                 id: queueListView
                 Layout.fillWidth: true
@@ -280,17 +187,17 @@ Item {
                 delegate: Rectangle {
                     id: queueItemRect
                     width: queueListView.width
-                    implicitHeight: 46
-                    radius: Theme.radiusSmall
+                    implicitHeight: 52
+                    radius: Theme.radiusMedium
                     color: {
                         const isCurrentPlaying = (modelData.filePath === player.currentFilePath);
                         if (isCurrentPlaying || index === player.queueIndex) {
-                            return Theme.isDark ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12);
+                            return Theme.primaryContainer;
                         }
-                        return queueItemMouse.containsMouse ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05)) : "transparent";
+                        return queueItemMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent";
                     }
 
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
                     MouseArea {
                         id: queueItemMouse
@@ -313,7 +220,7 @@ Item {
                         anchors.rightMargin: 8
                         spacing: 8
 
-                        // Индикатор текущего трека: анимированный мини-эквалайзер или номер
+                        // Индикатор: анимированный мини-эквалайзер или номер
                         Item {
                             implicitWidth: 20
                             implicitHeight: 20
@@ -324,25 +231,25 @@ Item {
                                 playing: player.isPlaying
                                 barCount: 3
                                 maxHeight: 12
-                                barColor: Theme.accent
+                                barColor: Theme.primary
                             }
 
                             Text {
                                 anchors.centerIn: parent
                                 visible: modelData.filePath !== player.currentFilePath
                                 text: (index + 1).toString()
-                                font.pixelSize: Theme.fontSmall
+                                font.pixelSize: Theme.fontCaption
                                 font.family: Theme.fontFamily
                                 color: Theme.textSecondary
                             }
                         }
 
-                        // Мини-обложка
+                        // Мини-обложка (радиус 8)
                         Rectangle {
-                            implicitWidth: 32
-                            implicitHeight: 32
-                            radius: 4
-                            color: Theme.surfaceVariant
+                            implicitWidth: 36
+                            implicitHeight: 36
+                            radius: Theme.radiusSmall
+                            color: Theme.surfaceContainerHighest
                             clip: true
 
                             Image {
@@ -352,11 +259,11 @@ Item {
                                 visible: status === Image.Ready
                             }
 
-                            AppIcon {
+                            Icon {
                                 anchors.centerIn: parent
-                                name: "album"
-                                size: 16
-                                iconColor: Theme.textSecondary
+                                name: "music_note"
+                                size: 18
+                                color: Theme.textSecondary
                                 visible: !modelData.coverUri
                             }
                         }
@@ -372,60 +279,64 @@ Item {
                                 font.pixelSize: Theme.fontBody
                                 font.bold: index === player.queueIndex
                                 font.family: Theme.fontFamily
-                                color: index === player.queueIndex ? Theme.accent : Theme.textPrimary
+                                color: index === player.queueIndex ? Theme.onPrimaryContainer : Theme.textPrimary
                                 elide: Text.ElideRight
                             }
 
                             Text {
                                 Layout.fillWidth: true
                                 text: modelData.artist || qsTr("Неизвестный исполнитель")
-                                font.pixelSize: Theme.fontSmall
+                                font.pixelSize: Theme.fontCaption
                                 font.family: Theme.fontFamily
-                                color: Theme.textSecondary
+                                color: index === player.queueIndex ? Theme.onPrimaryContainer : Theme.textSecondary
                                 elide: Text.ElideRight
                             }
                         }
 
-                        // Кнопка удаления трека из очереди
-                        Button {
-                            implicitWidth: 24
-                            implicitHeight: 24
+                        // Кнопки управления порядком (Move Up / Move Down) при наведении
+                        RowLayout {
                             visible: queueItemMouse.containsMouse
-                            onClicked: player.removeQueueIndex(index)
-                            ToolTip {
-                                visible: parent.hovered
-                                delay: 300
-                                timeout: 4000
-                                padding: 6
-                                contentItem: Text {
-                                    text: qsTr("Удалить из очереди")
-                                    font.pixelSize: Theme.fontCaption
-                                    color: Theme.textPrimary
-                                }
-                                background: Rectangle {
-                                    color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.85)
-                                    radius: Theme.radiusSmall
-                                    border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                                    border.width: 1
-                                }
+                            spacing: 2
+
+                            // Вверх
+                            IconButton {
+                                enabled: index > 0
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                iconSize: 14
+                                iconName: "arrow_back"
+                                rotation: 90
+                                tooltipText: qsTr("Переместить выше")
+                                onClicked: player.moveQueueTrack(index, index - 1)
                             }
-                            contentItem: Text {
-                                text: "✕"
-                                font.pixelSize: 11
-                                color: parent.hovered ? Theme.accent : Theme.textSecondary
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+
+                            // Вниз
+                            IconButton {
+                                enabled: index < player.queueCount - 1
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                iconSize: 14
+                                iconName: "arrow_back"
+                                rotation: -90
+                                tooltipText: qsTr("Переместить ниже")
+                                onClicked: player.moveQueueTrack(index, index + 1)
                             }
-                            background: Rectangle {
-                                radius: 12
-                                color: parent.hovered ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)) : "transparent"
+
+                            // Удалить
+                            IconButton {
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                iconSize: 14
+                                iconName: "close"
+                                tooltipText: qsTr("Удалить из очереди")
+                                onClicked: player.removeQueueIndex(index)
                             }
                         }
                     }
                 }
             }
 
-            // Состояние при пустой очереди
+            // Пустое состояние
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -433,13 +344,13 @@ Item {
 
                 ColumnLayout {
                     anchors.centerIn: parent
-                    spacing: 10
+                    spacing: 12
 
-                    AppIcon {
+                    Icon {
                         Layout.alignment: Qt.AlignHCenter
                         name: "queue"
-                        size: 42
-                        iconColor: Theme.isDark ? Qt.rgba(1, 1, 1, 0.25) : Qt.rgba(0, 0, 0, 0.25)
+                        size: 48
+                        color: Theme.textTertiary
                     }
 
                     Text {
@@ -453,14 +364,20 @@ Item {
 
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("Нажмите ПКМ на любом треке,\nчтобы добавить его в очередь")
-                        font.pixelSize: Theme.fontSmall
+                        text: qsTr("Нажмите правой кнопкой мыши на треке,\nчтобы добавить его в очередь")
+                        font.pixelSize: Theme.fontCaption
                         font.family: Theme.fontFamily
-                        color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.4) : Qt.rgba(0, 0, 0, 0.4)
+                        color: Theme.textTertiary
                         horizontalAlignment: Text.AlignHCenter
                     }
                 }
             }
+        }
+    }
+
+    function showQueueToast(msg) {
+        if (typeof showToast === "function") {
+            showToast(msg);
         }
     }
 }

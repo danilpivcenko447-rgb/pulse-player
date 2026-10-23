@@ -144,6 +144,10 @@ qt_add_qml_module(MusicPlayer
         qml/components/TrackRow.qml
         qml/components/AlbumCard.qml
         qml/components/ArtistCard.qml
+        qml/components/WavySlider.qml
+        qml/components/FormatChip.qml
+        qml/components/BottomPlayerBar.qml
+        qml/components/NowPlayingView.qml
         qml/pages/HomePage.qml
         qml/pages/TracksPage.qml
         qml/pages/FavoritesPage.qml

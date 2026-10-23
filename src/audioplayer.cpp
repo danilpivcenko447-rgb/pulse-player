@@ -315,6 +315,16 @@ QString AudioPlayer::trackTitle() const
     return m_trackTitle;
 }
 
+QString AudioPlayer::currentFormatInfo() const
+{
+    return m_currentFormatInfo;
+}
+
+void AudioPlayer::moveQueueTrack(int from, int to)
+{
+    m_playbackQueue.moveTrack(from, to);
+}
+
 QString AudioPlayer::artist() const
 {
     return m_artist;
@@ -586,8 +596,29 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
         TagLib::FileRef fileRef(fileName);
         if (!fileRef.isNull()) {
             if (fileRef.audioProperties()) {
-                m_tagDurationMs = fileRef.audioProperties()->lengthInMilliseconds();
+                TagLib::AudioProperties *props = fileRef.audioProperties();
+                m_tagDurationMs = props->lengthInMilliseconds();
                 m_currentTrackDurationMs = m_tagDurationMs;
+
+                const double khz = props->sampleRate() / 1000.0;
+                const int kbps = props->bitrate();
+                const QString extUpper = fileInfo.suffix().toUpper();
+                if (khz > 0 && kbps > 0) {
+                    m_currentFormatInfo = QStringLiteral("%1 kHz • %2 kbps • %3")
+                        .arg(khz, 0, 'f', 1)
+                        .arg(kbps)
+                        .arg(extUpper);
+                } else if (khz > 0) {
+                    m_currentFormatInfo = QStringLiteral("%1 kHz • %2")
+                        .arg(khz, 0, 'f', 1)
+                        .arg(extUpper);
+                } else {
+                    m_currentFormatInfo = extUpper;
+                }
+                emit currentFormatInfoChanged();
+            } else {
+                m_currentFormatInfo = fileInfo.suffix().toUpper();
+                emit currentFormatInfoChanged();
             }
             if (fileRef.tag()) {
                 TagLib::Tag *tag = fileRef.tag();

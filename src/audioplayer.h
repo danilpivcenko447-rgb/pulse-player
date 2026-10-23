@@ -47,6 +47,7 @@ class AudioPlayer : public QObject
     Q_PROPERTY(bool hasCover READ hasCover NOTIFY hasCoverChanged)
     Q_PROPERTY(int currentTrackRating READ currentTrackRating NOTIFY currentTrackRatingChanged)
     Q_PROPERTY(int currentTrackId READ currentTrackId NOTIFY currentTrackIdChanged)
+    Q_PROPERTY(QString currentFormatInfo READ currentFormatInfo NOTIFY currentFormatInfoChanged)
 
 public:
     explicit AudioPlayer(QObject *parent = nullptr);
@@ -79,6 +80,7 @@ public:
     bool hasCover() const;
     int currentTrackRating() const;
     int currentTrackId() const;
+    QString currentFormatInfo() const;
 
     Q_INVOKABLE void toggleLike();
     Q_INVOKABLE void toggleDislike();
@@ -111,6 +113,7 @@ public slots:
     void setQueue(const QVariantList &tracks, int startIndex = 0);
     void playQueueIndex(int index);
     void removeQueueIndex(int index);
+    Q_INVOKABLE void moveQueueTrack(int from, int to);
     Q_INVOKABLE void clearQueue();
     void playNext();
     void playPrevious();
@@ -150,6 +153,7 @@ signals:
     void hasCoverChanged();
     void currentTrackRatingChanged();
     void currentTrackIdChanged();
+    void currentFormatInfoChanged();
 
 private:
     // Чтение тегов и обложки через TagLib
@@ -175,6 +179,7 @@ private:
     QString m_album;
     QString m_coverArtUrl;
     QString m_currentFilePath;
+    QString m_currentFormatInfo;
     qint64 m_tagDurationMs{0};
     bool m_hasCover{false};
     bool m_hasTrack{false};
