@@ -10,6 +10,7 @@ Button {
     property string tooltipText: ""
     property string variant: "standard" // "standard", "filled", "tonal", "outlined"
     property color customColor: "transparent"
+    property color iconColor: "transparent"
     property real cornerRadius: width / 2
 
     implicitWidth: 40
@@ -33,10 +34,11 @@ Button {
         anchors.centerIn: parent
         name: control.iconName
         size: control.iconSize
-        color: control.iconColorValue
+        color: control.resolvedIconColor
     }
 
-    readonly property color iconColorValue: {
+    readonly property color resolvedIconColor: {
+        if (control.iconColor !== "transparent" && control.iconColor.a > 0) return control.iconColor;
         if (!control.enabled) return Theme.textTertiary;
         if (control.variant === "filled") return Theme.onPrimary;
         if (control.checked) return Theme.onPrimaryContainer;

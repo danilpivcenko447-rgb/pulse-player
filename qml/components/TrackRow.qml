@@ -177,7 +177,7 @@ Rectangle {
             implicitHeight: 32
             iconSize: 18
             iconName: root.isLiked ? "favorite" : "favorite_border"
-            iconColorValue: root.isLiked ? Theme.primary : Theme.textTertiary
+            iconColor: root.isLiked ? Theme.primary : Theme.textTertiary
             visible: root.isLiked || rowMouse.containsMouse
             tooltipText: root.isLiked ? qsTr("Удалить из избранного") : qsTr("В избранное")
             onClicked: root.likeClicked()
