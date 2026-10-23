@@ -88,9 +88,22 @@ PaletteExtractor::PaletteExtractor(QObject *parent)
     m_themeMode = settings.value(QStringLiteral("theme/mode"), QStringLiteral("dark")).toString();
     m_dynamicColors = settings.value(QStringLiteral("theme/dynamicColors"), true).toBool();
 
+    m_systemIsDark = true; // Тёмная тема по умолчанию
+#ifdef Q_OS_WIN
+    QSettings winTheme(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), QSettings::NativeFormat);
+    const QVariant appsLight = winTheme.value(QStringLiteral("AppsUseLightTheme"));
+    if (appsLight.isValid()) {
+        m_systemIsDark = (appsLight.toInt() == 0);
+    }
+#endif
+
     if (qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
         if (auto *styleHints = QGuiApplication::styleHints()) {
-            m_systemIsDark = (styleHints->colorScheme() == Qt::ColorScheme::Dark);
+            if (styleHints->colorScheme() == Qt::ColorScheme::Dark) {
+                m_systemIsDark = true;
+            } else if (styleHints->colorScheme() == Qt::ColorScheme::Light) {
+                m_systemIsDark = false;
+            }
             connect(styleHints, &QStyleHints::colorSchemeChanged, this, &PaletteExtractor::onSystemThemeChanged);
         }
     }
@@ -120,14 +133,26 @@ PaletteExtractor::~PaletteExtractor()
 
 void PaletteExtractor::onSystemThemeChanged()
 {
+    bool dark = true;
+#ifdef Q_OS_WIN
+    QSettings winTheme(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), QSettings::NativeFormat);
+    const QVariant appsLight = winTheme.value(QStringLiteral("AppsUseLightTheme"));
+    if (appsLight.isValid()) {
+        dark = (appsLight.toInt() == 0);
+    }
+#endif
     if (auto *styleHints = QGuiApplication::styleHints()) {
-        const bool dark = (styleHints->colorScheme() == Qt::ColorScheme::Dark);
-        if (m_systemIsDark != dark) {
-            m_systemIsDark = dark;
-            emit systemIsDarkChanged();
-            if (m_themeMode == QStringLiteral("system")) {
-                updateEffectiveTheme();
-            }
+        if (styleHints->colorScheme() == Qt::ColorScheme::Dark) {
+            dark = true;
+        } else if (styleHints->colorScheme() == Qt::ColorScheme::Light) {
+            dark = false;
+        }
+    }
+    if (m_systemIsDark != dark) {
+        m_systemIsDark = dark;
+        emit systemIsDarkChanged();
+        if (m_themeMode == QStringLiteral("system")) {
+            updateEffectiveTheme();
         }
     }
 }

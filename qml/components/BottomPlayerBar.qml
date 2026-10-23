@@ -511,9 +511,9 @@ Rectangle {
                 tooltipText: qsTr("Дополнительные действия")
                 onClicked: moreMenu.open()
 
-                Menu {
+                ExpressiveMenu {
                     id: moreMenu
-                    y: -height - 6
+                    y: -height - 8
                     x: -width + moreMenuBtn.width
 
                     MenuItem {

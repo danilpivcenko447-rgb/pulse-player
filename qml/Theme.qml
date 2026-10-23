@@ -31,11 +31,15 @@ QtObject {
     readonly property color primary: PaletteExtractor.primary
     readonly property color onPrimary: PaletteExtractor.onPrimary
     readonly property color primaryContainer: PaletteExtractor.primaryContainer
-    readonly property color onPrimaryContainer: PaletteExtractor.onPrimaryContainer
+    readonly property color onPrimaryContainer: isDark
+        ? ((PaletteExtractor.onPrimaryContainer.r + PaletteExtractor.onPrimaryContainer.g + PaletteExtractor.onPrimaryContainer.b) < 1.5 ? "#FFDBCF" : PaletteExtractor.onPrimaryContainer)
+        : PaletteExtractor.onPrimaryContainer
 
     readonly property color secondary: PaletteExtractor.secondary
     readonly property color secondaryContainer: PaletteExtractor.secondaryContainer
-    readonly property color onSecondaryContainer: PaletteExtractor.onSecondaryContainer
+    readonly property color onSecondaryContainer: isDark
+        ? ((PaletteExtractor.onSecondaryContainer.r + PaletteExtractor.onSecondaryContainer.g + PaletteExtractor.onSecondaryContainer.b) < 1.5 ? "#E8DEF8" : PaletteExtractor.onSecondaryContainer)
+        : PaletteExtractor.onSecondaryContainer
 
     readonly property color tertiary: PaletteExtractor.tertiary
 
@@ -45,9 +49,15 @@ QtObject {
     readonly property color surfaceContainerHigh: PaletteExtractor.surfaceContainerHigh
     readonly property color surfaceContainerHighest: PaletteExtractor.surfaceContainerHighest
 
-    // Текстовые роли (onSurface) с высоким контрастом и надёжными fallback:
-    readonly property color onSurface: PaletteExtractor.onSurface
-    readonly property color onSurfaceVariant: PaletteExtractor.onSurfaceVariant
+    // Текстовые роли (onSurface) с высоким контрастом и гарантией читаемости:
+    readonly property color onSurface: isDark
+        ? ((PaletteExtractor.onSurface.r + PaletteExtractor.onSurface.g + PaletteExtractor.onSurface.b) < 1.6 ? "#F2EFF4" : PaletteExtractor.onSurface)
+        : ((PaletteExtractor.onSurface.r + PaletteExtractor.onSurface.g + PaletteExtractor.onSurface.b) > 1.8 ? "#1C1B1F" : PaletteExtractor.onSurface)
+
+    readonly property color onSurfaceVariant: isDark
+        ? ((PaletteExtractor.onSurfaceVariant.r + PaletteExtractor.onSurfaceVariant.g + PaletteExtractor.onSurfaceVariant.b) < 1.3 ? "#C9C5D0" : PaletteExtractor.onSurfaceVariant)
+        : ((PaletteExtractor.onSurfaceVariant.r + PaletteExtractor.onSurfaceVariant.g + PaletteExtractor.onSurfaceVariant.b) > 2.0 ? "#49454E" : PaletteExtractor.onSurfaceVariant)
+
     readonly property color outline: PaletteExtractor.outline
     readonly property color outlineVariant: PaletteExtractor.outlineVariant
 
@@ -73,12 +83,9 @@ QtObject {
     readonly property color onAccent: onPrimary
 
     // Текстовые цвета разного уровня контраста с гарантией читаемости:
-    // textPrimary — чёткий, высококонтрастный читаемый текст
-    readonly property color textPrimary: isDark ? (onSurface.r * 255 < 120 ? "#F0EDF6" : onSurface) : (onSurface.r * 255 > 150 ? "#1C1B1F" : onSurface)
-    // textSecondary — читаемый контрастный вторичный текст (исполнители, метаданные)
-    readonly property color textSecondary: isDark ? (onSurfaceVariant.r * 255 < 100 ? "#C8C5D0" : onSurfaceVariant) : (onSurfaceVariant.r * 255 > 170 ? "#49454E" : onSurfaceVariant)
-    // textTertiary — третичный текст (подписи, время, разделители)
-    readonly property color textTertiary: isDark ? (outline.r * 255 < 80 ? "#94909C" : outline) : (outline.r * 255 > 190 ? "#7A757F" : outline)
+    readonly property color textPrimary: isDark ? "#F2EFF4" : "#1C1B1F"
+    readonly property color textSecondary: isDark ? "#C9C5D0" : "#49454E"
+    readonly property color textTertiary: isDark ? "#94909C" : "#7A757F"
 
     // ================== РАДИУСЫ СКРУГЛЕНИЯ (MATERIAL 3 EXPRESSIVE) ==================
     readonly property real radiusSmall: 8

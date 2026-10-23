@@ -148,6 +148,7 @@ qt_add_qml_module(MusicPlayer
         qml/components/FormatChip.qml
         qml/components/BottomPlayerBar.qml
         qml/components/NowPlayingView.qml
+        qml/components/ExpressiveMenu.qml
         qml/pages/HomePage.qml
         qml/pages/TracksPage.qml
         qml/pages/FavoritesPage.qml

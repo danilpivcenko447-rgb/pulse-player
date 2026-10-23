@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Effects
+import QtQuick.Controls.impl
 import MusicPlayer
 
 Item {
@@ -12,23 +12,18 @@ Item {
     implicitWidth: size
     implicitHeight: size
 
-    Image {
-        id: srcImg
-        anchors.fill: parent
+    IconImage {
+        id: iconImg
+        anchors.centerIn: parent
+        width: root.width > 0 ? root.width : root.size
+        height: root.height > 0 ? root.height : root.size
         source: root.name ? ("qrc:/qt/qml/MusicPlayer/resources/icons/" + root.name + ".svg") : ""
-        sourceSize.width: root.size * 2
-        sourceSize.height: root.size * 2
+        sourceSize.width: Math.max(16, width * 2)
+        sourceSize.height: Math.max(16, height * 2)
+        color: root.color
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true
-        visible: false
-    }
-
-    MultiEffect {
-        anchors.fill: srcImg
-        source: srcImg
-        colorization: 1.0
-        colorizationColor: root.color
         visible: root.name !== ""
     }
 }

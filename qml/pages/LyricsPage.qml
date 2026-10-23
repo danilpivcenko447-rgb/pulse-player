@@ -169,9 +169,9 @@ Item {
                     tooltipText: qsTr("Опции текста")
                     onClicked: lyricsMenu.open()
 
-                    Menu {
+                    ExpressiveMenu {
                         id: lyricsMenu
-                        y: lyricsMoreBtn.height + 4
+                        y: lyricsMoreBtn.height + 6
                         x: -width + lyricsMoreBtn.width
 
                         MenuItem {
@@ -261,7 +261,7 @@ Item {
                 subtitle: qsTr("Для этого трека слова не требуются")
             }
 
-            // 3. Состояние: Текст не найден (с двумя кнопками)
+            // 3. Состояние: Текст не найден / ручной поиск
             Item {
                 anchors.fill: parent
                 visible: !lyricsManager.isLoading && !lyricsManager.hasLyrics && !lyricsManager.isInstrumental && !root.showAlternatives
@@ -269,12 +269,12 @@ Item {
                 ColumnLayout {
                     anchors.centerIn: parent
                     spacing: 14
-                    width: Math.min(parent.width - 32, 480)
+                    width: Math.min(parent.width - 32, 540)
 
                     Icon {
                         Layout.alignment: Qt.AlignHCenter
                         name: "lyrics"
-                        size: 56
+                        size: 52
                         color: Theme.textTertiary
                     }
 
@@ -298,6 +298,84 @@ Item {
                         Layout.alignment: Qt.AlignHCenter
                     }
 
+                    // Кнопка перехода к найденным вариантам (если онлайн-база вернула список)
+                    ExpressiveButton {
+                        visible: lyricsManager.hasSearchResults
+                        Layout.alignment: Qt.AlignHCenter
+                        variant: "filled"
+                        iconName: "search"
+                        text: qsTr("Выбрать из найденных вариантов (%1)").arg(lyricsManager.searchResults.length)
+                        onClicked: root.showAlternatives = true
+                    }
+
+                    // Карточка ручного поиска текста с полями ввода
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: customSearchCol.implicitHeight + 24
+
+                        ColumnLayout {
+                            id: customSearchCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
+
+                            Text {
+                                text: qsTr("Ручной поиск текста")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontCaption
+                                font.bold: true
+                                color: Theme.textSecondary
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                TextField {
+                                    id: customArtistField
+                                    Layout.fillWidth: true
+                                    placeholderText: qsTr("Исполнитель")
+                                    text: (player && player.hasTrack) ? player.artist : ""
+                                    color: Theme.textPrimary
+                                    placeholderTextColor: Theme.textTertiary
+                                    background: Rectangle {
+                                        radius: Theme.radiusSmall
+                                        color: Theme.surfaceContainerHighest
+                                        border.color: parent.activeFocus ? Theme.primary : Theme.outlineVariant
+                                        border.width: parent.activeFocus ? 2 : 1
+                                    }
+                                }
+
+                                TextField {
+                                    id: customTitleField
+                                    Layout.fillWidth: true
+                                    placeholderText: qsTr("Название трека")
+                                    text: (player && player.hasTrack) ? player.trackTitle : ""
+                                    color: Theme.textPrimary
+                                    placeholderTextColor: Theme.textTertiary
+                                    background: Rectangle {
+                                        radius: Theme.radiusSmall
+                                        color: Theme.surfaceContainerHighest
+                                        border.color: parent.activeFocus ? Theme.primary : Theme.outlineVariant
+                                        border.width: parent.activeFocus ? 2 : 1
+                                    }
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    iconName: "search"
+                                    text: qsTr("Искать")
+                                    enabled: customTitleField.text.trim().length > 0
+                                    onClicked: {
+                                        lyricsManager.searchCustom(customArtistField.text.trim(), customTitleField.text.trim());
+                                        root.showAlternatives = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Дополнительные кнопки действия
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
                         spacing: 12
@@ -305,7 +383,7 @@ Item {
                         ExpressiveButton {
                             variant: "tonal"
                             iconName: "refresh"
-                            text: qsTr("Повторить поиск")
+                            text: qsTr("Повторить автопоиск")
                             onClicked: lyricsManager.retrySearch()
                         }
 

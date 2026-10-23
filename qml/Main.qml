@@ -10,10 +10,10 @@ import "pages"
 ApplicationWindow {
     id: root
 
-    width: 1060
-    height: 700
-    minimumWidth: isMiniPlayer ? 320 : 1024
-    minimumHeight: isMiniPlayer ? 100 : 680
+    width: 1240
+    height: 800
+    minimumWidth: isMiniPlayer ? 320 : 800
+    minimumHeight: isMiniPlayer ? 100 : 600
     flags: isMiniPlayer ? (Qt.Window | Qt.WindowStaysOnTopHint) : Qt.Window
     visible: true
     title: qsTr("Music Player")
@@ -35,8 +35,8 @@ ApplicationWindow {
     }
 
     property bool isMiniPlayer: false
-    property int normalWidth: 1060
-    property int normalHeight: 700
+    property int normalWidth: 1240
+    property int normalHeight: 800
 
     // Режим фокуса: только активный трек с обложкой и караоке рядом
     property bool focusTrackKaraokeMode: false
@@ -524,17 +524,17 @@ ApplicationWindow {
         }
 
         background: Rectangle {
-            implicitWidth: 260
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.88)
+            implicitWidth: 280
+            color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
             border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.12)
             border.width: 1
-            radius: Theme.radiusMedium
+            radius: Theme.radiusLarge
 
             // Тонкий внутренний блик для эффекта полупрозрачного стекла
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 1
-                radius: Theme.radiusMedium - 1
+                radius: Theme.radiusLarge - 1
                 color: "transparent"
                 border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(255, 255, 255, 0.45)
                 border.width: 1
@@ -543,8 +543,8 @@ ApplicationWindow {
 
         delegate: MenuItem {
             id: menuItem
-            implicitWidth: 260
-            implicitHeight: 36
+            implicitWidth: 280
+            implicitHeight: 38
 
             contentItem: RowLayout {
                 spacing: 10
@@ -2024,7 +2024,7 @@ ApplicationWindow {
                                     name: modelData.icon
                                     size: 20
                                     Layout.alignment: sidebarRect.effectivelyCollapsed ? Qt.AlignHCenter : Qt.AlignVCenter
-                                    color: root.currentSection === modelData.index ? Theme.onPrimaryContainer : Theme.onSurface
+                                    color: root.currentSection === modelData.index ? Theme.onPrimaryContainer : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                                 }
 
                                 Text {
@@ -2034,7 +2034,7 @@ ApplicationWindow {
                                     font.bold: root.currentSection === modelData.index
                                     color: root.currentSection === modelData.index
                                         ? Theme.onPrimaryContainer
-                                        : Theme.onSurface
+                                        : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                                     Layout.fillWidth: true
                                     visible: !sidebarRect.effectivelyCollapsed
                                     opacity: sidebarRect.effectivelyCollapsed ? 0.0 : 1.0

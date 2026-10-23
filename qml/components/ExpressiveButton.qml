@@ -57,9 +57,9 @@ Button {
     readonly property color contentColor: {
         if (!control.enabled) return Theme.textTertiary;
         if (control.variant === "filled") return Theme.onPrimary;
-        if (control.variant === "tonal") return (control.checked || control.highlighted) ? Theme.onPrimaryContainer : Theme.onSurface;
+        if (control.variant === "tonal") return (control.checked || control.highlighted) ? Theme.onPrimaryContainer : Theme.textPrimary;
         if (control.variant === "outlined") return Theme.primary;
-        return (control.hovered ? Theme.primary : Theme.onSurface);
+        return (control.hovered ? Theme.primary : Theme.textPrimary);
     }
 
     background: Rectangle {
