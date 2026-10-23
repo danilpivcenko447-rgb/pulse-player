@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Effects
 import MusicPlayer
 import "../components"
 
@@ -15,6 +16,35 @@ Item {
     signal exitFocusMode()
 
     property bool showAlternatives: false
+    property bool headerVisible: true
+
+    // Автоскрытие панели управления в фокус-режиме через 3 секунды бездействия
+    Timer {
+        id: hideControlsTimer
+        interval: 3000
+        repeat: false
+        onTriggered: {
+            if (root.focusMode) {
+                root.headerVisible = false;
+            }
+        }
+    }
+
+    function wakeControls() {
+        root.headerVisible = true;
+        if (root.focusMode) {
+            hideControlsTimer.restart();
+        }
+    }
+
+    onFocusModeChanged: {
+        if (focusMode) {
+            hideControlsTimer.restart();
+        } else {
+            hideControlsTimer.stop();
+            root.headerVisible = true;
+        }
+    }
 
     Connections {
         target: player
@@ -23,22 +53,67 @@ Item {
         }
     }
 
+    // ================== РАЗМЫТЫЙ ФОН ИЗ ОБЛОЖКИ ТРЕКА ==================
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.surface
+
+        Image {
+            id: lyricsBgCover
+            anchors.fill: parent
+            source: (player && player.coverArtUrl) ? player.coverArtUrl : ""
+            fillMode: Image.PreserveAspectCrop
+            visible: false
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            source: lyricsBgCover
+            blurEnabled: true
+            blurMax: 64
+            blur: 1.0
+            opacity: (player && player.hasCover) ? (root.focusMode ? 0.38 : 0.16) : 0.0
+            visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: Theme.animSlow } }
+        }
+
+        // Тональный оверлей для обеспечения контраста Material 3
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, root.focusMode ? 0.82 : 0.94)
+            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+        }
+    }
+
+    // Отслеживание движения мыши по всей области для показа верхней панели
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.NoButton
+        onPositionChanged: root.wakeControls()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 12
 
-        // Верхняя панель (режим фокуса или стандартный)
+        // ================== ВЕРХНЯЯ СЛУЖЕБНАЯ ПАНЕЛЬ ==================
         RowLayout {
+            id: headerRow
             Layout.fillWidth: true
             spacing: 12
+            opacity: (!root.focusMode || root.headerVisible) ? 1.0 : 0.0
+            visible: opacity > 0.001
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
+            // Название трека и исполнитель
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
 
                 Text {
-                    text: player.hasTrack ? player.trackTitle : qsTr("Текст песни")
+                    text: (player && player.hasTrack) ? player.trackTitle : qsTr("Текст песни")
                     font.family: Theme.fontDisplay
                     font.pixelSize: 22
                     font.bold: true
@@ -49,55 +124,34 @@ Item {
 
                 RowLayout {
                     spacing: 8
+
                     Text {
-                        text: player.hasTrack ? player.artist : qsTr("Трек не выбран")
+                        text: (player && player.hasTrack) ? player.artist : qsTr("Трек не выбран")
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontCaption
                         color: Theme.textSecondary
                         elide: Text.ElideRight
                     }
 
+                    // Чип источника текста
                     Chip {
                         visible: lyricsManager.hasLyrics || lyricsManager.isInstrumental
-                        text: lyricsManager.isInstrumental ? qsTr("Инструментал") : lyricsManager.sourceName
-                        iconName: "lyrics"
+                        text: lyricsManager.isInstrumental ? qsTr("Инструментал") : (lyricsManager.sourceName || qsTr("Синхронизированный текст"))
+                        iconName: lyricsManager.isInstrumental ? "music_note" : "lyrics"
                         checked: true
                     }
                 }
             }
 
-            // Кнопки управления синхронизацией
+            // Правые кнопки: Переключение фокус-режима и Меню «⋯»
             RowLayout {
-                spacing: 4
+                spacing: 6
 
+                // Кнопка фокус-режима
                 IconButton {
-                    iconName: "refresh"
-                    tooltipText: qsTr("Повторить поиск текста")
-                    onClicked: lyricsManager.retrySearch()
-                }
-
-                IconButton {
-                    iconName: "edit"
-                    tooltipText: qsTr("Сдвинуть назад на 0.5 с")
-                    onClicked: lyricsManager.adjustOffset(-500)
-                }
-
-                IconButton {
-                    iconName: "edit"
-                    tooltipText: qsTr("Сдвинуть вперёд на 0.5 с")
-                    onClicked: lyricsManager.adjustOffset(500)
-                }
-
-                IconButton {
-                    iconName: "upload"
-                    tooltipText: qsTr("Выбрать .lrc файл")
-                    onClicked: lrcFileDialog.open()
-                }
-
-                ExpressiveButton {
-                    variant: "tonal"
-                    text: root.focusMode ? qsTr("Выйти из фокуса") : qsTr("Фокус-режим")
-                    iconName: "auto_awesome"
+                    iconName: root.focusMode ? "close" : "auto_awesome"
+                    variant: root.focusMode ? "filled" : "tonal"
+                    tooltipText: root.focusMode ? qsTr("Выйти из фокус-режима (Esc / Ctrl+K)") : qsTr("Фокус-режим (Ctrl+K)")
                     onClicked: {
                         if (root.focusMode) {
                             root.exitFocusMode();
@@ -106,15 +160,80 @@ Item {
                         }
                     }
                 }
+
+                // Единое выпадающее меню «⋯» со всеми служебными опциями
+                IconButton {
+                    id: lyricsMoreBtn
+                    iconName: "more_horiz"
+                    variant: "tonal"
+                    tooltipText: qsTr("Опции текста")
+                    onClicked: lyricsMenu.open()
+
+                    Menu {
+                        id: lyricsMenu
+                        y: lyricsMoreBtn.height + 4
+                        x: -width + lyricsMoreBtn.width
+
+                        MenuItem {
+                            text: qsTr("Повторить поиск текста")
+                            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/refresh.svg"
+                            onTriggered: lyricsManager.retrySearch()
+                        }
+
+                        MenuItem {
+                            text: qsTr("Выбрать .lrc файл...")
+                            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/upload.svg"
+                            onTriggered: lrcFileDialog.open()
+                        }
+
+                        MenuSeparator {}
+
+                        MenuItem {
+                            text: qsTr("Сдвинуть назад на 0.5 с")
+                            onTriggered: lyricsManager.adjustSyncOffset(-500)
+                        }
+
+                        MenuItem {
+                            text: qsTr("Сдвинуть вперёд на 0.5 с")
+                            onTriggered: lyricsManager.adjustSyncOffset(500)
+                        }
+
+                        MenuSeparator {}
+
+                        MenuItem {
+                            text: qsTr("Это не тот текст (поиск альтернатив)")
+                            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/search.svg"
+                            enabled: lyricsManager.hasLyrics
+                            onTriggered: {
+                                lyricsManager.rejectCurrentLyrics();
+                                root.showAlternatives = true;
+                            }
+                        }
+
+                        MenuItem {
+                            text: qsTr("Сохранить .lrc рядом с файлом трека")
+                            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/save.svg"
+                            enabled: lyricsManager.hasLyrics
+                            onTriggered: lyricsManager.saveLrcBesideTrack()
+                        }
+
+                        MenuItem {
+                            text: qsTr("Вшить текст в теги аудиофайла")
+                            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/audio_file.svg"
+                            enabled: lyricsManager.hasLyrics
+                            onTriggered: lyricsManager.saveLyricsToTrackTags()
+                        }
+                    }
+                }
             }
         }
 
-        // Область отображения текста
+        // ================== ОБЛАСТЬ ОТОБРАЖЕНИЯ ТЕКСТА ==================
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            // Загрузка
+            // 1. Состояние: Загрузка
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 12
@@ -127,12 +246,14 @@ Item {
 
                 Text {
                     text: qsTr("Поиск текста...")
+                    font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontBody
                     color: Theme.textSecondary
+                    Layout.alignment: Qt.AlignHCenter
                 }
             }
 
-            // Инструментал
+            // 2. Состояние: Инструментал
             EmptyState {
                 visible: !lyricsManager.isLoading && lyricsManager.isInstrumental
                 iconName: "music_note"
@@ -140,28 +261,158 @@ Item {
                 subtitle: qsTr("Для этого трека слова не требуются")
             }
 
-            // Текст не найден
-            EmptyState {
+            // 3. Состояние: Текст не найден (с двумя кнопками)
+            Item {
+                anchors.fill: parent
                 visible: !lyricsManager.isLoading && !lyricsManager.hasLyrics && !lyricsManager.isInstrumental && !root.showAlternatives
-                iconName: "lyrics"
-                title: qsTr("Текст не найден")
-                subtitle: lyricsManager.failureReason !== "" ? lyricsManager.failureReason : qsTr("Текст не найден локально или в онлайн-базе")
-                actionText: qsTr("Выбрать .lrc файл")
-                onActionClicked: lrcFileDialog.open()
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 14
+                    width: Math.min(parent.width - 32, 480)
+
+                    Icon {
+                        Layout.alignment: Qt.AlignHCenter
+                        name: "lyrics"
+                        size: 56
+                        color: Theme.textTertiary
+                    }
+
+                    Text {
+                        text: qsTr("Текст не найден")
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: Theme.fontTitle
+                        font.bold: true
+                        color: Theme.textPrimary
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    Text {
+                        text: lyricsManager.failureReason !== "" ? lyricsManager.failureReason : qsTr("Текст не найден локально или в онлайн-базе")
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.textSecondary
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 12
+
+                        ExpressiveButton {
+                            variant: "tonal"
+                            iconName: "refresh"
+                            text: qsTr("Повторить поиск")
+                            onClicked: lyricsManager.retrySearch()
+                        }
+
+                        ExpressiveButton {
+                            variant: "outlined"
+                            iconName: "upload"
+                            text: qsTr("Выбрать .lrc файл")
+                            onClicked: lrcFileDialog.open()
+                        }
+                    }
+                }
             }
 
-            // Синхронизированный караоке-текст
+            // 4. Состояние: Альтернативные варианты поиска
+            ColumnLayout {
+                anchors.fill: parent
+                visible: root.showAlternatives
+                spacing: 12
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    IconButton {
+                        iconName: "arrow_back"
+                        variant: "tonal"
+                        tooltipText: qsTr("Назад к тексту")
+                        onClicked: root.showAlternatives = false
+                    }
+
+                    Text {
+                        text: qsTr("Найденные варианты текста:")
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: Theme.fontHeader
+                        font.bold: true
+                        color: Theme.textPrimary
+                    }
+                }
+
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 6
+                    model: lyricsManager.searchResults
+
+                    delegate: Card {
+                        width: parent ? parent.width : 0
+                        implicitHeight: altRow.implicitHeight + 16
+
+                        RowLayout {
+                            id: altRow
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 12
+
+                            Icon {
+                                name: "lyrics"
+                                size: 24
+                                color: Theme.primary
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: modelData.trackName || qsTr("Без названия")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontBody
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+
+                                Text {
+                                    text: (modelData.artistName || "") + (modelData.albumName ? (" • " + modelData.albumName) : "")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                }
+                            }
+
+                            ExpressiveButton {
+                                variant: "tonal"
+                                text: qsTr("Выбрать")
+                                onClicked: {
+                                    lyricsManager.selectSearchResult(index);
+                                    root.showAlternatives = false;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Состояние: Синхронизированный караоке-текст
             ListView {
                 id: lyricsListView
                 anchors.fill: parent
                 visible: !lyricsManager.isLoading && lyricsManager.hasLyrics && lyricsManager.isSynced && !root.showAlternatives
                 clip: true
                 model: lyricsManager.lines
-                spacing: 12
+                spacing: 18
                 boundsBehavior: Flickable.StopAtBounds
 
-                preferredHighlightBegin: height * 0.38
-                preferredHighlightEnd: height * 0.42
+                preferredHighlightBegin: height * 0.45
+                preferredHighlightEnd: height * 0.45
                 highlightRangeMode: ListView.ApplyRange
                 highlightMoveDuration: 400
                 currentIndex: lyricsManager.currentLineIndex
@@ -170,12 +421,12 @@ Item {
 
                 header: Item {
                     width: lyricsListView.width
-                    height: Math.max(20, Math.round(lyricsListView.height * 0.35))
+                    height: Math.max(40, Math.round(lyricsListView.height * 0.42))
                 }
 
                 footer: Item {
                     width: lyricsListView.width
-                    height: Math.max(20, Math.round(lyricsListView.height * 0.45))
+                    height: Math.max(40, Math.round(lyricsListView.height * 0.48))
                 }
 
                 Connections {
@@ -192,63 +443,55 @@ Item {
                 delegate: Item {
                     id: lyricLineDelegate
                     width: lyricsListView.width
-                    height: Math.max(44, lineCard.implicitHeight + 8)
+                    height: lineText.implicitHeight + 8
 
                     readonly property bool isCurrent: index === lyricsManager.currentLineIndex
+                    readonly property int lineDist: Math.abs(index - lyricsManager.currentLineIndex)
 
-                    Rectangle {
-                        id: lineCard
+                    scale: isCurrent ? 1.08 : (lineDist === 1 ? 0.96 : (lineDist === 2 ? 0.92 : 0.88))
+                    opacity: isCurrent ? 1.0 : (lineMouse.containsMouse ? 0.85 : (lineDist === 1 ? 0.52 : (lineDist === 2 ? 0.35 : 0.22)))
+
+                    Behavior on scale { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+
+                    // Активная строка крупная и яркая БЕЗ рамки-плашки
+                    Text {
+                        id: lineText
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: Math.min(parent.width - 24, 800)
-                        implicitHeight: lineText.implicitHeight + 16
-                        radius: Theme.radiusLarge
-                        color: lyricLineDelegate.isCurrent ? Theme.primaryContainer : (lineMouse.containsMouse ? Theme.surfaceContainerHighest : "transparent")
+                        width: Math.min(parent.width - 64, 820)
+                        textFormat: lyricLineDelegate.isCurrent ? Text.RichText : Text.PlainText
+                        text: lyricLineDelegate.isCurrent
+                            ? lyricsManager.formatKaraokeLineHtml(index, player.position, Theme.primary, Theme.textPrimary, Theme.textTertiary)
+                            : (modelData.text !== "" ? modelData.text : " ")
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: lyricLineDelegate.isCurrent ? 26 : 18
+                        font.bold: lyricLineDelegate.isCurrent
+                        color: lyricLineDelegate.isCurrent ? Theme.textPrimary : Theme.textSecondary
+                    }
 
-                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-                        Text {
-                            id: lineText
-                            anchors.centerIn: parent
-                            width: parent.width - 32
-                            textFormat: lyricLineDelegate.isCurrent ? Text.RichText : Text.PlainText
-                            text: lyricLineDelegate.isCurrent
-                                ? lyricsManager.formatKaraokeLineHtml(index, player.position, Theme.primary, Theme.onPrimaryContainer, Theme.textTertiary)
-                                : (modelData.text !== "" ? modelData.text : " ")
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: lyricLineDelegate.isCurrent ? 20 : 16
-                            font.bold: lyricLineDelegate.isCurrent
-                            color: lyricLineDelegate.isCurrent ? Theme.onPrimaryContainer : Theme.textSecondary
-                            opacity: lyricLineDelegate.isCurrent ? 1.0 : (lineMouse.containsMouse ? 0.85 : 0.45)
-                            scale: lyricLineDelegate.isCurrent ? 1.04 : 1.0
-
-                            Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
-                            Behavior on scale { NumberAnimation { duration: Theme.animNormal } }
-                        }
-
-                        MouseArea {
-                            id: lineMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (modelData.time !== undefined) {
-                                    player.setPosition(modelData.time);
-                                    lyricsListView.currentIndex = index;
-                                }
+                    MouseArea {
+                        id: lineMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (modelData.time !== undefined && player) {
+                                player.setPosition(modelData.time);
+                                lyricsListView.currentIndex = index;
                             }
                         }
                     }
                 }
             }
 
-            // Обычный несинхронизированный текст
+            // 6. Состояние: Обычный несинхронизированный текст
             Flickable {
                 anchors.fill: parent
                 visible: !lyricsManager.isLoading && lyricsManager.hasLyrics && !lyricsManager.isSynced && !root.showAlternatives
                 contentWidth: width
-                contentHeight: plainLyricsText.implicitHeight + 40
+                contentHeight: plainLyricsText.implicitHeight + 60
                 clip: true
 
                 ScrollBar.vertical: ScrollBar { active: true }
@@ -257,14 +500,15 @@ Item {
                     id: plainLyricsText
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
-                    anchors.topMargin: 20
-                    width: Math.min(parent.width - 48, 700)
+                    anchors.topMargin: 24
+                    width: Math.min(parent.width - 64, 760)
                     text: lyricsManager.plainLyrics
                     horizontalAlignment: Text.AlignHCenter
                     font.family: Theme.fontFamily
-                    font.pixelSize: 16
-                    lineHeight: 1.4
-                    color: Theme.textSecondary
+                    font.pixelSize: 18
+                    lineHeight: 1.5
+                    color: Theme.textPrimary
+                    opacity: 0.88
                     wrapMode: Text.WordWrap
                 }
             }
