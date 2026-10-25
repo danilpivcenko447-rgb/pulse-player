@@ -43,11 +43,11 @@ Item {
 
                 Behavior on height {
                     enabled: !root.playing
-                    NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic }
                 }
 
                 SequentialAnimation on height {
-                    running: root.playing
+                    running: root.playing && Theme.animationsEnabled
                     loops: Animation.Infinite
 
                     NumberAnimation {

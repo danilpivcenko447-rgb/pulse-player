@@ -27,9 +27,10 @@ Card {
             Layout.preferredHeight: width
             radius: Theme.radiusLarge
             color: Theme.surfaceContainerHighest
-            clip: true
+            // скругление через RoundedImage
 
-            Image {
+            RoundedImage {
+                radius: Theme.radiusLarge
                 anchors.fill: parent
                 source: root.coverUrl
                 fillMode: Image.PreserveAspectCrop

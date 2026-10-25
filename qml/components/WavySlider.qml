@@ -38,7 +38,7 @@ Item {
 
     Behavior on currentAmplitude {
         NumberAnimation {
-            duration: 300
+            duration: Theme.duration(300)
             easing.type: Easing.OutCubic
         }
     }
@@ -48,7 +48,7 @@ Item {
         id: waveTimer
         interval: 16
         repeat: true
-        running: root.visible && root.isPlaying && root.currentAmplitude > 0.05
+        running: root.visible && root.isPlaying && root.currentAmplitude > 0.05 && Theme.animationsEnabled
         onTriggered: {
             root.wavePhase = (root.wavePhase + 0.07) % (Math.PI * 2);
             canvas.requestPaint();

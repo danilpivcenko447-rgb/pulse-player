@@ -14,6 +14,7 @@ Item {
 
     property bool focusMode: false
     signal exitFocusMode()
+    signal toggleFocusRequested()
 
     property bool showAlternatives: false
     property bool headerVisible: true
@@ -55,8 +56,13 @@ Item {
 
     // ================== РАЗМЫТЫЙ ФОН ИЗ ОБЛОЖКИ ТРЕКА ==================
     Rectangle {
+        id: bgRect
         anchors.fill: parent
+        radius: Theme.radiusCard
         color: Theme.surface
+        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+        border.width: 1
+        clip: true
 
         Image {
             id: lyricsBgCover
@@ -69,7 +75,7 @@ Item {
         MultiEffect {
             anchors.fill: parent
             source: lyricsBgCover
-            blurEnabled: true
+            blurEnabled: root.visible && (root.opacity > 0.05) && (player && player.hasCover)
             blurMax: 64
             blur: 1.0
             opacity: (player && player.hasCover) ? (root.focusMode ? 0.45 : 0.20) : 0.0
@@ -80,6 +86,7 @@ Item {
         // Тональный оверлей для обеспечения контраста Material 3
         Rectangle {
             anchors.fill: parent
+            radius: Theme.radiusCard
             color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, root.focusMode ? 0.65 : 0.88)
             Behavior on color { ColorAnimation { duration: Theme.animNormal } }
         }
@@ -185,16 +192,15 @@ Item {
             RowLayout {
                 spacing: 6
 
-                // Кнопка фокус-режима
+                // Кнопка фокус-режима (всегда видна, при активном фокусе выделяется стилем filled)
                 IconButton {
-                    iconName: root.focusMode ? "close" : "auto_awesome"
+                    iconName: "auto_awesome"
                     variant: root.focusMode ? "filled" : "tonal"
-                    tooltipText: root.focusMode ? qsTr("Выйти из фокус-режима (Esc / Ctrl+K)") : qsTr("Фокус-режим (Ctrl+K)")
                     onClicked: {
                         if (root.focusMode) {
                             root.exitFocusMode();
                         } else {
-                            root.focusMode = true;
+                            root.toggleFocusRequested();
                         }
                     }
                 }
@@ -300,7 +306,7 @@ Item {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontCaption
                     font.bold: true
-                    color: lyricsManager.saveNotificationIsError ? "#FF6B6B" : Theme.onPrimaryContainer
+                    color: lyricsManager.saveNotificationIsError ? "#FF6B6B" : Theme.primaryContainerText
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
@@ -502,52 +508,273 @@ Item {
                     }
                 }
 
+                // Индикатор загрузки при поиске вариантов
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.alignment: Qt.AlignCenter
+                    visible: lyricsManager.isLoading
+                    spacing: 16
+
+                    BusyIndicator {
+                        running: lyricsManager.isLoading
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    Text {
+                        text: lyricsManager.statusText ? lyricsManager.statusText : qsTr("Поиск вариантов текста...")
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.textSecondary
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+                }
+
+                // Пустое состояние если ничего не найдено
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.alignment: Qt.AlignCenter
+                    visible: !lyricsManager.isLoading && lyricsManager.searchResults.length === 0
+                    spacing: 16
+
+                    Icon {
+                        name: "search_off"
+                        size: 48
+                        color: Theme.textTertiary
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    Text {
+                        text: qsTr("Варианты текста не найдены")
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: Theme.fontSubtitle
+                        font.bold: true
+                        color: Theme.textPrimary
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    Text {
+                        text: qsTr("Попробуйте уточнить название или исполнителя в ручном поиске")
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.textSecondary
+                        horizontalAlignment: Text.AlignHCenter
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    ExpressiveButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        variant: "tonal"
+                        iconName: "arrow_back"
+                        text: qsTr("Назад к тексту")
+                        onClicked: root.showAlternatives = false
+                    }
+                }
+
                 ListView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    visible: !lyricsManager.isLoading && lyricsManager.searchResults.length > 0
                     clip: true
-                    spacing: 6
+                    spacing: 8
                     model: lyricsManager.searchResults
 
                     delegate: Card {
                         width: parent ? parent.width : 0
-                        implicitHeight: altRow.implicitHeight + 16
+                        implicitHeight: altRow.implicitHeight + 20
+                        interactive: true
+                        level: "high"
+                        onClicked: {
+                            lyricsManager.selectSearchResult(index);
+                            root.showAlternatives = false;
+                        }
 
                         RowLayout {
                             id: altRow
                             anchors.fill: parent
                             anchors.margins: 12
-                            spacing: 12
+                            spacing: 14
 
-                            Icon {
-                                name: "lyrics"
-                                size: 24
-                                color: Theme.primary
+                            // Обложка трека / альбома или стильная иконка
+                            Rectangle {
+                                Layout.preferredWidth: 48
+                                Layout.preferredHeight: 48
+                                radius: Theme.radiusSmall
+                                color: Theme.surfaceContainerHighest
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: (player && player.coverArtUrl) ? player.coverArtUrl : ""
+                                    visible: player && player.hasCover && (status === Image.Ready)
+                                    fillMode: Image.PreserveAspectCrop
+                                }
+
+                                Icon {
+                                    anchors.centerIn: parent
+                                    name: modelData.isSynced ? "auto_awesome" : "lyrics"
+                                    size: 24
+                                    color: modelData.isSynced ? Theme.primary : Theme.textTertiary
+                                    visible: !player || !player.hasCover
+                                }
                             }
 
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
+                                spacing: 4
 
-                                Text {
-                                    text: modelData.trackName || qsTr("Без названия")
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: true
-                                    color: Theme.textPrimary
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        text: modelData.trackName || qsTr("Без названия")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSubtitle
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
                                 }
 
                                 Text {
-                                    text: (modelData.artistName || "") + (modelData.albumName ? (" • " + modelData.albumName) : "")
+                                    text: (modelData.artistName || "") + (modelData.albumName ? ("  •  " + modelData.albumName) : "")
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.textSecondary
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+
+                                // Наглядные бейджи: тип (караоке/текст), длительность, совпадение
+                                RowLayout {
+                                    spacing: 6
+                                    Layout.topMargin: 2
+
+                                    // 1. Статус караоке (синхронизирован ли)
+                                    Rectangle {
+                                        implicitHeight: 22
+                                        implicitWidth: syncLabel.implicitWidth + 16
+                                        radius: Theme.radiusSmall
+                                        color: modelData.isSynced ? Theme.primaryContainer : Theme.surfaceContainerHighest
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            Icon {
+                                                name: modelData.isSynced ? "auto_awesome" : "lyrics"
+                                                size: 13
+                                                color: modelData.isSynced ? Theme.primaryContainerText : Theme.textSecondary
+                                            }
+
+                                            Text {
+                                                id: syncLabel
+                                                text: modelData.isSynced ? qsTr("Караоке (LRC)") : qsTr("Текст песни")
+                                                font.pixelSize: 10
+                                                font.bold: modelData.isSynced
+                                                color: modelData.isSynced ? Theme.primaryContainerText : Theme.textSecondary
+                                            }
+                                        }
+                                    }
+
+                                    // 2. Длительность трека
+                                    Rectangle {
+                                        visible: !!modelData.durationText
+                                        implicitHeight: 22
+                                        implicitWidth: durLabel.implicitWidth + 14
+                                        radius: Theme.radiusSmall
+                                        color: Theme.surfaceContainerHighest
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            Icon {
+                                                name: "audio_file"
+                                                size: 12
+                                                color: Theme.textTertiary
+                                            }
+
+                                            Text {
+                                                id: durLabel
+                                                text: modelData.durationText || ""
+                                                font.pixelSize: 10
+                                                color: Theme.textSecondary
+                                            }
+                                        }
+                                    }
+
+                                    // 3. Совпадение по длительности с текущим треком
+                                    Rectangle {
+                                        visible: !!modelData.diffText
+                                        implicitHeight: 22
+                                        implicitWidth: diffLabel.implicitWidth + 14
+                                        radius: Theme.radiusSmall
+                                        color: (modelData.diff === 0)
+                                            ? Qt.rgba(0.20, 0.78, 0.35, 0.22)
+                                            : ((modelData.isWithin5Sec) ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18) : Theme.surfaceContainerHighest)
+                                        border.color: (modelData.diff === 0) ? "#4CAF50" : "transparent"
+                                        border.width: (modelData.diff === 0) ? 1 : 0
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            Icon {
+                                                name: (modelData.diff === 0) ? "check" : "sort"
+                                                size: 12
+                                                color: (modelData.diff === 0) ? "#4CAF50" : Theme.textTertiary
+                                            }
+
+                                            Text {
+                                                id: diffLabel
+                                                text: (modelData.diff === 0) ? qsTr("Точное совпадение") : modelData.diffText
+                                                font.pixelSize: 10
+                                                font.bold: (modelData.diff === 0)
+                                                color: (modelData.diff === 0) ? "#4CAF50" : Theme.textSecondary
+                                            }
+                                        }
+                                    }
+
+                                    // 4. Совпадение по альбому
+                                    Rectangle {
+                                        visible: !!(modelData.albumName && player && player.album && modelData.albumName.toLowerCase() === player.album.toLowerCase())
+                                        implicitHeight: 22
+                                        implicitWidth: albumMatchLabel.implicitWidth + 14
+                                        radius: Theme.radiusSmall
+                                        color: Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.20)
+                                        border.color: Theme.secondary
+                                        border.width: 1
+
+                                        RowLayout {
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            Icon {
+                                                name: "album"
+                                                size: 12
+                                                color: Theme.secondary
+                                            }
+
+                                            Text {
+                                                id: albumMatchLabel
+                                                text: qsTr("Текущий альбом")
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: Theme.secondary
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
                             ExpressiveButton {
-                                variant: "tonal"
+                                variant: modelData.isSynced ? "filled" : "tonal"
                                 text: qsTr("Выбрать")
+                                iconName: "check"
                                 onClicked: {
                                     lyricsManager.selectSearchResult(index);
                                     root.showAlternatives = false;
@@ -565,16 +792,17 @@ Item {
                 visible: !lyricsManager.isLoading && lyricsManager.hasLyrics && lyricsManager.isSynced && !root.showAlternatives
                 clip: true
                 model: lyricsManager.lines
-                spacing: 18
+                spacing: 20
                 boundsBehavior: Flickable.StopAtBounds
 
-                preferredHighlightBegin: height * 0.45
-                preferredHighlightEnd: height * 0.45
-                highlightRangeMode: ListView.ApplyRange
-                highlightMoveDuration: 400
+                highlightRangeMode: (lyricsListView.moving || lyricsListView.flicking) ? ListView.NoHighlightRangeSet : ListView.StrictlyEnforceRange
+                preferredHighlightBegin: Math.round(lyricsListView.height * 0.42)
+                preferredHighlightEnd: Math.round(lyricsListView.height * 0.42)
+                highlightMoveDuration: 550
+                highlight: Item { visible: false }
                 currentIndex: lyricsManager.currentLineIndex
 
-                ScrollBar.vertical: ScrollBar { active: lyricsListView.moving || lyricsListView.hovered }
+                ScrollBar.vertical: ScrollBar { active: lyricsListView.moving || hovered }
 
                 header: Item {
                     width: lyricsListView.width
@@ -600,32 +828,53 @@ Item {
                 delegate: Item {
                     id: lyricLineDelegate
                     width: lyricsListView.width
-                    height: lineText.implicitHeight + 8
+                    height: isInstrumentalLine ? 54 : (lineText.implicitHeight + 8)
 
+                    // Проверяем флаг инструментала или текст-маркер проигрыша/паузы ("...", "…", "♪ ♪ ♪")
+                    readonly property bool isInstrumentalLine: !!modelData.isInstrumental
+                        || (typeof modelData.text === "string" && (
+                            modelData.text.trim() === "..." ||
+                            modelData.text.trim() === "…" ||
+                            modelData.text.trim() === ". . ." ||
+                            modelData.text.trim() === "♪ ♪ ♪" ||
+                            /^\s*(\.{2,}|…|[\s\.\u2026♪♫♩♬]+)\s*$/.test(modelData.text)
+                        ))
                     readonly property bool isCurrent: index === lyricsManager.currentLineIndex
                     readonly property int lineDist: Math.abs(index - lyricsManager.currentLineIndex)
 
                     scale: isCurrent ? 1.08 : (lineDist === 1 ? 0.96 : (lineDist === 2 ? 0.92 : 0.88))
                     opacity: isCurrent ? 1.0 : (lineMouse.containsMouse ? 0.85 : (lineDist === 1 ? 0.52 : (lineDist === 2 ? 0.35 : 0.22)))
 
-                    Behavior on scale { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: Theme.duration(350); easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: Theme.duration(350); easing.type: Easing.OutCubic } }
 
                     // Активная строка крупная и яркая БЕЗ рамки-плашки
                     Text {
                         id: lineText
+                        visible: !lyricLineDelegate.isInstrumentalLine
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(parent.width - 64, 820)
                         textFormat: lyricLineDelegate.isCurrent ? Text.RichText : Text.PlainText
-                        text: lyricLineDelegate.isCurrent
-                            ? lyricsManager.formatKaraokeLineHtml(index, player.position, Theme.primary, Theme.textPrimary, Theme.textTertiary)
-                            : (modelData.text !== "" ? modelData.text : " ")
+                        text: lyricLineDelegate.isInstrumentalLine
+                            ? ""
+                            : (lyricLineDelegate.isCurrent
+                                ? lyricsManager.formatKaraokeLineHtml(index, player.position, Theme.primary, Theme.textPrimary, Theme.textTertiary)
+                                : (modelData.text !== "" ? modelData.text : " "))
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
                         font.family: Theme.fontDisplay
                         font.pixelSize: lyricLineDelegate.isCurrent ? 26 : 18
                         font.bold: lyricLineDelegate.isCurrent
                         color: lyricLineDelegate.isCurrent ? Theme.textPrimary : Theme.textSecondary
+                    }
+
+                    // Индикатор инструментального проигрыша (ноты в паузах)
+                    InstrumentalBreakIndicator {
+                        visible: lyricLineDelegate.isInstrumentalLine
+                        anchors.centerIn: parent
+                        active: lyricLineDelegate.isCurrent
+                        playing: !!(player && player.isPlaying)
+                        accentColor: Theme.primary
                     }
 
                     MouseArea {

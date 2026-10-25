@@ -14,7 +14,7 @@ RowLayout {
     spacing: 16
 
     ColumnLayout {
-        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
         spacing: 2
 
         Text {
@@ -34,8 +34,14 @@ RowLayout {
         }
     }
 
+    // Распорка: прижимает блок кнопок действий строго к правому краю страницы
+    Item {
+        Layout.fillWidth: true
+    }
+
     RowLayout {
         id: actionContainer
+        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
         spacing: 8
     }
 }

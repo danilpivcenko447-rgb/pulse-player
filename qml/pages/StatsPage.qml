@@ -7,6 +7,7 @@ import "../components"
 Item {
     id: root
 
+    property var player: null
     required property var statsManager
     required property var clearStatsConfirmDialog
 
@@ -70,13 +71,20 @@ Item {
             contentHeight: statsContentCol.implicitHeight + 20
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: ScrollBar { active: statsFlickable.moving || statsFlickable.hovered }
+            ScrollBar.vertical: ScrollBar { active: statsFlickable.moving || hovered }
 
             ColumnLayout {
                 id: statsContentCol
                 width: statsFlickable.width - (statsFlickable.ScrollBar.vertical.visible ? 14 : 0)
                 spacing: 16
 
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Прослушивания и время учитываются отдельно. Завершённым считается трек, прослушанный не менее половины длительности или 30 секунд. Тепловая карта: чем ярче ячейка, тем больше время прослушивания.")
+                    wrapMode: Text.WordWrap
+                    color: Theme.textSecondary
+                    font.pixelSize: Theme.fontCaption
+                }
                 // 1. Сводные карточки
                 GridLayout {
                     Layout.fillWidth: true
@@ -103,7 +111,7 @@ Item {
                                 color: Theme.textTertiary
                             }
                             Text {
-                                text: qsTr("%1 треков").arg(statsManager.completedPlays)
+                                text: Theme.tracks(statsManager.completedPlays)
                                 font.pixelSize: 18
                                 font.bold: true
                                 color: Theme.primary
@@ -205,7 +213,7 @@ Item {
                                 color: Theme.textTertiary
                             }
                             Text {
-                                text: qsTr("%1 треков").arg(statsManager.unplayedCount)
+                                text: Theme.tracks(statsManager.unplayedCount)
                                 font.pixelSize: 18
                                 font.bold: true
                                 color: Theme.secondary
@@ -296,7 +304,9 @@ Item {
                                                             color: Theme.textPrimary
                                                         }
                                                         background: Rectangle {
-                                                            color: Theme.surfaceContainerHighest
+                                                            color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.96)
+                                                            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+                                                            border.width: 1
                                                             radius: Theme.radiusSmall
                                                         }
                                                     }
@@ -415,7 +425,9 @@ Item {
                                                         color: Theme.textPrimary
                                                     }
                                                     background: Rectangle {
-                                                        color: Theme.surfaceContainerHighest
+                                                        color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.96)
+                                                        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+                                                        border.width: 1
                                                         radius: Theme.radiusSmall
                                                     }
                                                 }
@@ -554,13 +566,42 @@ Item {
                             spacing: 4
                             visible: topSectionCard.currentTopTab === 0
 
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 64
+                                visible: statsManager.topTracks.length === 0
+
+                                RowLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+
+                                    Icon {
+                                        name: "music_off"
+                                        size: 18
+                                        color: Theme.textTertiary
+                                    }
+
+                                    Text {
+                                        text: qsTr("Нет данных о прослушанных треках за выбранный период")
+                                        font.pixelSize: Theme.fontBody
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+
                             Repeater {
                                 model: statsManager.topTracks
 
                                 delegate: Card {
                                     Layout.fillWidth: true
-                                    implicitHeight: 48
+                                    implicitHeight: 52
                                     level: "high"
+                                    interactive: !!(root.player && modelData.filePath)
+                                    onClicked: {
+                                        if (root.player && modelData.filePath) {
+                                            root.player.playTrack(modelData.filePath);
+                                        }
+                                    }
 
                                     RowLayout {
                                         anchors.fill: parent
@@ -574,6 +615,31 @@ Item {
                                             font.bold: true
                                             color: index === 0 ? "#FFD700" : (index === 1 ? "#C0C0C0" : (index === 2 ? "#CD7F32" : Theme.textTertiary))
                                             Layout.preferredWidth: 24
+                                        }
+
+                                        // Обложка трека
+                                        Rectangle {
+                                            Layout.preferredWidth: 38
+                                            Layout.preferredHeight: 38
+                                            radius: Theme.radiusSmall
+                                            color: Theme.surfaceContainerHighest
+                                            clip: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: modelData.coverUri || ""
+                                                fillMode: Image.PreserveAspectCrop
+                                                visible: !!modelData.coverUri
+                                                cache: true
+                                            }
+
+                                            Icon {
+                                                anchors.centerIn: parent
+                                                name: "music_note"
+                                                size: 20
+                                                color: Theme.textTertiary
+                                                visible: !modelData.coverUri
+                                            }
                                         }
 
                                         ColumnLayout {
@@ -612,12 +678,35 @@ Item {
                             spacing: 4
                             visible: topSectionCard.currentTopTab === 1
 
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 64
+                                visible: statsManager.topArtists.length === 0
+
+                                RowLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+
+                                    Icon {
+                                        name: "person_off"
+                                        size: 18
+                                        color: Theme.textTertiary
+                                    }
+
+                                    Text {
+                                        text: qsTr("Нет данных об исполнителях за выбранный период")
+                                        font.pixelSize: Theme.fontBody
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+
                             Repeater {
                                 model: statsManager.topArtists
 
                                 delegate: Card {
                                     Layout.fillWidth: true
-                                    implicitHeight: 48
+                                    implicitHeight: 52
                                     level: "high"
                                     interactive: true
                                     onClicked: root.openArtist(modelData.id, modelData)
@@ -634,6 +723,31 @@ Item {
                                             font.bold: true
                                             color: index === 0 ? "#FFD700" : (index === 1 ? "#C0C0C0" : (index === 2 ? "#CD7F32" : Theme.textTertiary))
                                             Layout.preferredWidth: 24
+                                        }
+
+                                        // Круглое фото исполнителя
+                                        Rectangle {
+                                            Layout.preferredWidth: 38
+                                            Layout.preferredHeight: 38
+                                            radius: 19
+                                            color: Theme.surfaceContainerHighest
+                                            clip: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: modelData.coverUri || ""
+                                                fillMode: Image.PreserveAspectCrop
+                                                visible: !!modelData.coverUri
+                                                cache: true
+                                            }
+
+                                            Icon {
+                                                anchors.centerIn: parent
+                                                name: "person"
+                                                size: 20
+                                                color: Theme.textTertiary
+                                                visible: !modelData.coverUri
+                                            }
                                         }
 
                                         Text {
@@ -661,12 +775,35 @@ Item {
                             spacing: 4
                             visible: topSectionCard.currentTopTab === 2
 
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 64
+                                visible: statsManager.topAlbums.length === 0
+
+                                RowLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+
+                                    Icon {
+                                        name: "album"
+                                        size: 18
+                                        color: Theme.textTertiary
+                                    }
+
+                                    Text {
+                                        text: qsTr("Нет данных об альбомах за выбранный период")
+                                        font.pixelSize: Theme.fontBody
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+
                             Repeater {
                                 model: statsManager.topAlbums
 
                                 delegate: Card {
                                     Layout.fillWidth: true
-                                    implicitHeight: 48
+                                    implicitHeight: 52
                                     level: "high"
                                     interactive: true
                                     onClicked: root.openAlbum(modelData.id, modelData)
@@ -683,6 +820,31 @@ Item {
                                             font.bold: true
                                             color: index === 0 ? "#FFD700" : (index === 1 ? "#C0C0C0" : (index === 2 ? "#CD7F32" : Theme.textTertiary))
                                             Layout.preferredWidth: 24
+                                        }
+
+                                        // Обложка альбома
+                                        Rectangle {
+                                            Layout.preferredWidth: 38
+                                            Layout.preferredHeight: 38
+                                            radius: Theme.radiusSmall
+                                            color: Theme.surfaceContainerHighest
+                                            clip: true
+
+                                            Image {
+                                                anchors.fill: parent
+                                                source: modelData.coverUri || ""
+                                                fillMode: Image.PreserveAspectCrop
+                                                visible: !!modelData.coverUri
+                                                cache: true
+                                            }
+
+                                            Icon {
+                                                anchors.centerIn: parent
+                                                name: "album"
+                                                size: 20
+                                                color: Theme.textTertiary
+                                                visible: !modelData.coverUri
+                                            }
                                         }
 
                                         ColumnLayout {

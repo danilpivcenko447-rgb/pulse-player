@@ -6,6 +6,8 @@ TrackListModel::TrackListModel(QObject *parent)
 {
     connect(&DatabaseManager::instance(), &DatabaseManager::databaseUpdated,
             this, &TrackListModel::onDatabaseUpdated);
+    connect(&DatabaseManager::instance(), &DatabaseManager::trackRatingChanged,
+            this, &TrackListModel::onTrackRatingChanged);
     reload();
 }
 
@@ -93,6 +95,15 @@ void TrackListModel::setFilterText(const QString &text)
     }
 }
 
+void TrackListModel::setSortMode(const QString &mode)
+{
+    if (m_sortMode != mode) {
+        m_sortMode = mode;
+        applyFilter();
+        emit sortModeChanged();
+    }
+}
+
 void TrackListModel::applyFilter()
 {
     beginResetModel();
@@ -109,6 +120,30 @@ void TrackListModel::applyFilter()
             }
         }
     }
+
+    // Применение выбранного режима сортировки
+    if (m_sortMode == QLatin1String("title")) {
+        std::stable_sort(m_filteredTracks.begin(), m_filteredTracks.end(), [](const TrackRecord &a, const TrackRecord &b) {
+            return QString::localeAwareCompare(a.title, b.title) < 0;
+        });
+    } else if (m_sortMode == QLatin1String("artist")) {
+        std::stable_sort(m_filteredTracks.begin(), m_filteredTracks.end(), [](const TrackRecord &a, const TrackRecord &b) {
+            return QString::localeAwareCompare(a.artist, b.artist) < 0;
+        });
+    } else if (m_sortMode == QLatin1String("album")) {
+        std::stable_sort(m_filteredTracks.begin(), m_filteredTracks.end(), [](const TrackRecord &a, const TrackRecord &b) {
+            return QString::localeAwareCompare(a.album, b.album) < 0;
+        });
+    } else if (m_sortMode == QLatin1String("duration")) {
+        std::stable_sort(m_filteredTracks.begin(), m_filteredTracks.end(), [](const TrackRecord &a, const TrackRecord &b) {
+            return a.durationMs < b.durationMs;
+        });
+    } else if (m_sortMode == QLatin1String("newest")) {
+        std::stable_sort(m_filteredTracks.begin(), m_filteredTracks.end(), [](const TrackRecord &a, const TrackRecord &b) {
+            return a.mtime > b.mtime;
+        });
+    }
+
     endResetModel();
     emit countChanged();
 }
@@ -196,6 +231,30 @@ QVariantList TrackListModel::getAllTracksAsList() const
 void TrackListModel::onDatabaseUpdated()
 {
     reload();
+}
+
+void TrackListModel::onTrackRatingChanged(int trackId, int rating)
+{
+    for (TrackRecord &t : m_baseTracks) {
+        if (t.id == trackId) {
+            t.rating = rating;
+            break;
+        }
+    }
+
+    if (m_mode == ViewMode::Favorites) {
+        reload();
+        return;
+    }
+
+    for (int i = 0; i < m_filteredTracks.size(); ++i) {
+        if (m_filteredTracks.at(i).id == trackId) {
+            m_filteredTracks[i].rating = rating;
+            const QModelIndex idx = index(i, 0);
+            emit dataChanged(idx, idx, {RatingRole});
+            break;
+        }
+    }
 }
 
 QString TrackListModel::formatDuration(qint64 ms)

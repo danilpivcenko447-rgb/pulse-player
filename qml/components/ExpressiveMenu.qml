@@ -6,26 +6,26 @@ import MusicPlayer
 Menu {
     id: root
 
-    implicitWidth: 280
+    implicitWidth: 340
     padding: 6
     transformOrigin: Item.TopRight
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
-            NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(180); easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: Theme.duration(180); easing.type: Easing.OutBack; easing.overshoot: 1.15 }
         }
     }
 
     exit: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 140; easing.type: Easing.InCubic }
-            NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: 140; easing.type: Easing.InCubic }
+            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
+            NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.duration(140); easing.type: Easing.InCubic }
         }
     }
 
     background: Rectangle {
-        implicitWidth: 280
+        implicitWidth: 340
         radius: Theme.radiusLarge
         color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
         border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
@@ -43,7 +43,7 @@ Menu {
 
     delegate: MenuItem {
         id: menuItem
-        implicitWidth: 280
+        implicitWidth: 340
         implicitHeight: 40
 
         contentItem: RowLayout {

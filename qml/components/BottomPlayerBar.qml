@@ -3,27 +3,30 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer
 
-Rectangle {
+GlassSurface {
     id: root
 
     property var player
     property var eqManager
     property bool queueDrawerOpen: false
     property bool isAlwaysOnTop: false
+    property bool focusMode: false
+    property bool lyricsActive: false
 
     signal openNowPlaying()
     signal toggleQueueDrawer()
     signal openLyrics()
+    signal exitFocusMode()
     signal openEqualizer()
     signal toggleMiniPlayer()
     signal toggleAlwaysOnTop()
     signal openTrackProperties()
     signal openTagEditor()
 
-    implicitHeight: 88
+    implicitHeight: 104
     radius: Theme.radiusCard
     // В темной теме держим поверхность глубокой и темной с тонким контуром
-    color: Theme.isDark ? Qt.rgba(0.08, 0.08, 0.10, 0.95) : Theme.surfaceContainer
+    surfaceColor: Theme.surfaceContainerLow
     border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.08)
     border.width: 1
     clip: false
@@ -36,9 +39,19 @@ Rectangle {
         anchors.right: parent.right
         anchors.leftMargin: 16
         anchors.rightMargin: 16
-        height: 16
+        height: 22
         z: 10
 
+        Text {
+            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+            text: root.player ? root.player.positionText : "00:00"
+            color: Theme.textSecondary; font.pixelSize: 10; font.family: Theme.fontFamily
+        }
+        Text {
+            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            text: root.player ? root.player.durationText : "00:00"
+            color: Theme.textSecondary; font.pixelSize: 10; font.family: Theme.fontFamily
+        }
         // Таймер троттлинга перемотки
         Timer {
             id: seekThrottleTimer
@@ -87,7 +100,11 @@ Rectangle {
 
         Slider {
             id: positionSlider
+            Accessible.name: qsTr("Позиция воспроизведения")
+            Accessible.description: root.player ? root.player.positionText + " / " + root.player.durationText : ""
             anchors.fill: parent
+            anchors.leftMargin: 46
+            anchors.rightMargin: 46
             anchors.topMargin: 4
             from: 0
             to: (root.player && root.player.duration > 0) ? root.player.duration : 1
@@ -150,7 +167,7 @@ Rectangle {
 
                     Behavior on width {
                         enabled: !positionSlider.pressed && root.player && root.player.isPlaying
-                        NumberAnimation { duration: 200; easing.type: Easing.Linear }
+                        NumberAnimation { duration: Theme.duration(200); easing.type: Easing.Linear }
                     }
                 }
             }
@@ -172,7 +189,7 @@ Rectangle {
     // Содержимое нижней панели: 3 зоны
     RowLayout {
         anchors.fill: parent
-        anchors.topMargin: 14
+        anchors.topMargin: 24
         anchors.leftMargin: 16
         anchors.rightMargin: 16
         anchors.bottomMargin: 8
@@ -180,7 +197,7 @@ Rectangle {
 
         // ================== ЛЕВАЯ ЗОНА: Обложка + Название + Лайк ==================
         RowLayout {
-            Layout.preferredWidth: 280
+            Layout.preferredWidth: 290
             Layout.fillWidth: false
             spacing: 12
 
@@ -329,21 +346,22 @@ Rectangle {
             // Большая центральная кнопка Play / Pause
             Button {
                 id: playPauseBtn
+                Accessible.name: root.player && root.player.isPlaying ? qsTr("Пауза") : qsTr("Воспроизвести")
+                enabled: root.player && (root.player.hasTrack || root.player.queueCount > 0)
                 implicitWidth: 52
                 implicitHeight: 52
-                scale: pressed ? 0.92 : (hovered ? 1.06 : 1.0)
+                padding: 0
+                topPadding: 0
+                bottomPadding: 0
+                leftPadding: 0
+                rightPadding: 0
+                scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
                 Behavior on scale {
                     NumberAnimation {
                         duration: Theme.animFast
-                        easing.type: Easing.OutBack
-                        easing.overshoot: 1.4
+                        easing.type: Easing.OutCubic
                     }
                 }
-
-                ToolTip.visible: hovered
-                ToolTip.delay: 300
-                ToolTip.timeout: 4000
-                ToolTip.text: (root.player && root.player.isPlaying) ? qsTr("Пауза (Пробел)") : qsTr("Воспроизведение (Пробел)")
 
                 onClicked: {
                     if (root.player) {
@@ -351,11 +369,13 @@ Rectangle {
                     }
                 }
 
-                contentItem: Icon {
-                    anchors.centerIn: parent
-                    name: (root.player && root.player.isPlaying) ? "pause" : "play_arrow"
-                    size: 28
-                    color: Theme.onPrimary
+                contentItem: Item {
+                    Icon {
+                        anchors.centerIn: parent
+                        name: (root.player && root.player.isPlaying) ? "pause" : "play_arrow"
+                        size: 28
+                        color: Theme.primaryText
+                    }
                 }
 
                 background: Rectangle {
@@ -404,9 +424,10 @@ Rectangle {
 
         // ================== ПРАВАЯ ЗОНА: Громкость, Очередь, Текст, Меню ==================
         RowLayout {
-            Layout.preferredWidth: 300
-            spacing: 8
-            Layout.alignment: Qt.AlignRight
+            Layout.preferredWidth: 335
+            Layout.fillWidth: false
+            spacing: 6
+            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
 
             // Кнопка Mute
             IconButton {
@@ -423,12 +444,16 @@ Rectangle {
                 }
             }
 
-            // Слайдер громкости с поддержкой колесика мыши
+            // Слайдер громкости с шагом 2% (0.02) и поддержкой колесика мыши
             Slider {
                 id: volumeSlider
-                Layout.preferredWidth: 90
+                Accessible.name: qsTr("Громкость")
+                Accessible.description: Math.round(value * 100) + "%"
+                Layout.preferredWidth: 92
                 from: 0.0
                 to: 1.0
+                stepSize: 0.02
+                snapMode: Slider.SnapAlways
 
                 Binding on value {
                     when: !volumeSlider.pressed && root.player
@@ -436,16 +461,16 @@ Rectangle {
                     restoreMode: Binding.RestoreBinding
                 }
 
-                onMoved: if (root.player) root.player.setVolume(value)
+                onMoved: if (root.player) root.player.setVolume(Math.round(value * 50) / 50)
 
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.NoButton
                     cursorShape: Qt.PointingHandCursor
                     onWheel: (wheel) => {
-                        var delta = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
+                        var delta = wheel.angleDelta.y > 0 ? 0.02 : -0.02;
                         if (root.player) {
-                            var newVol = Math.max(0.0, Math.min(1.0, root.player.volume + delta));
+                            var newVol = Math.round(Math.max(0.0, Math.min(1.0, root.player.volume + delta)) * 50) / 50;
                             root.player.setVolume(newVol);
                         }
                     }
@@ -455,7 +480,7 @@ Rectangle {
                     x: volumeSlider.leftPadding
                     y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
                     width: volumeSlider.availableWidth
-                    height: (volumeSlider.hovered || volumeSlider.pressed) ? 5 : 3
+                    height: (volumeSlider.hovered || volumeSlider.pressed) ? 6 : 4
                     radius: height / 2
                     color: Theme.surfaceContainerHighest
 
@@ -472,14 +497,28 @@ Rectangle {
                 handle: Rectangle {
                     x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
                     y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
-                    width: volumeSlider.pressed ? 12 : (volumeSlider.hovered ? 10 : 0)
+                    width: volumeSlider.pressed ? 14 : (volumeSlider.hovered ? 12 : 8)
                     height: width
                     radius: width / 2
                     color: Theme.primary
-                    visible: width > 0
+                    visible: true
 
                     Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                 }
+            }
+
+            // Наглядное отображение процентов громкости (шаг 2%)
+            Text {
+                id: volumePercentText
+                text: Math.round((root.player ? root.player.volume : 0.7) * 100) + "%"
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontCaption
+                font.bold: true
+                color: (volumeSlider.hovered || volumeSlider.pressed) ? Theme.primary : Theme.textSecondary
+                Layout.preferredWidth: 34
+                horizontalAlignment: Text.AlignRight
+                Layout.alignment: Qt.AlignVCenter
+                Behavior on color { ColorAnimation { duration: Theme.animFast } }
             }
 
             // Очередь воспроизведения
@@ -497,11 +536,12 @@ Rectangle {
             // Текст песни
             IconButton {
                 id: lyricsBtn
+                tooltipText: qsTr("Текст песни")
                 implicitWidth: 36
                 implicitHeight: 36
                 iconSize: 20
                 iconName: "lyrics"
-                tooltipText: qsTr("Текст песни (Ctrl+T)")
+                variant: root.lyricsActive ? "tonal" : "standard"
                 onClicked: root.openLyrics()
             }
 

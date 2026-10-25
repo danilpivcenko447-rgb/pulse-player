@@ -23,6 +23,7 @@ Item {
         spacing: 14
 
         SectionHeader {
+            Layout.fillWidth: true
             title: qsTr("Настройки")
             subtitle: qsTr("Внешний вид, библиотека, воспроизведение и интеграции")
         }
@@ -36,7 +37,7 @@ Item {
             contentHeight: settingsContentCol.implicitHeight + 24
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: ScrollBar { active: settingsFlickable.moving || settingsFlickable.hovered }
+            ScrollBar.vertical: ScrollBar { active: settingsFlickable.moving || hovered }
 
             ColumnLayout {
                 id: settingsContentCol
@@ -58,7 +59,7 @@ Item {
                         spacing: 14
 
                         Text {
-                            text: qsTr("Тема оформления (Material 3 Expressive)")
+                            text: qsTr("Оформление")
                             font.family: Theme.fontDisplay
                             font.pixelSize: 17
                             font.bold: true
@@ -120,6 +121,7 @@ Item {
                             }
 
                             Switch {
+                                Accessible.name: qsTr("Цвета из обложки")
                                 checked: Theme.dynamicColors
                                 onToggled: Theme.dynamicColors = checked
                             }
@@ -151,8 +153,12 @@ Item {
                                     radius: 12
                                     color: modelData.col
 
-                                    ToolTip.visible: swatchMouse.containsMouse
-                                    ToolTip.text: modelData.label
+                                    ExpressiveToolTip {
+                                        visible: swatchMouse.containsMouse
+                                        text: modelData.label
+                                        delay: 300
+                                    }
+
 
                                     MouseArea {
                                         id: swatchMouse
@@ -165,6 +171,16 @@ Item {
                     }
                 }
 
+                Card {
+                    Layout.fillWidth: true
+                    implicitHeight: personalAppearance.implicitHeight + 40
+                    level: "high"
+                    AppearancePanel {
+                        id: personalAppearance
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                        anchors.margins: 20
+                    }
+                }
                 // Карточка 2: Библиотека
                 Card {
                     Layout.fillWidth: true
@@ -256,7 +272,7 @@ Item {
                                 Layout.fillWidth: true
                             }
                             Text {
-                                text: player.crossfadeMs === 0 ? qsTr("Выкл (мягко 180 мс)") : qsTr("Активен: %1 с").arg(player.crossfadeMs / 1000)
+                                text: player.crossfadeMs === 0 ? qsTr("Без перекрытия треков") : qsTr("Активен: %1 с").arg(player.crossfadeMs / 1000)
                                 font.pixelSize: Theme.fontCaption
                                 font.bold: true
                                 color: Theme.primary
@@ -278,6 +294,41 @@ Item {
                                     checked: player.crossfadeMs === modelData.val
                                     onClicked: player.crossfadeMs = modelData.val
                                 }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 1
+                            color: Theme.divider
+                        }
+
+                        // Автоматическая нормализация громкости (ReplayGain / EBU R128)
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: qsTr("Нормализация громкости (ReplayGain / EBU R128)")
+                                    font.pixelSize: Theme.fontBody
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+                                Text {
+                                    text: qsTr("Выравнивает громкость разнородных треков на основе тегов без клиппинга")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                }
+                            }
+
+                            Switch {
+                                Accessible.name: qsTr("Нормализация громкости")
+                                checked: player.replayGainEnabled
+                                onToggled: player.replayGainEnabled = checked
                             }
                         }
                     }
@@ -320,13 +371,14 @@ Item {
                                     color: Theme.textPrimary
                                 }
                                 Text {
-                                    text: qsTr("Поиск синхронизированных строк для караоке онлайн")
+                                    text: qsTr("В LRCLIB передаются название трека, исполнитель и длительность. Локальные .lrc работают без интернета.")
                                     font.pixelSize: Theme.fontCaption
                                     color: Theme.textSecondary
                                 }
                             }
 
                             Switch {
+                                Accessible.name: qsTr("Онлайн-поиск текстов песен")
                                 checked: lyricsManager.fetchOnline
                                 onToggled: lyricsManager.fetchOnline = checked
                             }

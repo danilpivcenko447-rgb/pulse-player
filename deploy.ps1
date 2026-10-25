@@ -33,6 +33,9 @@ Copy-Item "build\MusicPlayer.exe" "$appDir\"
 if (Test-Path "resources") {
     Copy-Item -Recurse "resources" "$appDir\resources"
 }
+if (Test-Path "models") {
+    Copy-Item -Recurse "models" "$appDir\models"
+}
 
 Write-Host "=== 4. Running windeployqt ===" -ForegroundColor Cyan
 & "$qtDir\bin\windeployqt.exe" --release --compiler-runtime --qmldir "$projectRoot\qml" "$appDir\MusicPlayer.exe"

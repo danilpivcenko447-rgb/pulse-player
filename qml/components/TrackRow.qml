@@ -19,6 +19,13 @@ Rectangle {
     signal dislikeClicked()
     signal contextMenuRequested(real mouseX, real mouseY)
 
+    activeFocusOnTab: true
+    Accessible.role: Accessible.ListItem
+    Accessible.name: trackData ? trackData.title + ", " + trackData.artist : ""
+    Accessible.onPressAction: playClicked()
+    Keys.onReturnPressed: playClicked()
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.primary
     implicitHeight: 56
     Layout.fillWidth: true
     radius: Theme.radiusMedium
@@ -28,7 +35,7 @@ Rectangle {
         : (rowMouse.containsMouse ? Theme.surfaceContainerHighest : "transparent")
 
     scale: rowMouse.pressed ? 0.99 : 1.0
-    Behavior on scale { NumberAnimation { duration: 100 } }
+    Behavior on scale { NumberAnimation { duration: Theme.duration(100) } }
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
     MouseArea {
@@ -127,7 +134,7 @@ Rectangle {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
                 font.bold: root.isCurrentTrack
-                color: root.isCurrentTrack ? Theme.onPrimaryContainer : Theme.textPrimary
+                color: root.isCurrentTrack ? Theme.primaryContainerText : Theme.textPrimary
                 elide: Text.ElideRight
             }
 
@@ -136,7 +143,7 @@ Rectangle {
                 text: (root.trackData && root.trackData.artist) ? root.trackData.artist : qsTr("Неизвестный исполнитель")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
-                color: root.isCurrentTrack ? Qt.darker(Theme.onPrimaryContainer, 1.2) : Theme.textSecondary
+                color: root.isCurrentTrack ? Theme.primaryContainerText : Theme.textSecondary
                 elide: Text.ElideRight
             }
         }
@@ -144,7 +151,7 @@ Rectangle {
         // Альбом (на широких экранах)
         Text {
             Layout.preferredWidth: 180
-            text: (root.trackData && root.trackData.album) ? root.trackData.album : ""
+            text: (root.trackData && root.trackData.album) ? root.trackData.album : qsTr("Без альбома")
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontCaption
             color: Theme.textSecondary
@@ -189,7 +196,7 @@ Rectangle {
             text: (root.trackData && root.trackData.durationText) ? root.trackData.durationText : ""
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontCaption
-            color: root.isCurrentTrack ? Theme.onPrimaryContainer : Theme.textTertiary
+            color: root.isCurrentTrack ? Theme.primaryContainerText : Theme.textTertiary
             horizontalAlignment: Text.AlignRight
         }
     }

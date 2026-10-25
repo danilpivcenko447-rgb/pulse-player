@@ -1,4 +1,5 @@
 #include "databasemanager.h"
+#include "libraryscanner.h"
 
 #include <QStandardPaths>
 #include <QDir>
@@ -384,18 +385,24 @@ int DatabaseManager::getOrCreateAlbum(QSqlDatabase &db, const QString &title, in
 
     int preferredArtistId = artistId;
     if (!albumArtist.trimmed().isEmpty()) {
-        const int aaid = getOrCreateArtist(db, albumArtist.trimmed());
+        const QString primaryAlbumArtist = LibraryScanner::parsePrimaryArtist(albumArtist.trimmed());
+        const int aaid = getOrCreateArtist(db, primaryAlbumArtist);
         if (aaid > 0) {
             preferredArtistId = aaid;
         }
     }
 
-    // Ищем существующий альбом по названию (регистронезависимо).
-    // Все треки одного альбома, независимо от гостевых исполнителей (feat),
-    // объединяются в один и тот же альбом!
+    // Ищем существующий альбом по названию и исполнителю.
+    // Одноимённые альбомы разных исполнителей разделяются!
     QSqlQuery check(db);
-    check.prepare(QStringLiteral("SELECT id, artist_id, cover_cache_path FROM albums WHERE LOWER(TRIM(title)) = LOWER(TRIM(:title)) LIMIT 1;"));
-    check.bindValue(QStringLiteral(":title"), trimmed);
+    if (preferredArtistId > 0) {
+        check.prepare(QStringLiteral("SELECT id, artist_id, cover_cache_path FROM albums WHERE LOWER(TRIM(title)) = LOWER(TRIM(:title)) AND (artist_id = :artist_id OR artist_id <= 0) LIMIT 1;"));
+        check.bindValue(QStringLiteral(":title"), trimmed);
+        check.bindValue(QStringLiteral(":artist_id"), preferredArtistId);
+    } else {
+        check.prepare(QStringLiteral("SELECT id, artist_id, cover_cache_path FROM albums WHERE LOWER(TRIM(title)) = LOWER(TRIM(:title)) LIMIT 1;"));
+        check.bindValue(QStringLiteral(":title"), trimmed);
+    }
 
     if (check.exec() && check.next()) {
         const int albumId = check.value(0).toInt();
@@ -464,7 +471,16 @@ int DatabaseManager::getOrCreateGenre(QSqlDatabase &db, const QString &name)
 
 int DatabaseManager::insertOrUpdateTrack(const TrackRecord &track)
 {
-    return insertOrUpdateTracksBatch({track}, true);
+    insertOrUpdateTracksBatch({track}, true);
+    // Возвращаем реальный id трека из базы данных
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("SELECT id FROM tracks WHERE file_path = :path LIMIT 1;"));
+    q.bindValue(QStringLiteral(":path"), track.filePath);
+    if (q.exec() && q.next()) {
+        return q.value(0).toInt();
+    }
+    return -1;
 }
 
 int DatabaseManager::insertOrUpdateTracksBatch(const QList<TrackRecord> &tracks, bool emitNotify)
@@ -496,7 +512,9 @@ int DatabaseManager::insertOrUpdateTracksBatch(const QList<TrackRecord> &tracks,
 
     int count = 0;
     for (const TrackRecord &track : tracks) {
-        const int artistId = getOrCreateArtist(db, track.artist);
+        // Гарантируем привязку трека к основному исполнителю без создания дубликатов с фитами
+        const QString primaryArtist = LibraryScanner::parsePrimaryArtist(track.artist);
+        const int artistId = getOrCreateArtist(db, primaryArtist);
         const int albumId = getOrCreateAlbum(db, track.album, artistId, track.albumArtist, track.coverCachePath);
         const int genreId = getOrCreateGenre(db, track.genre);
 
@@ -1014,44 +1032,84 @@ void DatabaseManager::consolidateLibrary()
         }
     }
 
-    // 2. Исправление составных имен исполнителей со слешами и гостевыми фитами
-    static const QRegularExpression splitRegex(QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"), QRegularExpression::CaseInsensitiveOption);
+    // 2. Исправление составных имен исполнителей со слешами, гостевыми фитами и дублями
     QSqlQuery badArtists(db);
-    if (badArtists.exec(QStringLiteral("SELECT id, name FROM artists WHERE name LIKE '%/%' OR name LIKE '% feat%' OR name LIKE '%;%';"))) {
+    if (badArtists.exec(QStringLiteral("SELECT id, name FROM artists;"))) {
         QList<QPair<int, QString>> toFix;
         while (badArtists.next()) {
-            toFix.append(qMakePair(badArtists.value(0).toInt(), badArtists.value(1).toString()));
+            const int id = badArtists.value(0).toInt();
+            const QString oldName = badArtists.value(1).toString().trimmed();
+            const QString primaryArtist = LibraryScanner::parsePrimaryArtist(oldName);
+            if (!primaryArtist.isEmpty() && primaryArtist.compare(oldName, Qt::CaseInsensitive) != 0) {
+                toFix.append(qMakePair(id, primaryArtist));
+            }
         }
 
         if (!toFix.isEmpty()) {
             db.transaction();
             for (const auto &pair : toFix) {
                 const int oldArtistId = pair.first;
-                const QString oldName = pair.second;
-                const QStringList parts = oldName.split(splitRegex, Qt::SkipEmptyParts);
-                if (!parts.isEmpty()) {
-                    const QString primaryArtist = parts.first().trimmed();
-                    if (!primaryArtist.isEmpty() && primaryArtist != oldName) {
-                        const int newArtistId = getOrCreateArtist(db, primaryArtist);
-                        if (newArtistId > 0 && newArtistId != oldArtistId) {
-                            QSqlQuery fixTracks(db);
-                            fixTracks.prepare(QStringLiteral("UPDATE tracks SET artist_id = :newAid WHERE artist_id = :oldAid;"));
-                            fixTracks.bindValue(QStringLiteral(":newAid"), newArtistId);
-                            fixTracks.bindValue(QStringLiteral(":oldAid"), oldArtistId);
-                            fixTracks.exec();
+                const QString primaryArtist = pair.second;
+                const int newArtistId = getOrCreateArtist(db, primaryArtist);
+                if (newArtistId > 0 && newArtistId != oldArtistId) {
+                    // Перепривязываем треки к основному исполнителю
+                    QSqlQuery fixTracks(db);
+                    fixTracks.prepare(QStringLiteral("UPDATE tracks SET artist_id = :newAid WHERE artist_id = :oldAid;"));
+                    fixTracks.bindValue(QStringLiteral(":newAid"), newArtistId);
+                    fixTracks.bindValue(QStringLiteral(":oldAid"), oldArtistId);
+                    fixTracks.exec();
 
-                            QSqlQuery fixAlbums(db);
-                            fixAlbums.prepare(QStringLiteral("UPDATE albums SET artist_id = :newAid WHERE artist_id = :oldAid;"));
-                            fixAlbums.bindValue(QStringLiteral(":newAid"), newArtistId);
-                            fixAlbums.bindValue(QStringLiteral(":oldAid"), oldArtistId);
-                            fixAlbums.exec();
+                    // Обрабатываем альбомы: проверяем конфликт уникальности (title, artist_id)
+                    QSqlQuery oldAlbums(db);
+                    oldAlbums.prepare(QStringLiteral("SELECT id, title, cover_cache_path FROM albums WHERE artist_id = :oldAid;"));
+                    oldAlbums.bindValue(QStringLiteral(":oldAid"), oldArtistId);
+                    if (oldAlbums.exec()) {
+                        while (oldAlbums.next()) {
+                            const int oldAlbId = oldAlbums.value(0).toInt();
+                            const QString albTitle = oldAlbums.value(1).toString();
+                            const QString albCover = oldAlbums.value(2).toString();
 
-                            QSqlQuery delOld(db);
-                            delOld.prepare(QStringLiteral("DELETE FROM artists WHERE id = :oldAid;"));
-                            delOld.bindValue(QStringLiteral(":oldAid"), oldArtistId);
-                            delOld.exec();
+                            QSqlQuery checkTarget(db);
+                            checkTarget.prepare(QStringLiteral("SELECT id, cover_cache_path FROM albums WHERE LOWER(TRIM(title)) = LOWER(TRIM(:title)) AND artist_id = :newAid LIMIT 1;"));
+                            checkTarget.bindValue(QStringLiteral(":title"), albTitle);
+                            checkTarget.bindValue(QStringLiteral(":newAid"), newArtistId);
+                            if (checkTarget.exec() && checkTarget.next()) {
+                                const int targetAlbId = checkTarget.value(0).toInt();
+                                const QString targetCover = checkTarget.value(1).toString();
+
+                                QSqlQuery moveTracks(db);
+                                moveTracks.prepare(QStringLiteral("UPDATE tracks SET album_id = :targetId WHERE album_id = :oldId;"));
+                                moveTracks.bindValue(QStringLiteral(":targetId"), targetAlbId);
+                                moveTracks.bindValue(QStringLiteral(":oldId"), oldAlbId);
+                                moveTracks.exec();
+
+                                if (targetCover.isEmpty() && !albCover.isEmpty()) {
+                                    QSqlQuery updCover(db);
+                                    updCover.prepare(QStringLiteral("UPDATE albums SET cover_cache_path = :cov WHERE id = :id;"));
+                                    updCover.bindValue(QStringLiteral(":cov"), albCover);
+                                    updCover.bindValue(QStringLiteral(":id"), targetAlbId);
+                                    updCover.exec();
+                                }
+
+                                QSqlQuery delAlb(db);
+                                delAlb.prepare(QStringLiteral("DELETE FROM albums WHERE id = :id;"));
+                                delAlb.bindValue(QStringLiteral(":id"), oldAlbId);
+                                delAlb.exec();
+                            } else {
+                                QSqlQuery updAlb(db);
+                                updAlb.prepare(QStringLiteral("UPDATE albums SET artist_id = :newAid WHERE id = :id;"));
+                                updAlb.bindValue(QStringLiteral(":newAid"), newArtistId);
+                                updAlb.bindValue(QStringLiteral(":id"), oldAlbId);
+                                updAlb.exec();
+                            }
                         }
                     }
+
+                    // Удаляем запись составного/дублирующегося исполнителя
+                    QSqlQuery delOld(db);
+                    delOld.prepare(QStringLiteral("DELETE FROM artists WHERE id = :oldAid;"));
+                    delOld.bindValue(QStringLiteral(":oldAid"), oldArtistId);
+                    delOld.exec();
                 }
             }
             db.commit();
@@ -1105,7 +1163,7 @@ bool DatabaseManager::setTrackRating(int trackId, int rating)
 
     if (query.exec()) {
         emit trackRatingChanged(trackId, rating);
-        emit databaseUpdated();
+        // Не вызываем databaseUpdated(), чтобы не сбрасывать позицию скролла в списках треков
         return true;
     }
     return false;
@@ -1369,7 +1427,8 @@ QVariantList DatabaseManager::getTopTracks(int periodDays, int limit) const
         "       COALESCE(t.cover_cache_path, al.cover_cache_path, '') AS cover_path, "
         "       t.rating, "
         "       COUNT(p.id) AS play_count, "
-        "       SUM(p.listened_ms) AS total_ms "
+        "       SUM(p.listened_ms) AS total_ms, "
+        "       t.file_path, t.duration_ms AS duration "
         "FROM plays p "
         "JOIN tracks t ON p.track_id = t.id "
         "LEFT JOIN artists ar ON t.artist_id = ar.id "
@@ -1399,6 +1458,8 @@ QVariantList DatabaseManager::getTopTracks(int periodDays, int limit) const
             item[QStringLiteral("playCount")] = q.value(6).toInt();
             item[QStringLiteral("totalMs")] = q.value(7).toLongLong();
             item[QStringLiteral("totalMinutes")] = std::round(q.value(7).toLongLong() / 60000.0);
+            item[QStringLiteral("filePath")] = q.value(8).toString();
+            item[QStringLiteral("duration")] = q.value(9).toLongLong();
             list.append(item);
         }
     }

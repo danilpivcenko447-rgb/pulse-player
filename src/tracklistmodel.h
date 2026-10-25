@@ -14,6 +14,7 @@ class TrackListModel : public QAbstractListModel
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged)
+    Q_PROPERTY(QString sortMode READ sortMode WRITE setSortMode NOTIFY sortModeChanged)
 
 public:
     enum TrackRoles {
@@ -40,6 +41,8 @@ public:
     int count() const;
     QString filterText() const;
     void setFilterText(const QString &text);
+    QString sortMode() const { return m_sortMode; }
+    void setSortMode(const QString &mode);
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE void showAllTracks();
@@ -53,9 +56,11 @@ public:
 signals:
     void countChanged();
     void filterTextChanged();
+    void sortModeChanged();
 
 private slots:
     void onDatabaseUpdated();
+    void onTrackRatingChanged(int trackId, int rating);
 
 private:
     void applyFilter();
@@ -65,6 +70,7 @@ private:
     ViewMode m_mode{ViewMode::All};
     int m_filterId{0};
     QString m_filterText;
+    QString m_sortMode{QStringLiteral("default")};
 
     QList<TrackRecord> m_baseTracks;
     QList<TrackRecord> m_filteredTracks;

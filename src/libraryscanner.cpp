@@ -109,6 +109,9 @@ void ScannerWorker::processAllFolders(const QStringList &folderPaths)
         }
     }
 
+    // Консолидация библиотеки (слияние дублирующихся артистов и альбомов)
+    DatabaseManager::instance().consolidateLibrary();
+
     // Оповещаем UI об обновлении базы ровно один раз по окончании сканирования
     DatabaseManager::instance().notifyDatabaseUpdated();
 
@@ -184,7 +187,7 @@ TrackRecord ScannerWorker::parseTrackFile(const QString &filePath, QMap<QString,
             track.artist = !track.albumArtist.isEmpty() ? track.albumArtist : QStringLiteral("Неизвестный исполнитель");
         }
         if (track.album.trimmed().isEmpty()) {
-            track.album = QStringLiteral("Синглы");
+            track.album.clear();
         }
         if (track.year < 1900 || track.year > 2099) {
             track.year = 0;
@@ -439,6 +442,15 @@ void LibraryScanner::rescanAll()
     }
 }
 
+void LibraryScanner::rescanFolder(const QString &folderPath)
+{
+    if (m_isScanning || folderPath.isEmpty()) {
+        return;
+    }
+    QMetaObject::invokeMethod(m_worker, "processFolder", Qt::QueuedConnection,
+                              Q_ARG(QString, folderPath));
+}
+
 void LibraryScanner::cancel()
 {
     if (m_worker) {
@@ -498,16 +510,28 @@ QStringList LibraryScanner::splitArtists(const QString &rawArtist)
         return QStringList();
     }
 
-    // Разбор исполнителей: разделители feat., ft., featuring, &, ;, а также слэши /
-    // Запятую НЕ используем (для сохранения имен вроде "Tyler, The Creator")
+    // Разбор исполнителей: разделители feat., ft., featuring, with, vs., &, ;, /,
+    // а также запятая с пробелом (кроме случаев "Tyler, The Creator")
     static const QRegularExpression splitRegex(
-        QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"),
+        QStringLiteral(R"(\s*(?:\(|\[)?\s*(?:feat\.?|ft\.?|featuring|with|vs\.?)\s+[^)\]]*(?:\)|\])?|\s*[/;&]\s*|\s+&\s+|,\s*(?!\s*the creator\b))"),
         QRegularExpression::CaseInsensitiveOption);
 
     QStringList parts = trimmed.split(splitRegex, Qt::SkipEmptyParts);
+    QStringList result;
     for (QString &part : parts) {
         part = part.trimmed();
+        while (part.endsWith(')') || part.endsWith(']')) {
+            part.chop(1);
+            part = part.trimmed();
+        }
+        while (part.startsWith('(') || part.startsWith('[')) {
+            part.remove(0, 1);
+            part = part.trimmed();
+        }
+        if (!part.isEmpty()) {
+            result.append(part);
+        }
     }
-    return parts;
+    return result.isEmpty() ? QStringList{trimmed} : result;
 }
 

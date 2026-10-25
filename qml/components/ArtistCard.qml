@@ -28,9 +28,10 @@ Card {
             Layout.preferredHeight: Layout.preferredWidth
             radius: width / 2
             color: Theme.surfaceContainerHighest
-            clip: true
+            // скругление через RoundedImage
 
-            Image {
+            RoundedImage {
+                radius: parent.radius
                 anchors.fill: parent
                 source: root.photoUrl
                 fillMode: Image.PreserveAspectCrop
@@ -61,7 +62,7 @@ Card {
         Text {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            text: qsTr("%1 треков").arg(root.trackCount)
+            text: Theme.tracks(root.trackCount)
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontCaption
             color: Theme.textSecondary

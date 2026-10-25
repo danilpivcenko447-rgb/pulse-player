@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import QtQuick.Effects
 import Qt.labs.platform as Platform
 import MusicPlayer
 import "components"
@@ -20,18 +22,23 @@ ApplicationWindow {
 
     color: Theme.background
 
-    // Загрузка акцидентного шрифта TT Espina
-    FontLoader {
-        id: espinaRegularLoader
-        source: "qrc:/qt/qml/MusicPlayer/resources/fonts/TTEspina-Regular.ttf"
-    }
-    FontLoader {
-        id: espinaDemiBoldLoader
-        source: "qrc:/qt/qml/MusicPlayer/resources/fonts/TTEspina-DemiBold.ttf"
-    }
-    FontLoader {
-        id: espinaBoldLoader
-        source: "qrc:/qt/qml/MusicPlayer/resources/fonts/TTEspina-Bold.ttf"
+    palette.window: Theme.surface
+    palette.windowText: Theme.textPrimary
+    palette.base: Theme.surfaceContainerHigh
+    palette.text: Theme.textPrimary
+    palette.button: Theme.surfaceContainerHigh
+    palette.buttonText: Theme.textPrimary
+    palette.highlight: Theme.primaryContainer
+    palette.highlightedText: Theme.primaryContainerText
+    palette.light: Theme.surfaceContainerHighest
+    palette.mid: Theme.outlineVariant
+    palette.dark: Theme.surfaceContainerLow
+
+    AmbientBackdrop {
+        id: appBackdrop
+        anchors.fill: parent
+        z: -2
+        Component.onCompleted: Theme.backdropItem = appBackdrop
     }
 
     property bool isMiniPlayer: false
@@ -139,8 +146,7 @@ ApplicationWindow {
     }
 
     onClosing: (close) => {
-        // При закрытии окна останавливаем музыку, сохраняем сессию и полностью завершаем приложение
-        player.stop();
+        // Сохраняем сессию с текущей позицией и статусом воспроизведения перед выходом
         player.saveSession();
         Qt.quit();
     }
@@ -165,7 +171,7 @@ ApplicationWindow {
         id: player
     }
 
-    // Автоматическая адаптация палитры Material 3 под обложку текущего трека
+    // Обработка событий аудиоплеера
     Connections {
         target: player
         function onCoverArtUrlChanged() {
@@ -174,6 +180,9 @@ ApplicationWindow {
             } else {
                 PaletteExtractor.resetToDefault();
             }
+        }
+        function onTrackPlaybackError(filePath, errorString) {
+            showToast(qsTr("Ошибка воспроизведения: %1").arg(errorString));
         }
     }
 
@@ -271,7 +280,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Space"
         onActivated: {
-            if (!searchInput.activeFocus) {
+            if (!searchInput.activeFocus && !(root.activeFocusItem && (root.activeFocusItem instanceof TextInput || root.activeFocusItem instanceof TextEdit))) {
                 player.togglePlayPause();
             }
         }
@@ -286,11 +295,11 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Ctrl+Up"
-        onActivated: player.setVolume(Math.min(1.0, player.volume + 0.05))
+        onActivated: player.setVolume(Math.min(1.0, Math.round((player.volume + 0.02) * 50) / 50))
     }
     Shortcut {
         sequence: "Ctrl+Down"
-        onActivated: player.setVolume(Math.max(0.0, player.volume - 0.05))
+        onActivated: player.setVolume(Math.max(0.0, Math.round((player.volume - 0.02) * 50) / 50))
     }
     Shortcut {
         sequence: "Ctrl+L"
@@ -300,6 +309,9 @@ ApplicationWindow {
     TrackListModel {
         id: trackModel
     }
+
+    TrackListModel { id: libraryTotals }
+    AlbumListModel { id: albumTotals }
 
     TrackListModel {
         id: albumTrackModel
@@ -525,14 +537,14 @@ ApplicationWindow {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.93; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(180); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.93; to: 1.0; duration: Theme.duration(180); easing.type: Easing.OutCubic }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 120; easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.96; duration: 120; easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(120); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.96; duration: Theme.duration(120); easing.type: Easing.InCubic }
             }
         }
 
@@ -569,7 +581,7 @@ ApplicationWindow {
                     size: 16
                     iconColor: menuItem.highlighted ? Theme.accent : Theme.textSecondary
                     visible: name !== ""
-                    Behavior on iconColor { ColorAnimation { duration: 120 } }
+                    Behavior on iconColor { ColorAnimation { duration: Theme.duration(120) } }
                 }
 
                 Text {
@@ -581,7 +593,7 @@ ApplicationWindow {
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
 
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on color { ColorAnimation { duration: Theme.duration(120) } }
                 }
             }
 
@@ -593,7 +605,7 @@ ApplicationWindow {
                     ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08))
                     : "transparent"
 
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: Theme.duration(120) } }
             }
         }
 
@@ -628,7 +640,7 @@ ApplicationWindow {
         }
 
         Action {
-            text: qsTr("Режим «Только трек и караоке» (Ctrl+K)")
+            text: qsTr("Трек и караоке · Ctrl+K")
             icon.name: "lyrics"
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
@@ -716,19 +728,19 @@ ApplicationWindow {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 140; easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: 140; easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.55)
-            Behavior on opacity { NumberAnimation { duration: 200 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
         background: Rectangle {
@@ -794,6 +806,8 @@ ApplicationWindow {
                 Text { text: qsTr("Год:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
                 TextField {
                     id: tagYearInput
+                    validator: IntValidator { bottom: 0; top: 9999 }
+                    Accessible.name: qsTr("Год выпуска")
                     text: tagEditorDialog.editYear
                     color: Theme.textPrimary
                     Layout.preferredWidth: 100
@@ -812,6 +826,8 @@ ApplicationWindow {
                 Text { text: qsTr("Номер трека:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
                 TextField {
                     id: tagTrackNumInput
+                    validator: IntValidator { bottom: 0; top: 9999 }
+                    Accessible.name: qsTr("Номер трека")
                     text: tagEditorDialog.editTrackNumber
                     color: Theme.textPrimary
                     Layout.preferredWidth: 100
@@ -833,7 +849,9 @@ ApplicationWindow {
                 num
             );
             if (ok) {
-                trayIcon.showMessage(qsTr("Теги сохранены"), qsTr("Метаданные файла успешно обновлены"), Platform.SystemTrayIcon.Information, 2000);
+                showToast(qsTr("Теги сохранены в аудиофайл"));
+            } else {
+                showToast(qsTr("Не удалось записать теги. Проверьте доступ к файлу и его формат."));
             }
         }
     }
@@ -850,23 +868,23 @@ ApplicationWindow {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 140; easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: 140; easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.55)
-            Behavior on opacity { NumberAnimation { duration: 200 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
         background: Rectangle {
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.92)
+            color: Theme.isDark ? "#202024" : Theme.surface
             border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
             border.width: 1
             radius: Theme.radiusLarge
@@ -910,7 +928,8 @@ ApplicationWindow {
                     }
                 }
 
-                Button {
+                ExpressiveButton {
+                    variant: "filled"
                     text: qsTr("Создать")
                     enabled: newPlaylistInput.text.trim().length > 0
                     onClicked: {
@@ -992,28 +1011,27 @@ ApplicationWindow {
         title: qsTr("Свойства аудиофайла")
         anchors.centerIn: parent
         modal: true
-        width: 480
-        standardButtons: Dialog.Close
+        width: 500
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 140; easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: 140; easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
             }
         }
         Overlay.modal: Rectangle {
-            color: Qt.rgba(0, 0, 0, 0.55)
-            Behavior on opacity { NumberAnimation { duration: 200 } }
+            color: Qt.rgba(0, 0, 0, 0.65)
+            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
         background: Rectangle {
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.92)
+            color: Theme.isDark ? "#202024" : Theme.surface
             border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
             border.width: 1
             radius: Theme.radiusLarge
@@ -1124,10 +1142,12 @@ ApplicationWindow {
             }
 
             RowLayout {
-                Layout.alignment: Qt.AlignRight
+                Layout.fillWidth: true
                 spacing: 8
 
-                Button {
+                ExpressiveButton {
+                    variant: "tonal"
+                    iconName: "edit"
                     text: qsTr("Редактировать теги...")
                     onClicked: {
                         if (propertiesDialog.trackData && propertiesDialog.trackData.filePath) {
@@ -1138,13 +1158,23 @@ ApplicationWindow {
                     }
                 }
 
-                Button {
-                    text: qsTr("Открыть папку в Проводнике")
+                ExpressiveButton {
+                    variant: "tonal"
+                    iconName: "folder_open"
+                    text: qsTr("Открыть в Проводнике")
                     onClicked: {
                         if (propertiesDialog.trackData && propertiesDialog.trackData.filePath) {
                             player.showInExplorer(propertiesDialog.trackData.filePath);
                         }
                     }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                ExpressiveButton {
+                    variant: "filled"
+                    text: qsTr("Закрыть")
+                    onClicked: propertiesDialog.close()
                 }
             }
         }
@@ -1160,26 +1190,26 @@ ApplicationWindow {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 140; easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: 140; easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.55)
-            Behavior on opacity { NumberAnimation { duration: 200 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
         background: Rectangle {
             implicitWidth: 380
             implicitHeight: 160
             radius: Theme.radiusCard
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.92)
+            color: Theme.isDark ? "#202024" : Theme.surface
             border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
             border.width: 1
 
@@ -1216,43 +1246,18 @@ ApplicationWindow {
                 Layout.alignment: Qt.AlignRight
                 spacing: 10
 
-                Button {
+                ExpressiveButton {
+                    variant: "tonal"
                     text: qsTr("Отмена")
                     onClicked: clearStatsConfirmDialog.close()
-                    contentItem: Text {
-                        text: qsTr("Отмена")
-                        color: Theme.textSecondary
-                        font.pixelSize: Theme.fontCaption
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        implicitWidth: 80
-                        implicitHeight: 32
-                        radius: Theme.radiusMedium
-                        color: Theme.surfaceVariant
-                    }
                 }
 
-                Button {
+                ExpressiveButton {
+                    variant: "filled"
                     text: qsTr("Очистить")
                     onClicked: {
                         statsManager.clearHistory();
                         clearStatsConfirmDialog.close();
-                    }
-                    contentItem: Text {
-                        text: qsTr("Очистить")
-                        color: Theme.textOnAccent
-                        font.pixelSize: Theme.fontCaption
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        implicitWidth: 86
-                        implicitHeight: 32
-                        radius: Theme.radiusMedium
-                        color: "#F44336"
                     }
                 }
             }
@@ -1270,19 +1275,19 @@ ApplicationWindow {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 200; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.08 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.08 }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 140; easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: 140; easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.duration(140); easing.type: Easing.InCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.6)
-            Behavior on opacity { NumberAnimation { duration: 200 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
         background: Rectangle {
@@ -1348,48 +1353,19 @@ ApplicationWindow {
                 }
 
                 // Переключатель ВКЛ / ВЫКЛ
-                Button {
-                    text: eqManager.enabled ? qsTr("ВКЛ") : qsTr("ВЫКЛ")
-                    onClicked: eqManager.enabled = !eqManager.enabled
-                    contentItem: Text {
-                        text: eqManager.enabled ? qsTr("ВКЛЮЧЁН") : qsTr("ВЫКЛЮЧЕН")
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: eqManager.enabled ? Theme.textOnAccent : Theme.textSecondary
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        implicitWidth: 92
-                        implicitHeight: 30
-                        radius: Theme.radiusSmall
-                        color: eqManager.enabled ? Theme.accent : Theme.surfaceVariant
-                        border.color: eqManager.enabled ? Theme.accent : Theme.borderLight
-                        border.width: 1
-                    }
+                Switch {
+                    id: eqSwitch
+                    checked: eqManager.enabled
+                    onToggled: eqManager.enabled = checked
                 }
 
-                // Кнопка закрытия окна (крестик)
-                Rectangle {
-                    width: 30
-                    height: 30
-                    radius: 15
-                    color: closeEqMouse.containsMouse ? Theme.surfaceHover : "transparent"
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "✕"
-                        font.pixelSize: 13
-                        color: Theme.textSecondary
-                    }
-
-                    MouseArea {
-                        id: closeEqMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: equalizerDialog.close()
-                    }
+                // Кнопка закрытия окна
+                IconButton {
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    iconSize: 18
+                    iconName: "close"
+                    onClicked: equalizerDialog.close()
                 }
             }
 
@@ -1405,35 +1381,13 @@ ApplicationWindow {
                 spacing: 8
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        text: qsTr("Пресеты звучания:")
-                        font.pixelSize: Theme.fontCaption
-                        font.bold: true
-                        color: Theme.textSecondary
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    // Кнопка сброса в Flat
-                    Text {
-                        text: qsTr("Сбросить всё (Flat)")
-                        font.pixelSize: Theme.fontCaption
-                        color: rstEqMouse.containsMouse ? Theme.accent : Theme.textTertiary
-                        MouseArea {
-                            id: rstEqMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                eqManager.resetToFlat();
-                                eqManager.preamp = 0.0;
-                            }
-                        }
-                    }
+                Text {
+                    text: qsTr("Пресеты звучания:")
+                    font.pixelSize: Theme.fontCaption
+                    font.bold: true
+                    color: Theme.textSecondary
                 }
 
                 Flow {
@@ -1455,8 +1409,8 @@ ApplicationWindow {
                             border.width: 1
 
                             scale: chipMouse.pressed ? 0.95 : (chipMouse.containsMouse ? 1.02 : 1.0)
-                            Behavior on scale { NumberAnimation { duration: 100 } }
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on scale { NumberAnimation { duration: Theme.duration(100) } }
+                            Behavior on color { ColorAnimation { duration: Theme.duration(120) } }
 
                             MouseArea {
                                 id: chipMouse
@@ -1489,7 +1443,7 @@ ApplicationWindow {
                 border.width: 1
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1564,7 +1518,7 @@ ApplicationWindow {
                                     border.color: Theme.isDark ? Qt.rgba(0,0,0,0.3) : Qt.rgba(1,1,1,0.5)
                                     border.width: 1
                                     scale: bandSlider.pressed ? 1.15 : (bandSlider.hovered ? 1.08 : 1.0)
-                                    Behavior on scale { NumberAnimation { duration: 100 } }
+                                    Behavior on scale { NumberAnimation { duration: Theme.duration(100) } }
                                 }
                             }
 
@@ -1595,7 +1549,7 @@ ApplicationWindow {
                 spacing: 12
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
 
                 Text {
                     text: qsTr("Предусиление (Preamp):")
@@ -1659,30 +1613,28 @@ ApplicationWindow {
                 }
             }
 
-            // Нижняя кнопка "Готово"
+            // Нижняя панель действий
             RowLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
 
+                ExpressiveButton {
+                    variant: "tonal"
+                    iconName: "restart_alt"
+                    text: qsTr("Сбросить всё (Flat)")
+                    onClicked: {
+                        eqManager.resetToFlat();
+                        eqManager.preamp = 0.0;
+                    }
+                }
+
                 Item { Layout.fillWidth: true }
 
-                Button {
+                ExpressiveButton {
+                    variant: "filled"
+                    iconName: "check"
                     text: qsTr("Готово")
                     onClicked: equalizerDialog.close()
-                    contentItem: Text {
-                        text: qsTr("Готово")
-                        color: Theme.textOnAccent
-                        font.pixelSize: Theme.fontBody
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    background: Rectangle {
-                        implicitWidth: 110
-                        implicitHeight: 34
-                        radius: Theme.radiusMedium
-                        color: Theme.accent
-                    }
                 }
             }
         }
@@ -1703,12 +1655,12 @@ ApplicationWindow {
                 GradientStop {
                     position: 0.0
                     color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                    Behavior on color { ColorAnimation { duration: 500 } }
+                    Behavior on color { ColorAnimation { duration: Theme.duration(500) } }
                 }
                 GradientStop {
                     position: 0.55
                     color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.04)
-                    Behavior on color { ColorAnimation { duration: 500 } }
+                    Behavior on color { ColorAnimation { duration: Theme.duration(500) } }
                 }
                 GradientStop {
                     position: 1.0
@@ -1728,33 +1680,6 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
-
-            RowLayout {
-                spacing: 8
-                Layout.alignment: Qt.AlignVCenter
-
-                Image {
-                    id: appTitleIcon
-                    source: "qrc:/qt/qml/MusicPlayer/resources/icon.png"
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
-                    sourceSize.width: 56
-                    sourceSize.height: 56
-                    fillMode: Image.PreserveAspectFit
-                    smooth: true
-                    mipmap: true
-                }
-
-                Text {
-                    id: topBarAppTitle
-                    text: qsTr("Music Player")
-                    font.family: Theme.fontDisplay
-                    font.pixelSize: Theme.fontTitle
-                    font.bold: true
-                    color: Theme.textPrimary
-                    Layout.alignment: Qt.AlignVCenter
-                }
-            }
 
             // Глобальный хоткей Ctrl+F для быстрого перехода к поиску
             Shortcut {
@@ -1797,6 +1722,7 @@ ApplicationWindow {
 
                     TextInput {
                         id: searchInput
+                        Accessible.name: qsTr("Поиск по музыкальной библиотеке")
                         Layout.fillWidth: true
                         color: Theme.textPrimary
                         font.pixelSize: Theme.fontBody
@@ -1825,7 +1751,7 @@ ApplicationWindow {
                             albumModel.filterText = text;
                             artistModel.filterText = text;
                             favoriteTrackModel.filterText = text;
-                            if (text.trim().length > 0 && root.currentSection > 3 && root.currentSection !== 8) {
+                            if (text.trim().length > 0) {
                                 root.currentSection = 0;
                             }
                         }
@@ -1854,6 +1780,7 @@ ApplicationWindow {
                     // Кнопка очистки поиска
                     Button {
                         visible: searchInput.text !== ""
+                        Accessible.name: qsTr("Очистить поиск")
                         implicitWidth: 22
                         implicitHeight: 22
                         onClicked: {
@@ -1864,8 +1791,8 @@ ApplicationWindow {
                             color: "transparent"
                         }
                         contentItem: Text {
-                            text: ""
-                            font.pixelSize: 11
+                            text: "×"
+                            font.pixelSize: 18
                             color: Theme.textSecondary
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -1877,11 +1804,6 @@ ApplicationWindow {
             // Пружинный разделитель справа для центрирования строки поиска
             Item {
                 Layout.fillWidth: true
-            }
-
-            // Правая симметричная заглушка равной ширины с заголовком
-            Item {
-                implicitWidth: topBarAppTitle.implicitWidth
             }
         }
 
@@ -1927,9 +1849,10 @@ ApplicationWindow {
                     Layout.preferredWidth: 180
                 }
 
-                Button {
+                ExpressiveButton {
+                    variant: "tonal"
                     text: qsTr("Отмена")
-                    implicitHeight: 24
+                    implicitHeight: 26
                     onClicked: scanner.cancel()
                 }
             }
@@ -1939,25 +1862,42 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 14
+            spacing: 0
 
             // БОКОВАЯ ПАНЕЛЬ НАВИГАЦИИ (M3 Expressive)
-            Rectangle {
+            GlassSurface {
                 id: sidebarRect
                 readonly property bool autoCompact: root.width < 900
                 readonly property bool effectivelyCollapsed: root.sidebarCollapsed || autoCompact
-                Layout.preferredWidth: root.focusTrackKaraokeMode ? 0 : (effectivelyCollapsed ? 68 : 200)
-                visible: Layout.preferredWidth > 0
-                clip: true
-                Behavior on Layout.preferredWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-                Layout.fillHeight: true
-                radius: Theme.radiusCard
-                color: Theme.surfaceContainerLow
+                readonly property real targetWidth: root.focusTrackKaraokeMode ? 0 : (effectivelyCollapsed ? 68 : 200)
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: sidebarRect.effectivelyCollapsed ? 6 : 10
-                    spacing: 4
+                Layout.preferredWidth: targetWidth
+                Layout.fillHeight: true
+                Layout.rightMargin: root.focusTrackKaraokeMode ? 0 : 14
+                opacity: root.focusTrackKaraokeMode ? 0.0 : 1.0
+                visible: opacity > 0.001 || Layout.preferredWidth > 0
+                clip: true
+
+                Behavior on Layout.preferredWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                Behavior on Layout.rightMargin { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+
+                radius: Theme.radiusCard
+                surfaceColor: Theme.surfaceContainerLow
+
+                Item {
+                    id: sidebarContentWrapper
+                    // Фиксированная ширина внутреннего содержимого исключает сдавливание текста и дерганье при сворачивании
+                    width: sidebarRect.effectivelyCollapsed ? 68 : 200
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    clip: true
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: sidebarRect.effectivelyCollapsed ? 6 : 10
+                        spacing: 4
 
                     // Шапка боковой панели с кнопкой сворачивания
                     RowLayout {
@@ -2003,6 +1943,21 @@ ApplicationWindow {
 
                         delegate: Rectangle {
                             id: navItem
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: modelData.name
+                            Accessible.checkable: true
+                            Accessible.checked: root.currentSection === modelData.index
+                            Accessible.onPressAction: navigate()
+                            Keys.onReturnPressed: navigate()
+                            Keys.onSpacePressed: navigate()
+                            function navigate() {
+                                root.currentSection = modelData.index;
+                                if (modelData.index === 1) albumsPage.resetSelection();
+                                if (modelData.index === 2) artistsPage.resetSelection();
+                            }
+                            border.width: activeFocus ? 2 : 0
+                            border.color: Theme.primary
                             Layout.fillWidth: true
                             implicitHeight: 44
                             radius: Theme.radiusMedium
@@ -2010,14 +1965,9 @@ ApplicationWindow {
                                 ? Theme.primaryContainer
                                 : (navMouse.containsMouse ? Theme.surfaceContainerHighest : "transparent")
 
-                            scale: navMouse.pressed ? 0.96 : (navMouse.containsMouse ? 1.02 : 1.0)
-                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
+                            scale: navMouse.pressed ? 0.98 : 1.0
+                            Behavior on scale { NumberAnimation { duration: Theme.duration(120); easing.type: Easing.OutQuad } }
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-                            ToolTip.visible: sidebarRect.effectivelyCollapsed && navMouse.containsMouse
-                            ToolTip.delay: 300
-                            ToolTip.timeout: 4000
-                            ToolTip.text: modelData.name
 
                             MouseArea {
                                 id: navMouse
@@ -2044,7 +1994,7 @@ ApplicationWindow {
                                     name: modelData.icon
                                     size: 20
                                     Layout.alignment: sidebarRect.effectivelyCollapsed ? Qt.AlignHCenter : Qt.AlignVCenter
-                                    color: root.currentSection === modelData.index ? Theme.onPrimaryContainer : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                                    color: root.currentSection === modelData.index ? Theme.primaryContainerText : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                                 }
 
                                 Text {
@@ -2053,12 +2003,12 @@ ApplicationWindow {
                                     font.pixelSize: Theme.fontBody
                                     font.bold: root.currentSection === modelData.index
                                     color: root.currentSection === modelData.index
-                                        ? Theme.onPrimaryContainer
+                                        ? Theme.primaryContainerText
                                         : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                                     Layout.fillWidth: true
                                     visible: !sidebarRect.effectivelyCollapsed
                                     opacity: sidebarRect.effectivelyCollapsed ? 0.0 : 1.0
-                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                                    Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
                                     verticalAlignment: Text.AlignVCenter
                                 }
                             }
@@ -2074,29 +2024,32 @@ ApplicationWindow {
                         spacing: 2
                         visible: !sidebarRect.effectivelyCollapsed
                         opacity: sidebarRect.effectivelyCollapsed ? 0.0 : 1.0
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
 
                         Text {
-                            text: qsTr("%1 треков").arg(trackModel.count)
+                            text: Theme.tracks(libraryTotals.count)
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textTertiary
                         }
                         Text {
-                            text: qsTr("%1 альбомов").arg(albumModel.count)
+                            text: Theme.albums(albumTotals.count)
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textTertiary
                         }
                     }
                 }
             }
+            }
 
             // ОСНОВНАЯ ОБЛАСТЬ КОНТЕНТА (Разделы)
-            Rectangle {
+            GlassSurface {
                 id: mainContentArea
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: Theme.radiusCard
-                color: Theme.surfaceContainer
+                surfaceColor: Theme.surfaceContainer
+                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+                border.width: 1
                 clip: true
 
                 // Страницы приложения с плавной сменой
@@ -2112,21 +2065,25 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 9 ? 1.0 : 0.0
                         enabled: root.currentSection === 9
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                         onOpenDailyPlaylist: root.currentSection = 7
                         onOpenTracks: root.currentSection = 0
                         onOpenFavorites: root.currentSection = 8
                     }
 
                     TracksPage {
+                        id: tracksPage
                         anchors.fill: parent
                         player: player
                         trackModel: trackModel
                         trackContextMenu: trackContextMenu
+                        onClearSearch: searchInput.text = ""
+                        onAddFolder: folderDialog.open()
+                        onOpenFiles: fileDialog.open()
                         visible: opacity > 0.01
                         opacity: root.currentSection === 0 ? 1.0 : 0.0
                         enabled: root.currentSection === 0
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                     }
 
                     FavoritesPage {
@@ -2137,7 +2094,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 8 ? 1.0 : 0.0
                         enabled: root.currentSection === 8
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                     }
 
                     DailyPlaylistPage {
@@ -2150,7 +2107,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 7 ? 1.0 : 0.0
                         enabled: root.currentSection === 7
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                     }
 
                     AlbumsPage {
@@ -2163,7 +2120,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 1 ? 1.0 : 0.0
                         enabled: root.currentSection === 1
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                     }
 
                     ArtistsPage {
@@ -2177,17 +2134,18 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 2 ? 1.0 : 0.0
                         enabled: root.currentSection === 2
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                     }
 
                     FoldersPage {
+                        scanner: scanner
                         anchors.fill: parent
                         folderModel: folderModel
                         folderDialog: folderDialog
                         visible: opacity > 0.01
                         opacity: root.currentSection === 3 ? 1.0 : 0.0
                         enabled: root.currentSection === 3
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                     }
 
                     LyricsPage {
@@ -2197,20 +2155,22 @@ ApplicationWindow {
                         lrcFileDialog: lrcFileDialog
                         focusMode: root.focusTrackKaraokeMode
                         onExitFocusMode: root.toggleFocusTrackKaraoke()
+                        onToggleFocusRequested: root.toggleFocusTrackKaraoke()
                         visible: opacity > 0.01
                         opacity: root.currentSection === 4 ? 1.0 : 0.0
                         enabled: root.currentSection === 4
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                     }
 
                     StatsPage {
                         anchors.fill: parent
+                        player: player
                         statsManager: statsManager
                         clearStatsConfirmDialog: clearStatsConfirmDialog
                         visible: opacity > 0.01
                         opacity: root.currentSection === 5 ? 1.0 : 0.0
                         enabled: root.currentSection === 5
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                         onOpenArtist: (id, data) => {
                             root.currentSection = 2;
                             artistsPage.selectedArtistId = id;
@@ -2239,7 +2199,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 6 ? 1.0 : 0.0
                         enabled: root.currentSection === 6
-                        Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -2252,14 +2212,20 @@ ApplicationWindow {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
             Layout.bottomMargin: 12
-            implicitHeight: 88
+            implicitHeight: 104
             player: player
             eqManager: eqManager
             queueDrawerOpen: root.queueDrawerOpen
+            focusMode: root.focusTrackKaraokeMode
+            lyricsActive: root.currentSection === 4
             isAlwaysOnTop: (root.flags & Qt.WindowStaysOnTopHint) !== 0
             onOpenNowPlaying: root.nowPlayingOpen = true
             onToggleQueueDrawer: root.toggleQueueDrawer()
-            onOpenLyrics: root.currentSection = 4
+            onOpenLyrics: {
+                root.nowPlayingOpen = false;
+                root.currentSection = 4;
+            }
+            onExitFocusMode: root.toggleFocusTrackKaraoke()
             onOpenEqualizer: equalizerDialog.open()
             onToggleMiniPlayer: root.toggleMiniPlayer()
             onToggleAlwaysOnTop: {
@@ -2450,6 +2416,7 @@ ApplicationWindow {
     DropArea {
         id: mainDropArea
         anchors.fill: parent
+        z: 9998
 
         onEntered: (drag) => {
             if (drag.hasUrls) {
@@ -2463,7 +2430,15 @@ ApplicationWindow {
                 for (var i = 0; i < drop.urls.length; ++i) {
                     urlsList.push(drop.urls[i]);
                 }
-                player.handleDroppedUrls(urlsList);
+                var appendOnly = (drop.y > root.height * 0.65);
+                var count = player.handleDroppedUrls(urlsList, appendOnly);
+                if (count > 0) {
+                    if (appendOnly) {
+                        showToast(qsTr("Добавлено в очередь: %1 треков").arg(count));
+                    } else {
+                        showToast(qsTr("Воспроизведение: %1 треков").arg(count));
+                    }
+                }
                 drop.acceptProposedAction();
             }
         }
@@ -2474,54 +2449,119 @@ ApplicationWindow {
         anchors.fill: parent
         z: 9999
         visible: mainDropArea.containsDrag
-        color: Qt.rgba(0, 0, 0, 0.82)
-        border.color: Theme.accent
-        border.width: 3
-        radius: Theme.radiusCard
+        color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.90)
 
         ColumnLayout {
-            anchors.centerIn: parent
-            spacing: 14
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: 12
 
+            // Верхняя зона: Воспроизвести сейчас
             Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                width: 80
-                height: 80
-                radius: 40
-                color: Theme.accentDim
-                border.color: Theme.accent
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: Theme.radiusLarge
+                color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)
+                border.color: Theme.primary
                 border.width: 2
 
-                Text {
+                ColumnLayout {
                     anchors.centerIn: parent
-                    text: ""
-                    font.pixelSize: 40
+                    spacing: 10
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 60
+                        height: 60
+                        radius: 30
+                        color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "play_arrow"
+                            size: 32
+                            color: Theme.primary
+                        }
+                    }
+
+                    Text {
+                        text: qsTr("Сбросьте сюда, чтобы включить музыку сейчас")
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: Theme.fontTitle
+                        font.bold: true
+                        color: Theme.textPrimary
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    Text {
+                        text: qsTr("Заменит очередь и начнёт играть с первого трека")
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.textSecondary
+                        Layout.alignment: Qt.AlignHCenter
+                    }
                 }
             }
 
-            Text {
-                text: qsTr("Отпустите файлы или папки для воспроизведения")
-                font.family: Theme.fontDisplay
-                font.pixelSize: Theme.fontTitle
-                font.bold: true
-                color: Theme.textPrimary
-                Layout.alignment: Qt.AlignHCenter
-            }
+            // Нижняя зона: Добавить в очередь
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 90
+                radius: Theme.radiusLarge
+                color: Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.14)
+                border.color: Theme.secondary
+                border.width: 2
 
-            Text {
-                text: qsTr("Музыка сразу добавится в очередь и начнёт играть")
-                font.pixelSize: Theme.fontBody
-                color: Theme.accent
-                Layout.alignment: Qt.AlignHCenter
-            }
+                RowLayout {
+                    anchors.centerIn: parent
+                    spacing: 14
 
-            Text {
-                text: qsTr("Поддерживаются форматы: MP3, FLAC, WAV, M4A, OGG, AAC, WMA")
-                font.pixelSize: Theme.fontCaption
-                color: Theme.textSecondary
-                Layout.alignment: Qt.AlignHCenter
+                    Rectangle {
+                        width: 44
+                        height: 44
+                        radius: 22
+                        color: Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.25)
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "playlist_add"
+                            size: 24
+                            color: Theme.secondary
+                        }
+                    }
+
+                    ColumnLayout {
+                        spacing: 2
+                        Text {
+                            text: qsTr("Сбросьте сюда для добавления в конец очереди")
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: Theme.fontSubtitle
+                            font.bold: true
+                            color: Theme.textPrimary
+                        }
+                        Text {
+                            text: qsTr("Треки добавятся в очередь без прерывания текущей песни")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontCaption
+                            color: Theme.textSecondary
+                        }
+                    }
+                }
             }
         }
+    }
+
+    // Всплывающее уведомление (Toast)
+    Toast {
+        id: globalToast
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 92
+        z: 10001
+    }
+
+    function showToast(msg) {
+        globalToast.show(msg);
     }
 
     // Полноэкранный экран «Сейчас играет» (Now Playing View в стиле PixelPlayer)
@@ -2530,7 +2570,9 @@ ApplicationWindow {
         anchors.fill: parent
         z: 90
         player: player
+        lyricsManager: lyricsManager
         isOpen: root.nowPlayingOpen
+        queueOpen: root.queueDrawerOpen
         onCloseRequested: root.nowPlayingOpen = false
         onOpenLyricsRequested: {
             root.nowPlayingOpen = false;
@@ -2544,6 +2586,7 @@ ApplicationWindow {
     // Выдвижная панель «Очередь воспроизведения» (Queue Drawer)
     QueueDrawer {
         id: queueDrawer
+        z: 100
         isOpen: root.queueDrawerOpen
         onCloseRequested: root.queueDrawerOpen = false
     }

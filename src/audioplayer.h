@@ -5,6 +5,7 @@
 #include <QString>
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QTimer>
 #include <QVariantAnimation>
 #include <functional>
 #include <QtQml/qqmlregistration.h>
@@ -48,6 +49,9 @@ class AudioPlayer : public QObject
     Q_PROPERTY(int currentTrackRating READ currentTrackRating NOTIFY currentTrackRatingChanged)
     Q_PROPERTY(int currentTrackId READ currentTrackId NOTIFY currentTrackIdChanged)
     Q_PROPERTY(QString currentFormatInfo READ currentFormatInfo NOTIFY currentFormatInfoChanged)
+    Q_PROPERTY(bool hasReplayGain READ hasReplayGain NOTIFY replayGainChanged)
+    Q_PROPERTY(double replayGainDb READ replayGainDb NOTIFY replayGainChanged)
+    Q_PROPERTY(bool replayGainEnabled READ replayGainEnabled WRITE setReplayGainEnabled NOTIFY replayGainEnabledChanged)
 
 public:
     explicit AudioPlayer(QObject *parent = nullptr);
@@ -81,15 +85,20 @@ public:
     int currentTrackRating() const;
     int currentTrackId() const;
     QString currentFormatInfo() const;
+    bool hasReplayGain() const { return m_hasReplayGain; }
+    double replayGainDb() const { return m_replayGainDb; }
+    bool replayGainEnabled() const { return m_replayGainEnabled; }
+    Q_INVOKABLE void setReplayGainEnabled(bool enabled);
 
     Q_INVOKABLE void toggleLike();
     Q_INVOKABLE void toggleDislike();
     Q_INVOKABLE void setRating(int rating);
     Q_INVOKABLE void setTrackRating(int trackId, int rating);
+    Q_INVOKABLE void setTrackRating(const QString &filePath, int rating);
     Q_INVOKABLE QString formatTime(qint64 milliseconds) const;
     Q_INVOKABLE void saveSession();
     Q_INVOKABLE void restoreSession();
-    Q_INVOKABLE void handleDroppedUrls(const QList<QUrl> &urls);
+    Q_INVOKABLE int handleDroppedUrls(const QList<QUrl> &urls, bool appendOnly = false);
     Q_INVOKABLE void playNextInQueue(const QVariantMap &track);
     Q_INVOKABLE void addToQueue(const QVariantMap &track);
     Q_INVOKABLE void showInExplorer(const QString &localFilePath);
@@ -154,10 +163,21 @@ signals:
     void currentTrackRatingChanged();
     void currentTrackIdChanged();
     void currentFormatInfoChanged();
+    void replayGainChanged();
+    void replayGainEnabledChanged();
+    void trackPlaybackError(const QString &filePath, const QString &errorString);
 
 private:
     // Чтение тегов и обложки через TagLib
     void readMetadata(const QString &localFilePath);
+
+    // Применение отложенной сохраненной позиции сессии
+    void applyPendingRestorePosition();
+
+    // Расчет эффективной громкости с учетом ReplayGain и предусиления
+    void updateEffectiveVolume();
+    float effectiveVolume() const;
+    void handlePlaybackFailure(const QString &filePath, const QString &errorString = QString());
 
     // Сброс и сохранение сессии прослушивания
     void flushCurrentPlaySession(bool isManualSkip);
@@ -195,11 +215,26 @@ private:
     bool m_hasActivePlaySession{false};
     bool m_isRestoringSession{false};
     qint64 m_pendingRestorePosition{0};
+    bool m_pendingAutoPlay{false};
+    bool m_wasPlayingBeforeQuit{false};
+    bool m_isFadingToPause{false};
+    int m_consecutivePlaybackFailures{0};
 
     PlaybackQueue m_playbackQueue;
+
+    // Плавный интерполяционный таймер воспроизведения для караоке и слайдеров
+    QTimer *m_smoothPosTimer{nullptr};
+    QElapsedTimer m_posElapsedTimer;
+    qint64 m_lastReportedPos{0};
 
     float m_userVolume{0.7f};
     float m_preampFactor{1.0f};
     int m_crossfadeMs{0};
     QVariantAnimation m_fadeAnim;
+
+    // Автоматическая нормализация громкости ReplayGain / EBU R128
+    bool m_hasReplayGain{false};
+    double m_replayGainDb{0.0};
+    float m_replayGainFactor{1.0f};
+    bool m_replayGainEnabled{true};
 };

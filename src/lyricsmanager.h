@@ -34,6 +34,7 @@ struct LyricLineEntry
     qint64 endTimeMs = 0;        // Время окончания строки
     QString text;                // Текст строки
     QList<LyricWordEntry> words; // Список слов со своими таймингами для караоке
+    bool isInstrumental = false; // Флаг инструментального проигрыша (паузы без слов)
 };
 
 /**
@@ -188,8 +189,10 @@ public:
     static QString normalizeText(const QString &input);
     static QString cleanArtistName(const QString &artist);
     static QString cleanTrackTitle(const QString &title);
+    static bool isInstrumentalLineText(const QString &text);
     static bool parseLrcString(const QString &content, QList<LyricLineEntry> &outLines, qint64 &outLrcOffsetMs);
     static void computeWordTimings(QList<LyricLineEntry> &lines);
+    static void insertInstrumentalBreaks(QList<LyricLineEntry> &lines, qint64 totalDurationMs = 0);
 
 signals:
     void isLoadingChanged();
@@ -213,10 +216,10 @@ private:
     // 3. Чтение из локального кэша в AppData
     bool tryLoadFromAppCache(const QString &cacheKey, bool &isNegativeCached);
 
-    // 4. Планирование онлайн-запроса с дебаунсингом 400 мс
+    // 4. Планирование онлайн-запроса с дебаунсингом 80 мс
     void scheduleOnlineRequest(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
 
-    // 5. Каскад онлайн-запросов (шаги a -> b -> c -> d -> e)
+    // 5. Быстрый каскад онлайн-запросов (Шаг 0: поиск по треку/артисту -> Шаг 1: общий fallback-запрос 'q')
     void startCascade(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
     void executeCascadeStep(int step, quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
 
@@ -259,7 +262,9 @@ private:
     QNetworkAccessManager *m_networkManager = nullptr;
     QPointer<QNetworkReply> m_currentReply;
     QTimer *m_debounceTimer = nullptr;
+    QTimer *m_retryTimer = nullptr;
     QTimer *m_notificationTimer = nullptr;
+    int m_retryCount = 0; // Счётчик повторов при временных перегрузках сервера (503/429)
 
     quint64 m_currentGeneration = 0; // Идентификатор поколения запроса для защиты от гонок
 

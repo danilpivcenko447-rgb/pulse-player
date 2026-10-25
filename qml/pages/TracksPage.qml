@@ -12,6 +12,9 @@ Item {
     required property var trackContextMenu
 
     signal requestPlayDaily()
+    signal addFolder()
+    signal openFiles()
+    signal clearSearch()
 
     ColumnLayout {
         anchors.fill: parent
@@ -20,28 +23,45 @@ Item {
 
         // Заголовок раздела и кнопка перемешивания
         SectionHeader {
-            title: qsTr("Все треки")
-            subtitle: qsTr("%1 треков в библиотеке").arg(trackModel.count)
+            Layout.fillWidth: true
+            title: trackModel.filterText.length > 0 ? qsTr("Результаты поиска") : qsTr("Все треки")
+            subtitle: trackModel.filterText.length > 0 ? qsTr("Найдено: %1").arg(Theme.tracks(trackModel.count)) : Theme.tracks(trackModel.count)
 
+            ExpressiveButton {
+                text: qsTr("Открыть файлы")
+                iconName: "audio_file"
+                onClicked: root.openFiles()
+            }
             ExpressiveButton {
                 variant: "filled"
                 iconName: "shuffle"
                 text: qsTr("Перемешать всё")
                 visible: trackModel.count > 0
                 onClicked: {
-                    player.shuffle = true;
-                    player.setQueue(trackModel.getAllTracksAsList(), Math.floor(Math.random() * trackModel.count));
-                    player.play();
+                    if (trackModel.count > 0) {
+                        player.shuffle = true;
+                        const randIdx = Math.floor(Math.random() * trackModel.count);
+                        player.setQueue(trackModel.getAllTracksAsList(), randIdx);
+                    }
                 }
             }
         }
 
+        ComboBox {
+            Layout.alignment: Qt.AlignRight
+            Layout.preferredWidth: 210
+            Accessible.name: qsTr("Сортировка треков")
+            model: [qsTr("Порядок библиотеки"), qsTr("По названию"), qsTr("По исполнителю"), qsTr("По альбому"), qsTr("По длительности"), qsTr("Сначала изменённые")]
+            onActivated: trackModel.sortMode = ["default", "title", "artist", "album", "duration", "newest"][currentIndex]
+        }
         // Список всех треков
         ListView {
             id: tracksListView
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: trackModel
+            currentIndex: -1
+            highlightFollowsCurrentItem: false
             spacing: 2
             clip: true
             displayMarginBeginning: 200
@@ -49,7 +69,7 @@ Item {
             reuseItems: true
 
             ScrollBar.vertical: ScrollBar {
-                active: tracksListView.moving || tracksListView.hovered
+                active: tracksListView.moving || hovered
             }
 
             delegate: TrackRow {
@@ -78,10 +98,10 @@ Item {
             EmptyState {
                 visible: trackModel.count === 0
                 iconName: "music_note"
-                title: qsTr("Библиотека пуста")
-                subtitle: qsTr("Добавьте папки с музыкой в настройках, чтобы начать прослушивание")
-                actionText: qsTr("Перейти в настройки")
-                onActionClicked: root.parent.currentSection = 6
+                title: trackModel.filterText.length > 0 ? qsTr("Ничего не найдено") : qsTr("Библиотека пуста")
+                subtitle: trackModel.filterText.length > 0 ? qsTr("Измените запрос или очистите поиск") : qsTr("Добавьте папку или перетащите сюда музыку из Проводника")
+                actionText: trackModel.filterText.length > 0 ? qsTr("Очистить поиск") : qsTr("Добавить папку")
+                onActionClicked: { if (trackModel.filterText.length > 0) root.clearSearch(); else root.addFolder(); }
             }
         }
     }

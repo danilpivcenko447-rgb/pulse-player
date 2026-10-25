@@ -9,6 +9,7 @@ Item {
 
     required property var folderModel
     required property var folderDialog
+    required property var scanner
 
     ColumnLayout {
         anchors.fill: parent
@@ -16,6 +17,7 @@ Item {
         spacing: 14
 
         SectionHeader {
+            Layout.fillWidth: true
             title: qsTr("Папки библиотеки")
             subtitle: qsTr("Музыка из этих папок сканируется в библиотеку. Исходные файлы никогда не удаляются.")
 
@@ -35,11 +37,11 @@ Item {
             spacing: 6
             clip: true
 
-            ScrollBar.vertical: ScrollBar { active: foldersListView.moving || foldersListView.hovered }
+            ScrollBar.vertical: ScrollBar { active: foldersListView.moving || hovered }
 
             delegate: Card {
                 width: foldersListView.width - (foldersListView.ScrollBar.vertical.visible ? 12 : 0)
-                height: 52
+                height: 74
                 level: "container"
 
                 RowLayout {
@@ -54,6 +56,9 @@ Item {
                         color: Theme.primary
                     }
 
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
                     Text {
                         text: model.path
                         font.family: Theme.fontFamily
@@ -63,11 +68,24 @@ Item {
                         Layout.fillWidth: true
                     }
 
+                    Text {
+                        text: (model.available ? qsTr("Доступна") : qsTr("Папка недоступна")) + " · " + Theme.tracks(model.trackCount)
+                        color: model.available ? Theme.textSecondary : Theme.primary
+                        font.pixelSize: Theme.fontCaption
+                    }
+                    }
+                    IconButton {
+                        iconName: "refresh"
+                        enabled: !scanner.isScanning && model.available
+                        tooltipText: qsTr("Пересканировать папку")
+                        onClicked: scanner.rescanFolder(model.path)
+                    }
                     IconButton {
                         iconName: "delete"
                         iconSize: 18
                         tooltipText: qsTr("Удалить папку из библиотеки")
-                        onClicked: folderModel.removeFolder(model.id)
+                        enabled: !scanner.isScanning
+                        onClicked: scanner.removeFolder(model.id)
                     }
                 }
             }

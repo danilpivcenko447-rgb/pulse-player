@@ -28,8 +28,9 @@ Item {
         visible: root.selectedAlbumId === -1
 
         SectionHeader {
+            Layout.fillWidth: true
             title: qsTr("Альбомы")
-            subtitle: qsTr("%1 альбомов в коллекции").arg(albumModel.count)
+            subtitle: Theme.albums(albumModel.count) + qsTr(" в коллекции")
         }
 
         GridView {
@@ -41,7 +42,7 @@ Item {
             cellHeight: cellWidth + 68
             clip: true
 
-            ScrollBar.vertical: ScrollBar { active: albumsGrid.moving || albumsGrid.hovered }
+            ScrollBar.vertical: ScrollBar { active: albumsGrid.moving || hovered }
 
             delegate: Item {
                 width: albumsGrid.cellWidth
@@ -110,7 +111,6 @@ Item {
                     Layout.preferredHeight: 108
                     radius: Theme.radiusLarge
                     color: Theme.surfaceContainerHighest
-                    clip: true
 
                     Icon {
                         anchors.centerIn: parent
@@ -120,12 +120,12 @@ Item {
                         visible: !root.selectedAlbumData || !root.selectedAlbumData.coverUri
                     }
 
-                    Image {
+                    RoundedImage {
                         anchors.fill: parent
+                        radius: Theme.radiusLarge
                         source: root.selectedAlbumData ? (root.selectedAlbumData.coverUri || "") : ""
                         visible: !!(root.selectedAlbumData && root.selectedAlbumData.coverUri)
                         fillMode: Image.PreserveAspectCrop
-                        smooth: true
                     }
                 }
 
@@ -156,7 +156,7 @@ Item {
                         text: {
                             if (!root.selectedAlbumData) return "";
                             var yr = root.selectedAlbumData.year > 0 ? (root.selectedAlbumData.year + " год  •  ") : "";
-                            return yr + qsTr("%1 треков").arg(albumTrackModel.count);
+                            return yr + Theme.tracks(albumTrackModel.count);
                         }
                         font.pixelSize: Theme.fontCaption
                         color: Theme.textTertiary
@@ -200,7 +200,7 @@ Item {
             clip: true
             reuseItems: true
 
-            ScrollBar.vertical: ScrollBar { active: albumTracksListView.moving || albumTracksListView.hovered }
+            ScrollBar.vertical: ScrollBar { active: albumTracksListView.moving || hovered }
 
             delegate: TrackRow {
                 width: albumTracksListView.width - (albumTracksListView.ScrollBar.vertical.visible ? 12 : 0)

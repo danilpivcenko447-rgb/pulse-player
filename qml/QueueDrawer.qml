@@ -10,6 +10,7 @@ Item {
     property bool isOpen: false
     signal closeRequested()
 
+    z: 100
     clip: true
 
     function scrollToCurrentTrack() {
@@ -35,7 +36,7 @@ Item {
     anchors.fill: parent
     visible: opacity > 0.001
     opacity: isOpen ? 1.0 : 0.0
-    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { duration: Theme.duration(220); easing.type: Easing.OutCubic } }
 
     // Затемнение фона при открытом Drawer для клика вне панели
     Rectangle {
@@ -43,7 +44,7 @@ Item {
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.45)
         opacity: root.isOpen ? 1.0 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 220 } }
+        Behavior on opacity { NumberAnimation { duration: Theme.duration(220) } }
 
         MouseArea {
             anchors.fill: parent
@@ -52,21 +53,33 @@ Item {
         }
     }
 
-    // Основная выдвигающаяся панель справа
+    // Непрозрачная подложка под панелью очереди, исключающая просвечивание кнопок и контента страницы под ней
     Rectangle {
+        id: drawerBackground
+        width: drawerPanel.width
+        anchors.top: drawerPanel.top
+        anchors.bottom: drawerPanel.bottom
+        anchors.right: drawerPanel.right
+        transform: drawerPanel.transform
+        radius: drawerPanel.radius
+        color: Theme.surfaceContainer
+    }
+
+    // Основная выдвигающаяся панель справа
+    GlassSurface {
         id: drawerPanel
         clip: true
-        width: Math.min(380, parent.width * 0.5)
+        width: Math.min(460, parent.width * 0.70)
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
 
         transform: Translate {
             x: root.isOpen ? 0 : drawerPanel.width
-            Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
         }
 
-        color: Theme.surfaceContainerLow
+        surfaceColor: Theme.surfaceContainerLow
 
         MouseArea {
             anchors.fill: parent
@@ -94,7 +107,9 @@ Item {
                     spacing: 2
 
                     Text {
-                        text: qsTr("Очередь воспроизведения")
+                        text: qsTr("Очередь")
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font.pixelSize: Theme.fontHeader
                         font.bold: true
                         font.family: Theme.fontFamily
@@ -105,9 +120,9 @@ Item {
                         text: {
                             if (player.queueCount <= 0) return qsTr("Пусто");
                             if (player.shuffle) {
-                                return qsTr("%1 треков • В случайном порядке").arg(player.queueCount);
+                                return Theme.tracks(player.queueCount) + qsTr(" • В случайном порядке");
                             }
-                            return qsTr("%1 треков в очереди").arg(player.queueCount);
+                            return Theme.tracks(player.queueCount) + qsTr(" в очереди");
                         }
                         font.pixelSize: Theme.fontCaption
                         font.family: Theme.fontFamily
@@ -279,7 +294,7 @@ Item {
                                 font.pixelSize: Theme.fontBody
                                 font.bold: index === player.queueIndex
                                 font.family: Theme.fontFamily
-                                color: index === player.queueIndex ? Theme.onPrimaryContainer : Theme.textPrimary
+                                color: index === player.queueIndex ? Theme.primaryContainerText : Theme.textPrimary
                                 elide: Text.ElideRight
                             }
 
@@ -288,7 +303,7 @@ Item {
                                 text: modelData.artist || qsTr("Неизвестный исполнитель")
                                 font.pixelSize: Theme.fontCaption
                                 font.family: Theme.fontFamily
-                                color: index === player.queueIndex ? Theme.onPrimaryContainer : Theme.textSecondary
+                                color: index === player.queueIndex ? Theme.primaryContainerText : Theme.textSecondary
                                 elide: Text.ElideRight
                             }
                         }

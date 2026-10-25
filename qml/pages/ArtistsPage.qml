@@ -29,10 +29,11 @@ Item {
         visible: root.selectedArtistId === -1
 
         SectionHeader {
+            Layout.fillWidth: true
             title: qsTr("Исполнители")
             subtitle: artistImageManager.isFetching
                 ? qsTr("• Загрузка фото (%1 в очереди)...").arg(artistImageManager.queueCount)
-                : qsTr("%1 исполнителей в библиотеке").arg(artistModel.count)
+                : Theme.artists(artistModel.count) + qsTr(" в библиотеке")
 
             ExpressiveButton {
                 variant: "tonal"
@@ -52,7 +53,7 @@ Item {
             cellHeight: cellWidth + 56
             clip: true
 
-            ScrollBar.vertical: ScrollBar { active: artistsGrid.moving || artistsGrid.hovered }
+            ScrollBar.vertical: ScrollBar { active: artistsGrid.moving || hovered }
 
             delegate: Item {
                 width: artistsGrid.cellWidth
@@ -121,7 +122,6 @@ Item {
                     Layout.preferredHeight: 96
                     radius: 48
                     color: Theme.surfaceContainerHighest
-                    clip: true
 
                     Icon {
                         anchors.centerIn: parent
@@ -131,12 +131,12 @@ Item {
                         visible: !root.selectedArtistData || !root.selectedArtistData.coverUri
                     }
 
-                    Image {
+                    RoundedImage {
                         anchors.fill: parent
+                        radius: 48
                         source: root.selectedArtistData ? (root.selectedArtistData.coverUri || "") : ""
                         visible: !!(root.selectedArtistData && root.selectedArtistData.coverUri)
                         fillMode: Image.PreserveAspectCrop
-                        smooth: true
                     }
                 }
 
@@ -198,7 +198,7 @@ Item {
             clip: true
             reuseItems: true
 
-            ScrollBar.vertical: ScrollBar { active: artistTracksListView.moving || artistTracksListView.hovered }
+            ScrollBar.vertical: ScrollBar { active: artistTracksListView.moving || hovered }
 
             delegate: TrackRow {
                 width: artistTracksListView.width - (artistTracksListView.ScrollBar.vertical.visible ? 12 : 0)

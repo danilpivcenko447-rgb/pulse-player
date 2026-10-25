@@ -18,6 +18,7 @@ Item {
 
         // Шапка раздела Избранное
         SectionHeader {
+            Layout.fillWidth: true
             title: qsTr("Избранные треки")
             subtitle: favoriteTrackModel.count > 0
                 ? qsTr("%1 любимых треков").arg(favoriteTrackModel.count)
@@ -62,7 +63,7 @@ Item {
             reuseItems: true
 
             ScrollBar.vertical: ScrollBar {
-                active: favoriteListView.moving || favoriteListView.hovered
+                active: favoriteListView.moving || hovered
             }
 
             delegate: TrackRow {

@@ -13,34 +13,45 @@ Button {
     property color iconColor: "transparent"
     property real cornerRadius: width / 2
 
+    Accessible.name: tooltipText || text || iconName
+    Accessible.description: tooltipText
+    ExpressiveToolTip {
+        visible: control.hovered && control.tooltipText.length > 0
+        text: control.tooltipText
+    }
+
+
+    activeFocusOnTab: true
     implicitWidth: 40
     implicitHeight: 40
 
-    scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
+    scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
     Behavior on scale {
         NumberAnimation {
             duration: Theme.animFast
-            easing.type: Easing.OutBack
-            easing.overshoot: 1.3
+            easing.type: Easing.OutCubic
         }
     }
 
-    ToolTip.visible: tooltipText !== "" && hovered
-    ToolTip.delay: 300
-    ToolTip.timeout: 4000
-    ToolTip.text: tooltipText
+    padding: 0
+    topPadding: 0
+    bottomPadding: 0
+    leftPadding: 0
+    rightPadding: 0
 
-    contentItem: Icon {
-        anchors.centerIn: parent
-        name: control.iconName
-        size: control.iconSize
-        color: control.resolvedIconColor
+    contentItem: Item {
+        Icon {
+            anchors.centerIn: parent
+            name: control.iconName
+            size: control.iconSize
+            color: control.resolvedIconColor
+        }
     }
 
     readonly property color resolvedIconColor: {
         if (control.iconColor !== "transparent" && control.iconColor.a > 0) return control.iconColor;
         if (!control.enabled) return Theme.textTertiary;
-        if (control.variant === "filled") return Theme.onPrimary;
+        if (control.variant === "filled") return Theme.primaryText;
         if (control.checked) return Theme.primary;
         if (control.hovered) return Theme.textPrimary;
         return Theme.textSecondary;
@@ -49,20 +60,25 @@ Button {
     background: Rectangle {
         radius: control.cornerRadius
         color: {
-            if (control.customColor !== "transparent") return control.customColor;
             if (!control.enabled) return "transparent";
-            if (control.checked) return Theme.primaryContainer;
             if (control.variant === "filled") {
-                return control.hovered ? Qt.lighter(Theme.primary, 1.1) : Theme.primary;
+                return control.pressed ? Qt.darker(Theme.primary, 1.15) : (control.hovered ? Qt.lighter(Theme.primary, 1.1) : Theme.primary);
             }
             if (control.variant === "tonal") {
+                if (control.checked) return Theme.primaryContainer;
                 return control.hovered ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh;
             }
-            return control.hovered ? Theme.surfaceContainerHigh : "transparent";
+            if (control.variant === "outlined") {
+                return control.hovered ? Theme.surfaceContainerHighest : "transparent";
+            }
+            // standard
+            if (control.checked) return Theme.secondaryContainer;
+            if (control.hovered) return Theme.surfaceContainerHighest;
+            return control.customColor;
         }
 
-        border.color: control.variant === "outlined" ? (control.hovered ? Theme.primary : Theme.outlineVariant) : "transparent"
-        border.width: control.variant === "outlined" ? 1 : 0
+        border.color: control.variant === "outlined" ? (control.hovered ? Theme.primary : Theme.outlineVariant) : "transparent";
+        border.width: control.activeFocus ? 2 : (control.variant === "outlined" ? 1 : 0)
 
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }

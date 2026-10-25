@@ -38,6 +38,14 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(taglib)
 
+# Подключение whisper.cpp для автономного распознавания текстов песен и караоке
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GGML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+add_subdirectory(3rdparty/whisper.cpp EXCLUDE_FROM_ALL)
+
 # Исполняемый файл приложения
 set(APP_SOURCES
     src/main.cpp
@@ -127,6 +135,8 @@ qt_add_qml_module(MusicPlayer
         src/equalizermanager.cpp
         src/paletteextractor.h
         src/paletteextractor.cpp
+        src/appearancesettings.h
+        src/appearancesettings.cpp
     QML_FILES
         qml/Theme.qml
         qml/AppIcon.qml
@@ -144,11 +154,17 @@ qt_add_qml_module(MusicPlayer
         qml/components/TrackRow.qml
         qml/components/AlbumCard.qml
         qml/components/ArtistCard.qml
+        qml/components/RoundedImage.qml
         qml/components/WavySlider.qml
         qml/components/FormatChip.qml
         qml/components/BottomPlayerBar.qml
         qml/components/NowPlayingView.qml
         qml/components/ExpressiveMenu.qml
+        qml/components/ExpressiveToolTip.qml
+        qml/components/GlassSurface.qml
+        qml/components/AmbientBackdrop.qml
+        qml/components/AppearancePanel.qml
+        qml/components/InstrumentalBreakIndicator.qml
         qml/pages/HomePage.qml
         qml/pages/TracksPage.qml
         qml/pages/FavoritesPage.qml
@@ -187,21 +203,30 @@ qt_add_qml_module(MusicPlayer
         resources/icons/favorite.svg
         resources/icons/favorite_border.svg
         resources/icons/folder.svg
+        resources/icons/folder_open.svg
         resources/icons/home.svg
         resources/icons/info.svg
         resources/icons/light_mode.svg
         resources/icons/lyrics.svg
         resources/icons/more_horiz.svg
         resources/icons/music_note.svg
+        resources/icons/music_note_beamed.svg
+        resources/icons/music_note_sixteenth.svg
+        resources/icons/music_note_stem.svg
+        resources/icons/music_off.svg
         resources/icons/pause.svg
         resources/icons/person.svg
+        resources/icons/person_off.svg
         resources/icons/play_arrow.svg
+        resources/icons/playlist_add.svg
         resources/icons/queue.svg
         resources/icons/refresh.svg
         resources/icons/repeat.svg
         resources/icons/repeat_one.svg
+        resources/icons/restart_alt.svg
         resources/icons/save.svg
         resources/icons/search.svg
+        resources/icons/search_off.svg
         resources/icons/settings.svg
         resources/icons/shuffle.svg
         resources/icons/skip_next.svg
@@ -221,6 +246,7 @@ target_link_libraries(MusicPlayer PRIVATE
     Qt6::Sql
     Qt6::Network
     tag
+    whisper
 )
 
 # Для Windows: скрываем консольное окно при запуске приложения

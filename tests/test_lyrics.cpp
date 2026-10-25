@@ -21,6 +21,8 @@ private slots:
     void testNormalizeText();
     void testKaraokeWordTimings();
     void testKaraokeHtmlFormatting();
+    void testInstrumentalBreaks();
+    void testEllipsisAsInstrumental();
 };
 
 void TestLyrics::testEmptyAndGarbageLrc()
@@ -226,6 +228,12 @@ void TestLyrics::testCleanTrackTitle()
              QStringLiteral("Hotel California"));
     QCOMPARE(LyricsManager::cleanTrackTitle(QStringLiteral("Song - Live")),
              QStringLiteral("Song"));
+
+    // Если всё название состоит из скобок или знаков, оно не должно превращаться в пустую строку
+    QCOMPARE(LyricsManager::cleanTrackTitle(QStringLiteral("[Intro]")),
+             QStringLiteral("[Intro]"));
+    QCOMPARE(LyricsManager::cleanTrackTitle(QStringLiteral("?")),
+             QStringLiteral("?"));
 }
 
 void TestLyrics::testNormalizeText()
@@ -238,6 +246,12 @@ void TestLyrics::testNormalizeText()
              QStringLiteral("song"));
     QCOMPARE(LyricsManager::normalizeText(QStringLiteral("  Spaces   and   TABS\t")),
              QStringLiteral("spaces and tabs"));
+
+    // Защита от опустошения при названиях из спецсимволов или скобок
+    QCOMPARE(LyricsManager::normalizeText(QStringLiteral("?")),
+             QStringLiteral("?"));
+    QCOMPARE(LyricsManager::normalizeText(QStringLiteral("[Intro]")),
+             QStringLiteral("intro"));
 }
 
 void TestLyrics::testKaraokeWordTimings()
@@ -311,6 +325,90 @@ void TestLyrics::testKaraokeHtmlFormatting()
     QVERIFY(htmlAtHello.contains(QStringLiteral("Hello")));
     QVERIFY(htmlAtHello.contains(dim.name()));
     QVERIFY(htmlAtHello.contains(QStringLiteral("world")));
+}
+
+void TestLyrics::testInstrumentalBreaks()
+{
+    // LRC с длинным интро (10 сек) и длинным проигрышем между строками (20 сек)
+    const QString lrc = QStringLiteral(
+        "[00:10.00]First line of song\n"
+        "[00:35.00]Second line after long solo\n"
+    );
+
+    QList<LyricLineEntry> lines;
+    qint64 offset = 0;
+    QVERIFY(LyricsManager::parseLrcString(lrc, lines, offset));
+    QCOMPARE(lines.size(), 2);
+
+    // Добавляем автоматические инструментальные проигрыши (длительность трека 60 сек)
+    LyricsManager::insertInstrumentalBreaks(lines, 60000);
+
+    // Ожидаем:
+    // 1. Интро проигрыш: 0 .. 10000 мс (isInstrumental = true)
+    // 2. Первая строка: 10000 .. (isInstrumental = false)
+    // 3. Соло между строками: ~12500 .. 35000 мс (isInstrumental = true)
+    // 4. Вторая строка: 35000 .. (isInstrumental = false)
+    // 5. Аутро проигрыш: ~37500 .. 60000 мс (isInstrumental = true)
+    QCOMPARE(lines.size(), 5);
+
+    // 1. Интро
+    QVERIFY(lines[0].isInstrumental);
+    QCOMPARE(lines[0].timeMs, 0);
+    QCOMPARE(lines[0].endTimeMs, 10000);
+
+    // 2. Первая вокальная строка
+    QVERIFY(!lines[1].isInstrumental);
+    QCOMPARE(lines[1].timeMs, 10000);
+    QCOMPARE(lines[1].text, QStringLiteral("First line of song"));
+
+    // 3. Соло / интерлюдия
+    QVERIFY(lines[2].isInstrumental);
+    QVERIFY(lines[2].timeMs >= 10000);
+    QCOMPARE(lines[2].endTimeMs, 35000);
+
+    // 4. Вторая вокальная строка
+    QVERIFY(!lines[3].isInstrumental);
+    QCOMPARE(lines[3].timeMs, 35000);
+
+    // 5. Аутро
+    QVERIFY(lines[4].isInstrumental);
+    QCOMPARE(lines[4].endTimeMs, 60000);
+}
+
+void TestLyrics::testEllipsisAsInstrumental()
+{
+    // Проверка распознавания строк с многоточиями как инструментальных пауз
+    QVERIFY(LyricsManager::isInstrumentalLineText(QStringLiteral("...")));
+    QVERIFY(LyricsManager::isInstrumentalLineText(QStringLiteral("…")));
+    QVERIFY(LyricsManager::isInstrumentalLineText(QStringLiteral(". . .")));
+    QVERIFY(LyricsManager::isInstrumentalLineText(QStringLiteral("♪ ♪ ♪")));
+    QVERIFY(LyricsManager::isInstrumentalLineText(QStringLiteral("[Instrumental]")));
+
+    // Обычные слова не должны считаться инструменталом
+    QVERIFY(!LyricsManager::isInstrumentalLineText(QStringLiteral("Hello world")));
+    QVERIFY(!LyricsManager::isInstrumentalLineText(QStringLiteral("Wait for me...")));
+
+    const QString lrc = QStringLiteral(
+        "[00:05.00]First line of song\n"
+        "[00:15.00]...\n"
+        "[00:25.00]Line after instrumental\n"
+    );
+
+    QList<LyricLineEntry> lines;
+    qint64 offset = 0;
+    QVERIFY(LyricsManager::parseLrcString(lrc, lines, offset));
+    QCOMPARE(lines.size(), 3);
+
+    QVERIFY(!lines[0].isInstrumental);
+    QVERIFY(lines[1].isInstrumental);
+    QVERIFY(!lines[2].isInstrumental);
+
+    // computeWordTimings не должен создавать слова для строки с "..."
+    LyricsManager::computeWordTimings(lines);
+    QVERIFY(!lines[0].words.isEmpty());
+    QVERIFY(lines[1].words.isEmpty());
+    QCOMPARE(lines[1].endTimeMs, 25000);
+    QVERIFY(!lines[2].words.isEmpty());
 }
 
 QTEST_MAIN(TestLyrics)

@@ -140,6 +140,7 @@ int main(int argc, char *argv[])
 
     // При завершении работы приложения: закрываем сервер и удаляем файл сокета
     QObject::connect(&app, &QGuiApplication::aboutToQuit, [&singleInstanceServer, serverName]() {
+        qInfo() << "aboutToQuit triggered!";
         if (singleInstanceServer.isListening()) {
             singleInstanceServer.close();
         }
@@ -170,7 +171,10 @@ int main(int argc, char *argv[])
         &engine,
         &QQmlApplicationEngine::objectCreationFailed,
         &app,
-        []() { QCoreApplication::exit(-1); },
+        [](const QUrl &url) {
+            qCritical() << "Failed to load QML from" << url;
+            QCoreApplication::exit(-1);
+        },
         Qt::QueuedConnection
     );
 
@@ -182,6 +186,7 @@ int main(int argc, char *argv[])
     for (auto *obj : engine.rootObjects()) {
         if (auto *window = qobject_cast<QQuickWindow*>(obj)) {
             window->setIcon(appIcon);
+            window->show();
         }
     }
 

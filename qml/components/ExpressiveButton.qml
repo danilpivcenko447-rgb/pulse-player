@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import MusicPlayer
 
 Button {
@@ -14,50 +13,62 @@ Button {
     property string tooltipText: ""
     property real cornerRadius: Theme.radiusPill
 
-    implicitHeight: 40
-    implicitWidth: Math.max(88, buttonRow.implicitWidth + 32)
+    Accessible.name: text || tooltipText || iconName
+    ExpressiveToolTip {
+        visible: control.hovered && control.tooltipText.length > 0
+        text: control.tooltipText
+    }
 
-    scale: pressed ? 0.95 : (hovered ? 1.02 : 1.0)
+
+    activeFocusOnTab: true
+    implicitHeight: 40
+    implicitWidth: Math.max(88, buttonRow.width + 32)
+    padding: 0
+    topPadding: 0
+    bottomPadding: 0
+    leftPadding: 0
+    rightPadding: 0
+
+    scale: pressed ? 0.96 : (hovered ? 1.01 : 1.0)
     Behavior on scale {
         NumberAnimation {
             duration: Theme.animFast
-            easing.type: Easing.OutBack
-            easing.overshoot: 1.2
+            easing.type: Easing.OutCubic
         }
     }
 
-    ToolTip.visible: tooltipText !== "" && hovered
-    ToolTip.delay: 350
-    ToolTip.timeout: 4000
-    ToolTip.text: tooltipText
+    contentItem: Item {
+        Row {
+            id: buttonRow
+            anchors.centerIn: parent
+            spacing: 8
 
-    contentItem: RowLayout {
-        id: buttonRow
-        spacing: 8
-        anchors.centerIn: parent
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: control.iconName
+                size: control.iconSize
+                visible: control.iconName !== ""
+                color: control.contentColor
+            }
 
-        Icon {
-            name: control.iconName
-            size: control.iconSize
-            visible: control.iconName !== ""
-            color: control.contentColor
-        }
-
-        Text {
-            text: control.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontBody
-            font.bold: true
-            color: control.contentColor
-            visible: control.text !== ""
-            verticalAlignment: Text.AlignVCenter
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: control.text
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontBody
+                font.bold: true
+                color: control.contentColor
+                visible: control.text !== ""
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
         }
     }
 
     readonly property color contentColor: {
         if (!control.enabled) return Theme.textTertiary;
-        if (control.variant === "filled") return Theme.onPrimary;
-        if (control.variant === "tonal") return (control.checked || control.highlighted) ? Theme.onPrimaryContainer : Theme.textPrimary;
+        if (control.variant === "filled") return Theme.primaryText;
+        if (control.variant === "tonal") return (control.checked || control.highlighted) ? Theme.primaryContainerText : Theme.textPrimary;
         if (control.variant === "outlined") return Theme.primary;
         return (control.hovered ? Theme.primary : Theme.textPrimary);
     }
@@ -82,7 +93,7 @@ Button {
         }
 
         border.color: control.variant === "outlined" ? (control.hovered ? Theme.primary : Theme.outlineVariant) : "transparent";
-        border.width: control.variant === "outlined" ? 1 : 0
+        border.width: control.activeFocus ? 2 : (control.variant === "outlined" ? 1 : 0)
 
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
         Behavior on border.color { ColorAnimation { duration: Theme.animFast } }

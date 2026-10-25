@@ -30,6 +30,8 @@
 #include <vorbisfile.h>
 #include <xiphcomment.h>
 #include <wavfile.h>
+#include <tpropertymap.h>
+#include <cmath>
 
 AudioPlayer::AudioPlayer(QObject *parent)
     : QObject(parent)
@@ -44,13 +46,41 @@ AudioPlayer::AudioPlayer(QObject *parent)
     const float savedVolume = settings.value(QStringLiteral("audio/volume"), 0.7f).toFloat();
     m_userVolume = qBound(0.0f, savedVolume, 1.0f);
     m_crossfadeMs = settings.value(QStringLiteral("audio/crossfadeMs"), 0).toInt();
-    m_audioOutput->setVolume(m_userVolume);
+    m_replayGainEnabled = settings.value(QStringLiteral("audio/replayGainEnabled"), true).toBool();
+    updateEffectiveVolume();
+
+    // Плавный таймер обновления прогресса для караоке и индикаторов (~30 кадров/с)
+    m_smoothPosTimer = new QTimer(this);
+    m_smoothPosTimer->setInterval(33);
+    connect(m_smoothPosTimer, &QTimer::timeout, this, [this]() {
+        if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState && duration() > 0) {
+            if (m_posElapsedTimer.isValid()) {
+                const qint64 elapsed = m_posElapsedTimer.elapsed();
+                if (elapsed > 0 && elapsed < 400) {
+                    const qint64 estimated = qBound<qint64>(0, m_lastReportedPos + elapsed, duration());
+                    emit positionChanged(estimated);
+                }
+            }
+        }
+    });
 
     // Отслеживание изменения состояния воспроизведения для фиксации реально сыгранного времени
     connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState state) {
         if (state == QMediaPlayer::PlayingState) {
+            m_consecutivePlaybackFailures = 0;
+            m_wasPlayingBeforeQuit = true;
             m_activePlayTimer.restart();
+            m_posElapsedTimer.restart();
+            if (m_player->position() > 0) {
+                m_lastReportedPos = m_player->position();
+            }
+            m_smoothPosTimer->start();
         } else {
+            if (state == QMediaPlayer::PausedState) {
+                m_wasPlayingBeforeQuit = false;
+            }
+            m_smoothPosTimer->stop();
+            m_posElapsedTimer.invalidate();
             if (m_activePlayTimer.isValid()) {
                 m_realListenedMs += m_activePlayTimer.elapsed();
                 m_activePlayTimer.invalidate();
@@ -61,21 +91,48 @@ AudioPlayer::AudioPlayer(QObject *parent)
 
     // Отслеживание прогресса воспроизведения
     connect(m_player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
+        if (m_pendingRestorePosition > 0) {
+            applyPendingRestorePosition();
+            return;
+        }
+        if (position > 0) {
+            m_lastReportedPos = position;
+        }
+        m_posElapsedTimer.restart();
         emit positionChanged(position);
     });
 
     // Отслеживание общей длительности трека
     connect(m_player, &QMediaPlayer::durationChanged, this, [this](qint64 duration) {
-        if (m_pendingRestorePosition > 0 && duration > 0) {
-            setPosition(m_pendingRestorePosition);
-            m_pendingRestorePosition = 0;
-        }
+        applyPendingRestorePosition();
         emit durationChanged(duration);
     });
 
-    // Отслеживание изменения громкости
-    connect(m_audioOutput, &QAudioOutput::volumeChanged, this, [this](float volume) {
-        emit volumeChanged(volume);
+    // Отслеживание возможности перемотки (для надежного восстановления сохраненной позиции)
+    connect(m_player, &QMediaPlayer::seekableChanged, this, [this](bool seekable) {
+        if (seekable) {
+            applyPendingRestorePosition();
+        }
+    });
+
+    // Громкость регулируется пользователем через setVolume;
+    // физический m_audioOutput содержит также динамический ReplayGain и предусиление.
+
+    // Обработка ошибок декодирования или воспроизведения аудиофайла
+    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error error, const QString &errorString) {
+        qWarning() << "QMediaPlayer error:" << error << errorString << "file:" << m_currentFilePath;
+
+        // Если плеер продолжает воспроизведение (FFmpeg восстановился после повреждённого пакета/фрейма),
+        // это некритическое предупреждение — не прерываем трек и не показываем ошибку
+        if (m_player->playbackState() == QMediaPlayer::PlayingState) {
+            return;
+        }
+
+        // Если медиафайл действительно не может воспроизводиться
+        if (m_player->mediaStatus() == QMediaPlayer::InvalidMedia
+            || m_player->playbackState() == QMediaPlayer::StoppedState) {
+            handlePlaybackFailure(m_currentFilePath, errorString);
+        }
     });
 
     // Связка с очередью воспроизведения PlaybackQueue
@@ -98,7 +155,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
         const QString filePath = item.value(QStringLiteral("filePath")).toString();
         if (!filePath.isEmpty()) {
             if (m_isRestoringSession) {
-                loadTrack(filePath, m_pendingRestorePosition, false);
+                loadTrack(filePath, m_pendingRestorePosition, m_pendingAutoPlay);
             } else {
                 openFile(QUrl::fromLocalFile(filePath));
             }
@@ -123,9 +180,23 @@ AudioPlayer::AudioPlayer(QObject *parent)
         }
     });
 
-    // Отслеживание окончания трека для автовоспроизведения / перемешивания и фиксации прослушивания
+    // Отслеживание окончания трека и готовности медиа для автовоспроизведения
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
-        if (status == QMediaPlayer::EndOfMedia) {
+        if (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::BufferedMedia) {
+            applyPendingRestorePosition();
+        } else if (status == QMediaPlayer::InvalidMedia) {
+            qWarning() << "QMediaPlayer::InvalidMedia for:" << m_currentFilePath;
+            m_pendingRestorePosition = 0;
+            m_pendingAutoPlay = false;
+            emit trackPlaybackError(m_currentFilePath, tr("Не удалось открыть аудиофайл"));
+            if (!m_playbackQueue.isEmpty()) {
+                QTimer::singleShot(500, this, [this]() {
+                    if (m_player && m_player->playbackState() == QMediaPlayer::StoppedState) {
+                        m_playbackQueue.playNext(true);
+                    }
+                });
+            }
+        } else if (status == QMediaPlayer::EndOfMedia) {
             flushCurrentPlaySession(false); // Завершено воспроизведением до конца
             emit trackFinished();
             if (!m_playbackQueue.isEmpty()) {
@@ -137,19 +208,31 @@ AudioPlayer::AudioPlayer(QObject *parent)
 
 AudioPlayer::~AudioPlayer()
 {
-    stop();
     saveSession();
+    stop();
     flushCurrentPlaySession(true);
 }
 
 bool AudioPlayer::isPlaying() const
 {
-    return m_player && m_player->playbackState() == QMediaPlayer::PlayingState;
+    return m_player && m_player->playbackState() == QMediaPlayer::PlayingState && !m_isFadingToPause;
 }
 
 qint64 AudioPlayer::position() const
 {
-    return m_player ? m_player->position() : 0;
+    if (!m_player) {
+        return 0;
+    }
+    if (m_pendingRestorePosition > 0) {
+        return m_pendingRestorePosition;
+    }
+    if (m_player->playbackState() == QMediaPlayer::PlayingState && m_posElapsedTimer.isValid()) {
+        const qint64 elapsed = m_posElapsedTimer.elapsed();
+        if (elapsed > 0 && elapsed < 400) {
+            return qBound<qint64>(0, m_lastReportedPos + elapsed, duration());
+        }
+    }
+    return m_player->position();
 }
 
 qint64 AudioPlayer::duration() const
@@ -162,7 +245,7 @@ qint64 AudioPlayer::duration() const
 
 float AudioPlayer::volume() const
 {
-    return m_audioOutput ? m_audioOutput->volume() : 0.0f;
+    return m_userVolume;
 }
 
 QString AudioPlayer::positionText() const
@@ -247,20 +330,15 @@ void AudioPlayer::clearQueue()
 
 void AudioPlayer::setQueue(const QVariantList &tracks, int startIndex)
 {
-    if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qMin(m_crossfadeMs, 300) : 120;
-        fadeVolume(0.0f, fadeTime, [this, tracks, startIndex]() {
-            m_playbackQueue.setTracks(tracks, startIndex);
-        });
-    } else {
-        m_playbackQueue.setTracks(tracks, startIndex);
-    }
+    m_isFadingToPause = false;
+    m_playbackQueue.setTracks(tracks, startIndex);
 }
 
 void AudioPlayer::playQueueIndex(int index)
 {
+    m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qMin(m_crossfadeMs, 300) : 120;
+        const int fadeTime = m_crossfadeMs > 0 ? qBound(200, m_crossfadeMs, 500) : 220;
         fadeVolume(0.0f, fadeTime, [this, index]() {
             m_playbackQueue.playDisplayIndex(index);
         });
@@ -279,8 +357,9 @@ void AudioPlayer::playNext()
     if (m_playbackQueue.isEmpty()) {
         return;
     }
+    m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? m_crossfadeMs : 150;
+        const int fadeTime = m_crossfadeMs > 0 ? qBound(200, m_crossfadeMs, 500) : 220;
         fadeVolume(0.0f, fadeTime, [this]() {
             m_playbackQueue.playNext(false);
         });
@@ -300,8 +379,9 @@ void AudioPlayer::playPrevious()
         return;
     }
 
+    m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? m_crossfadeMs : 150;
+        const int fadeTime = m_crossfadeMs > 0 ? qBound(200, m_crossfadeMs, 500) : 220;
         fadeVolume(0.0f, fadeTime, [this]() {
             m_playbackQueue.playPrevious();
         });
@@ -355,9 +435,48 @@ void AudioPlayer::openFile(const QUrl &fileUrl)
     loadTrack(localPath, 0, true);
 }
 
+void AudioPlayer::applyPendingRestorePosition()
+{
+    if (m_pendingRestorePosition <= 0 || !m_player) {
+        return;
+    }
+
+    const auto status = m_player->mediaStatus();
+    // В Qt 6 перемотка работает ТОЛЬКО тогда, когда медиапоток уже загружен декодером (LoadedMedia или BufferedMedia)
+    if (status != QMediaPlayer::LoadedMedia && status != QMediaPlayer::BufferedMedia) {
+        return;
+    }
+
+    if (!m_player->isSeekable()) {
+        return;
+    }
+
+    const qint64 targetPos = m_pendingRestorePosition;
+    m_pendingRestorePosition = 0;
+    m_lastReportedPos = targetPos;
+    m_player->setPosition(targetPos);
+    emit positionChanged(targetPos);
+    qInfo() << "[Session] Successfully restored track position to" << targetPos << "ms";
+
+    if (m_pendingAutoPlay) {
+        m_pendingAutoPlay = false;
+        // Задержка 80 мс для фиксации декодера на целевой секунде перед запуском звука
+        QTimer::singleShot(80, this, [this]() {
+            play();
+        });
+    }
+}
+
 void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, bool autoPlay)
 {
     if (localFilePath.isEmpty()) {
+        return;
+    }
+
+    // Проверяем существование аудиофайла перед загрузкой
+    if (!QFile::exists(localFilePath)) {
+        qWarning() << "AudioPlayer::loadTrack: file not found:" << localFilePath;
+        handlePlaybackFailure(localFilePath, tr("Файл не найден"));
         return;
     }
 
@@ -373,17 +492,38 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
     }
     emit currentFilePathChanged();
 
+    m_pendingRestorePosition = startPosition;
+    m_pendingAutoPlay = autoPlay;
+    if (startPosition > 0) {
+        m_lastReportedPos = startPosition;
+    }
+
     // 3. Передаём источник плееру
     m_player->setSource(QUrl::fromLocalFile(localFilePath));
 
     if (startPosition > 0) {
-        m_pendingRestorePosition = startPosition;
-    }
-
-    if (autoPlay) {
-        play();
-    } else {
+        // При восстановлении сохраненной позиции сначала переводим декодер в режим паузы,
+        // чтобы открыть медиапоток и спозиционировать его на нужной секунде без проигрывания с 00:00
         m_player->pause();
+        applyPendingRestorePosition();
+        if (autoPlay) {
+            // Страховочный запуск на случай отсутствия сигналов декодера
+            QTimer::singleShot(1500, this, [this]() {
+                if (m_pendingRestorePosition > 0) {
+                    applyPendingRestorePosition();
+                }
+                if (m_pendingAutoPlay) {
+                    m_pendingAutoPlay = false;
+                    play();
+                }
+            });
+        }
+    } else {
+        if (autoPlay) {
+            play();
+        } else {
+            m_player->pause();
+        }
     }
 }
 
@@ -393,6 +533,17 @@ void AudioPlayer::saveSession()
         return;
     }
 
+    qint64 curPos = position();
+    // Если плеер уже остановлен перед закрытием, сохраняем последнюю известную секунду
+    if (curPos <= 0 && m_lastReportedPos > 0) {
+        curPos = m_lastReportedPos;
+    }
+    if (curPos <= 0 && m_pendingRestorePosition > 0) {
+        curPos = m_pendingRestorePosition;
+    }
+
+    const bool wasPlaying = isPlaying() || m_wasPlayingBeforeQuit;
+
     // Сохраняем полную сессию в JSON-файл в каталоге данных приложения
     const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(appData);
@@ -400,7 +551,8 @@ void AudioPlayer::saveSession()
 
     QJsonObject rootObj;
     rootObj[QStringLiteral("lastFilePath")] = m_currentFilePath;
-    rootObj[QStringLiteral("lastPosition")] = position();
+    rootObj[QStringLiteral("lastPosition")] = curPos;
+    rootObj[QStringLiteral("wasPlaying")] = wasPlaying;
     rootObj[QStringLiteral("shuffle")] = m_playbackQueue.isShuffle();
     rootObj[QStringLiteral("repeatMode")] = static_cast<int>(m_playbackQueue.repeatMode());
     rootObj[QStringLiteral("queueIndex")] = m_playbackQueue.currentIndex();
@@ -428,7 +580,8 @@ void AudioPlayer::saveSession()
     // Дублируем базовые настройки в QSettings
     QSettings settings;
     settings.setValue(QStringLiteral("session/lastFilePath"), m_currentFilePath);
-    settings.setValue(QStringLiteral("session/lastPosition"), position());
+    settings.setValue(QStringLiteral("session/lastPosition"), curPos);
+    settings.setValue(QStringLiteral("session/wasPlaying"), wasPlaying);
     settings.setValue(QStringLiteral("session/shuffle"), m_playbackQueue.isShuffle());
     settings.setValue(QStringLiteral("session/repeatMode"), static_cast<int>(m_playbackQueue.repeatMode()));
     settings.setValue(QStringLiteral("session/queueIndex"), m_playbackQueue.currentIndex());
@@ -456,6 +609,10 @@ void AudioPlayer::restoreSession()
     const qint64 lastPos = rootObj.contains(QStringLiteral("lastPosition"))
         ? rootObj.value(QStringLiteral("lastPosition")).toVariant().toLongLong()
         : settings.value(QStringLiteral("session/lastPosition"), 0).toLongLong();
+    const bool wasPlaying = rootObj.contains(QStringLiteral("wasPlaying"))
+        ? rootObj.value(QStringLiteral("wasPlaying")).toBool()
+        : settings.value(QStringLiteral("session/wasPlaying"), true).toBool();
+    const bool autoResume = wasPlaying || (lastPos > 0);
     const bool shuffle = rootObj.contains(QStringLiteral("shuffle"))
         ? rootObj.value(QStringLiteral("shuffle")).toBool()
         : settings.value(QStringLiteral("session/shuffle"), false).toBool();
@@ -492,12 +649,26 @@ void AudioPlayer::restoreSession()
     if (!restoredQueue.isEmpty()) {
         m_isRestoringSession = true;
         m_pendingRestorePosition = lastPos;
+        m_pendingAutoPlay = autoResume;
+
+        // Если сохранен путь к файлу, проверяем соответствие индекса очереди
+        int targetIndex = queueIndex;
+        if (!lastFile.isEmpty()) {
+            for (int i = 0; i < restoredQueue.size(); ++i) {
+                const QString fp = restoredQueue.at(i).toMap().value(QStringLiteral("filePath")).toString();
+                if (fp == lastFile) {
+                    targetIndex = i;
+                    break;
+                }
+            }
+        }
+
         // Восстанавливаем сохранённый порядок, включая shuffle и точную позицию
-        m_playbackQueue.restoreTracks(restoredQueue, queueIndex, shuffle, shuffledIndices, shufflePos);
+        m_playbackQueue.restoreTracks(restoredQueue, targetIndex, shuffle, shuffledIndices, shufflePos);
         m_isRestoringSession = false;
     } else if (!lastFile.isEmpty() && QFile::exists(lastFile)) {
         m_playbackQueue.setShuffle(shuffle);
-        loadTrack(lastFile, lastPos, false);
+        loadTrack(lastFile, lastPos, autoResume);
     } else {
         m_playbackQueue.setShuffle(shuffle);
     }
@@ -639,6 +810,68 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
 
                 m_album = QString::fromStdWString(tag->album().toWString()).trimmed();
             }
+
+            // Извлечение метаданных нормализации громкости ReplayGain / EBU R128
+            m_hasReplayGain = false;
+            m_replayGainDb = 0.0;
+            m_replayGainFactor = 1.0f;
+
+            if (fileRef.file()) {
+                const TagLib::PropertyMap propMap = fileRef.file()->properties();
+
+                auto getPropStr = [&](const char *key) -> QString {
+                    if (propMap.contains(key) && !propMap[key].isEmpty()) {
+                        return QString::fromStdWString(propMap[key].front().toWString()).trimmed();
+                    }
+                    return QString();
+                };
+
+                QString gainStr = getPropStr("REPLAYGAIN_TRACK_GAIN");
+                if (gainStr.isEmpty()) {
+                    gainStr = getPropStr("R128_TRACK_GAIN");
+                }
+                if (gainStr.isEmpty()) {
+                    gainStr = getPropStr("REPLAYGAIN_ALBUM_GAIN");
+                }
+                if (gainStr.isEmpty()) {
+                    gainStr = getPropStr("R128_ALBUM_GAIN");
+                }
+
+                const QString peakStr = getPropStr("REPLAYGAIN_TRACK_PEAK").isEmpty()
+                    ? getPropStr("REPLAYGAIN_ALBUM_PEAK")
+                    : getPropStr("REPLAYGAIN_TRACK_PEAK");
+
+                if (!gainStr.isEmpty()) {
+                    QString clean = gainStr;
+                    clean.remove(QStringLiteral("dB"), Qt::CaseInsensitive);
+                    clean = clean.trimmed();
+                    bool ok = false;
+                    double dbVal = clean.toDouble(&ok);
+                    if (ok) {
+                        // Преобразование формата Q7.8 для R128 целых чисел (например -256)
+                        if (std::abs(dbVal) > 40.0 && !clean.contains(QLatin1Char('.'))) {
+                            dbVal = dbVal / 256.0;
+                        }
+
+                        m_hasReplayGain = true;
+                        m_replayGainDb = dbVal;
+
+                        // Коэффициент усиления ReplayGain: 10^(dB / 20)
+                        double factor = std::pow(10.0, dbVal / 20.0);
+
+                        // Защита от клиппинга (Anti-clipping protection)
+                        bool peakOk = false;
+                        const double peakVal = peakStr.trimmed().toDouble(&peakOk);
+                        if (peakOk && peakVal > 0.0) {
+                            if (factor * peakVal > 1.0) {
+                                factor = 1.0 / peakVal;
+                            }
+                        }
+
+                        m_replayGainFactor = static_cast<float>(qBound(0.1, factor, 3.16));
+                    }
+                }
+            }
         }
     }
 
@@ -742,13 +975,22 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     rec.mtime = fileInfo.lastModified().toMSecsSinceEpoch();
     rec.coverCachePath = coverCachePath;
 
-    DatabaseManager::instance().insertOrUpdateTrack(rec);
+    // Записываем в базу данных только если трека там ещё нет (например, перетаскивание из Проводника),
+    // не оповещая всю БД через databaseUpdated, чтобы не сбрасывать позицию скролла в ListView
+    if (dbTrack.id <= 0) {
+        DatabaseManager::instance().insertOrUpdateTracksBatch({rec}, false);
+        const TrackRecord updated = DatabaseManager::instance().getTrackByPath(localFilePath);
+        m_currentTrackId = updated.id;
+        emit currentTrackIdChanged();
+    }
 
     emit trackTitleChanged();
     emit artistChanged();
     emit albumChanged();
     emit coverArtUrlChanged();
     emit hasCoverChanged();
+    emit replayGainChanged();
+    updateEffectiveVolume();
 }
 
 void AudioPlayer::setCoverArt(const QByteArray &data, QString mimeType)
@@ -804,7 +1046,12 @@ void AudioPlayer::fadeVolume(float targetVolume, int durationMs, std::function<v
     m_fadeAnim.setStartValue(m_audioOutput->volume());
     m_fadeAnim.setEndValue(targetVolume);
     m_fadeAnim.setDuration(durationMs);
-    m_fadeAnim.setEasingCurve(QEasingCurve::InOutQuad);
+    // Для плавного затухания используем InQuad, для мягкого нарастания без щелчка — OutQuad
+    if (targetVolume < m_audioOutput->volume()) {
+        m_fadeAnim.setEasingCurve(QEasingCurve::InQuad);
+    } else {
+        m_fadeAnim.setEasingCurve(QEasingCurve::OutQuad);
+    }
 
     connect(&m_fadeAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant &val) {
         if (m_audioOutput) {
@@ -823,41 +1070,98 @@ void AudioPlayer::fadeVolume(float targetVolume, int durationMs, std::function<v
 
 void AudioPlayer::play()
 {
-    if (m_player) {
-        if (m_player->playbackState() != QMediaPlayer::PlayingState) {
-            m_fadeAnim.stop();
-            if (m_audioOutput) {
-                m_audioOutput->setVolume(0.0f);
-            }
-            m_player->play();
-            fadeVolume(m_userVolume, m_crossfadeMs > 0 ? m_crossfadeMs : 180);
-        } else {
-            // Если плеер уже воспроизводит (например, переключен трек), восстанавливаем громкость
-            fadeVolume(m_userVolume, m_crossfadeMs > 0 ? m_crossfadeMs : 180);
-        }
+    if (!m_player) {
+        return;
     }
+
+    m_isFadingToPause = false;
+    const float target = effectiveVolume();
+    const int fadeTime = m_crossfadeMs > 0 ? qBound(200, m_crossfadeMs, 500) : 250;
+
+    // Всегда стартуем воспроизведение с нулевой громкости для мягкого, бесшовного нарастания звука
+    if (m_player->playbackState() != QMediaPlayer::PlayingState) {
+        m_fadeAnim.stop();
+        if (m_audioOutput) {
+            m_audioOutput->setVolume(0.0f);
+        }
+        m_player->play();
+        fadeVolume(target, fadeTime);
+    } else {
+        // При смене трека на лету или отмене затухания паузы
+        m_player->play();
+        fadeVolume(target, fadeTime);
+    }
+    emit isPlayingChanged();
 }
 
 void AudioPlayer::stop()
 {
-    m_fadeAnim.stop();
-    m_fadeAnim.disconnect();
-    if (m_player) {
-        m_player->stop();
+    m_isFadingToPause = false;
+    if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
+        fadeVolume(0.0f, 200, [this]() {
+            if (m_player) {
+                m_player->stop();
+            }
+            m_fadeAnim.stop();
+            m_fadeAnim.disconnect();
+            emit isPlayingChanged();
+        });
+    } else {
+        m_fadeAnim.stop();
+        m_fadeAnim.disconnect();
+        if (m_player) {
+            m_player->stop();
+        }
+        emit isPlayingChanged();
     }
+}
+
+void AudioPlayer::handlePlaybackFailure(const QString &filePath, const QString &errorString)
+{
+    m_pendingRestorePosition = 0;
+    m_pendingAutoPlay = false;
+    emit trackPlaybackError(filePath, errorString.isEmpty() ? tr("Не удалось воспроизвести файл") : errorString);
+
+    if (m_playbackQueue.isEmpty()) {
+        return;
+    }
+
+    m_consecutivePlaybackFailures++;
+    if (m_consecutivePlaybackFailures >= m_playbackQueue.count()) {
+        qWarning() << "Все треки в очереди завершились ошибкой. Остановка воспроизведения во избежание зацикливания.";
+        m_consecutivePlaybackFailures = 0;
+        stop();
+        return;
+    }
+
+    const int currentIdx = m_playbackQueue.currentIndex();
+    QTimer::singleShot(250, this, [this, currentIdx]() {
+        if (m_player && m_player->playbackState() == QMediaPlayer::StoppedState) {
+            if (m_playbackQueue.currentIndex() == currentIdx) {
+                m_playbackQueue.playNext(true);
+            }
+        }
+    });
 }
 
 void AudioPlayer::pause()
 {
-    if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qMin(m_crossfadeMs, 400) : 150;
+    if (!m_player) {
+        return;
+    }
+
+    if (m_player->playbackState() == QMediaPlayer::PlayingState && !m_isFadingToPause) {
+        m_isFadingToPause = true;
+        emit isPlayingChanged(); // Мгновенный отклик иконки кнопки в интерфейсе (пауза)
+
+        const int fadeTime = m_crossfadeMs > 0 ? qBound(200, m_crossfadeMs, 500) : 250;
         fadeVolume(0.0f, fadeTime, [this]() {
-            if (m_player) {
+            if (m_player && m_isFadingToPause) {
                 m_player->pause();
-                if (m_audioOutput) {
-                    m_audioOutput->setVolume(m_userVolume);
-                }
+                // Не восстанавливаем здесь громкость, чтобы не провоцировать щелчок оставшихся сэмплов в аппаратном буфере
             }
+            m_isFadingToPause = false;
+            emit isPlayingChanged();
         });
     }
 }
@@ -865,6 +1169,13 @@ void AudioPlayer::pause()
 void AudioPlayer::togglePlayPause()
 {
     if (!m_player) {
+        return;
+    }
+
+    if (m_isFadingToPause) {
+        // Если пользователь нажал воспроизведение в момент затухания в паузу — отменяем паузу и нарастаем звук обратно
+        m_isFadingToPause = false;
+        play();
         return;
     }
 
@@ -878,6 +1189,10 @@ void AudioPlayer::togglePlayPause()
 void AudioPlayer::setPosition(qint64 position)
 {
     if (m_player && m_player->isSeekable()) {
+        m_lastReportedPos = position;
+        if (m_posElapsedTimer.isValid()) {
+            m_posElapsedTimer.restart();
+        }
         // При перемотке фиксируем уже сыгранное время, чтобы скачок позиции не искажал замер
         if (m_activePlayTimer.isValid()) {
             m_realListenedMs += m_activePlayTimer.restart();
@@ -953,6 +1268,42 @@ void AudioPlayer::setTrackRating(int trackId, int rating)
     DatabaseManager::instance().setTrackRating(trackId, rating);
 }
 
+void AudioPlayer::setTrackRating(const QString &filePath, int rating)
+{
+    if (filePath.trimmed().isEmpty()) {
+        return;
+    }
+    const TrackRecord tr = DatabaseManager::instance().getTrackByPath(filePath);
+    if (tr.id > 0) {
+        DatabaseManager::instance().setTrackRating(tr.id, rating);
+    }
+}
+
+void AudioPlayer::updateEffectiveVolume()
+{
+    if (!m_audioOutput) {
+        return;
+    }
+    m_audioOutput->setVolume(effectiveVolume());
+}
+
+float AudioPlayer::effectiveVolume() const
+{
+    const float gain = m_replayGainEnabled ? m_replayGainFactor : 1.0f;
+    return qBound(0.0f, m_userVolume * m_preampFactor * gain, 1.0f);
+}
+
+void AudioPlayer::setReplayGainEnabled(bool enabled)
+{
+    if (m_replayGainEnabled != enabled) {
+        m_replayGainEnabled = enabled;
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/replayGainEnabled"), enabled);
+        emit replayGainEnabledChanged();
+        updateEffectiveVolume();
+    }
+}
+
 void AudioPlayer::setVolume(float volume)
 {
     if (!m_audioOutput) {
@@ -960,21 +1311,24 @@ void AudioPlayer::setVolume(float volume)
     }
 
     const float clampedVolume = qBound(0.0f, volume, 1.0f);
-    m_userVolume = clampedVolume;
-    m_fadeAnim.stop();
-    m_audioOutput->setVolume(qBound(0.0f, clampedVolume * m_preampFactor, 1.0f));
+    if (!qFuzzyCompare(m_userVolume, clampedVolume)) {
+        m_userVolume = clampedVolume;
+        if (!m_isFadingToPause && m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
+            m_fadeAnim.stop();
+            updateEffectiveVolume();
+        }
+        emit volumeChanged(m_userVolume);
 
-    // Сохраняем громкость в настройки приложения
-    QSettings settings;
-    settings.setValue(QStringLiteral("audio/volume"), clampedVolume);
+        // Сохраняем громкость в настройки приложения
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/volume"), clampedVolume);
+    }
 }
 
 void AudioPlayer::setPreampFactor(float factor)
 {
     m_preampFactor = qBound(0.1f, factor, 2.5f);
-    if (m_audioOutput) {
-        m_audioOutput->setVolume(qBound(0.0f, m_userVolume * m_preampFactor, 1.0f));
-    }
+    updateEffectiveVolume();
 }
 
 QString AudioPlayer::formatTime(qint64 milliseconds) const
@@ -1000,10 +1354,10 @@ QString AudioPlayer::formatTime(qint64 milliseconds) const
         .arg(seconds, 2, 10, QChar('0'));
 }
 
-void AudioPlayer::handleDroppedUrls(const QList<QUrl> &urls)
+int AudioPlayer::handleDroppedUrls(const QList<QUrl> &urls, bool appendOnly)
 {
     if (urls.isEmpty()) {
-        return;
+        return 0;
     }
 
     const QStringList supportedExts = {
@@ -1043,7 +1397,7 @@ void AudioPlayer::handleDroppedUrls(const QList<QUrl> &urls)
     }
 
     if (filesToPlay.isEmpty()) {
-        return;
+        return 0;
     }
 
     // Формируем список треков для очереди
@@ -1093,8 +1447,21 @@ void AudioPlayer::handleDroppedUrls(const QList<QUrl> &urls)
         queueTracks.append(item);
     }
 
-    // Запускаем воспроизведение первого перетащенного трека и устанавливаем всю очередь
-    setQueue(queueTracks, 0);
+    const int totalCount = queueTracks.size();
+
+    if (appendOnly && !m_playbackQueue.isEmpty()) {
+        const int prevCount = m_playbackQueue.count();
+        for (const QVariant &item : queueTracks) {
+            m_playbackQueue.addTrack(item.toMap());
+        }
+        if (!isPlaying()) {
+            playQueueIndex(prevCount);
+        }
+    } else {
+        setQueue(queueTracks, 0);
+    }
+
+    return totalCount;
 }
 
 void AudioPlayer::playNextInQueue(const QVariantMap &track)

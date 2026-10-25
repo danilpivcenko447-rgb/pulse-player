@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import MusicPlayer
 
 Control {
@@ -14,51 +13,78 @@ Control {
     signal clicked()
     signal closeClicked()
 
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: text
+    Accessible.checkable: true
+    Accessible.checked: checked
+    Accessible.onPressAction: clicked()
+    Keys.onReturnPressed: clicked()
+    Keys.onSpacePressed: clicked()
     implicitHeight: 32
-    implicitWidth: chipRow.implicitWidth + 24
+    implicitWidth: Math.max(48, chipRow.width + 24)
+    padding: 0
+    topPadding: 0
+    bottomPadding: 0
+    leftPadding: 0
+    rightPadding: 0
 
-    scale: chipMouse.pressed ? 0.96 : (chipMouse.containsMouse ? 1.02 : 1.0)
-    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuad } }
+    scale: chipMouse.pressed ? 0.96 : (chipMouse.containsMouse ? 1.01 : 1.0)
+    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-    contentItem: RowLayout {
-        id: chipRow
-        spacing: 6
-        anchors.centerIn: parent
+    contentItem: Item {
+        Row {
+            id: chipRow
+            anchors.centerIn: parent
+            spacing: 6
 
-        Icon {
-            name: control.iconName
-            size: 16
-            color: control.checked ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
-            visible: control.iconName !== ""
-        }
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: control.iconName
+                size: 16
+                color: control.checked ? (Theme.isDark ? "#FFFFFF" : Theme.textPrimary) : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                visible: control.iconName !== ""
+            }
 
-        Text {
-            text: control.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontCaption
-            font.bold: control.checked
-            color: control.checked ? Theme.onSecondaryContainer : Theme.onSurface
-            verticalAlignment: Text.AlignVCenter
-        }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: control.text
+                font.family: Theme.fontFamily
+                font.pixelSize: 12
+                font.weight: control.checked ? Font.DemiBold : Font.Normal
+                renderType: Text.NativeRendering
+                color: control.checked ? (Theme.isDark ? "#FFFFFF" : Theme.textPrimary) : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
 
-        Icon {
-            name: "close"
-            size: 14
-            color: control.checked ? Theme.onSecondaryContainer : Theme.textTertiary
-            visible: control.closable
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "close"
+                size: 14
+                color: control.checked ? (Theme.isDark ? "#FFFFFF" : Theme.textPrimary) : Theme.textTertiary
+                visible: control.closable
 
-            MouseArea {
-                anchors.fill: parent
-                onClicked: control.closeClicked()
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: control.closeClicked()
+                }
             }
         }
     }
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: control.checked ? Theme.secondaryContainer : (chipMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
+        color: control.checked
+            ? (Theme.isDark ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.30) : Theme.primaryContainer)
+            : (chipMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
+        border.color: control.checked
+            ? Theme.primary
+            : (chipMouse.containsMouse ? Theme.outline : Theme.outlineVariant)
+        border.width: 1
 
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
+        Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
     }
 
     MouseArea {

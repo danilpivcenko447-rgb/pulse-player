@@ -32,6 +32,18 @@ QVariant FolderModel::data(const QModelIndex &index, int role) const
         return f.path;
     case DisplayNameRole:
         return QFileInfo(f.path).fileName().isEmpty() ? f.path : QFileInfo(f.path).fileName();
+    case AvailableRole:
+        return QFileInfo::exists(f.path);
+    case TrackCountRole: {
+        QSqlDatabase db = DatabaseManager::instance().getDatabase();
+        QSqlQuery q(db);
+        q.prepare(QStringLiteral("SELECT COUNT(*) FROM tracks WHERE file_path LIKE :prefix;"));
+        q.bindValue(QStringLiteral(":prefix"), f.path + QStringLiteral("/%"));
+        if (q.exec() && q.next()) {
+            return q.value(0).toInt();
+        }
+        return 0;
+    }
     default:
         return QVariant();
     }
@@ -42,7 +54,9 @@ QHash<int, QByteArray> FolderModel::roleNames() const
     static const QHash<int, QByteArray> roles = {
         { IdRole, "id" },
         { PathRole, "path" },
-        { DisplayNameRole, "displayName" }
+        { DisplayNameRole, "displayName" },
+        { AvailableRole, "available" },
+        { TrackCountRole, "trackCount" }
     };
     return roles;
 }

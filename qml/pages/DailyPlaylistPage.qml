@@ -112,7 +112,7 @@ Item {
                         }
 
                         Text {
-                            text: qsTr("%1 треков • %2 • Собрано по вашим предпочтениям").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
+                            text: Theme.tracks(playlistManager.dailyTrackCount) + qsTr(" • %2 • Собрано по вашим предпочтениям").arg(playlistManager.dailyDurationFormatted)
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textSecondary
                             elide: Text.ElideRight
@@ -130,6 +130,7 @@ Item {
                         variant: "filled"
                         iconName: "play_arrow"
                         text: qsTr("Слушать всё")
+                        enabled: playlistManager.dailyTrackCount > 0
                         onClicked: playlistManager.playDailyPlaylist(player)
                     }
 
@@ -137,6 +138,7 @@ Item {
                         variant: "tonal"
                         iconName: "shuffle"
                         text: qsTr("Перемешать")
+                        enabled: playlistManager.dailyTrackCount > 0
                         onClicked: playlistManager.shuffleDailyPlaylist(player)
                     }
 
@@ -199,7 +201,7 @@ Item {
             reuseItems: true
 
             ScrollBar.vertical: ScrollBar {
-                active: dailyListView.moving || dailyListView.hovered
+                active: dailyListView.moving || hovered
             }
 
             delegate: TrackRow {

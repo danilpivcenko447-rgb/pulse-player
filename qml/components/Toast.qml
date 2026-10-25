@@ -46,7 +46,7 @@ Rectangle {
             text: root.message
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
-            color: Theme.onSurface
+            color: Theme.foreground
             elide: Text.ElideRight
         }
 

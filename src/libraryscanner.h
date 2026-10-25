@@ -62,6 +62,7 @@ public:
 public slots:
     void addFolder(const QUrl &folderUrl);
     void removeFolder(int folderId);
+    void rescanFolder(const QString &folderPath);
     void rescanAll();
     void cancel();
 

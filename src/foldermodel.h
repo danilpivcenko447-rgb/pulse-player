@@ -18,7 +18,9 @@ public:
     enum FolderRoles {
         IdRole = Qt::UserRole + 1,
         PathRole,
-        DisplayNameRole
+        DisplayNameRole,
+        AvailableRole,
+        TrackCountRole
     };
     Q_ENUM(FolderRoles)
 

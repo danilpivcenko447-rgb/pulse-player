@@ -4,64 +4,52 @@ import MusicPlayer
 
 QtObject {
     id: theme
-
-    // ================== НАСТРОЙКИ И СОСТОЯНИЕ ТЕМЫ ==================
-    // Режим темы: "dark", "light" или "system"
     property string themeMode: PaletteExtractor.themeMode
-    onThemeModeChanged: {
-        if (PaletteExtractor.themeMode !== themeMode) {
-            PaletteExtractor.themeMode = themeMode;
-        }
-    }
-
-    // Включена ли динамическая адаптация палитры под обложку альбома
+    onThemeModeChanged: { if (PaletteExtractor.themeMode !== themeMode) PaletteExtractor.themeMode = themeMode; }
     property bool dynamicColors: PaletteExtractor.dynamicColors
-    onDynamicColorsChanged: {
-        if (PaletteExtractor.dynamicColors !== dynamicColors) {
-            PaletteExtractor.dynamicColors = dynamicColors;
-        }
-    }
-
-    // Итоговое состояние: темная ли тема сейчас активна
-    readonly property bool isDark: PaletteExtractor.effectiveIsDark
+    onDynamicColorsChanged: { if (PaletteExtractor.dynamicColors !== dynamicColors) PaletteExtractor.dynamicColors = dynamicColors; }
+    property Item backdropItem: null
+    readonly property bool liquidGlass: AppearanceSettings.visualStyle === "liquid"
+    readonly property bool minimal: AppearanceSettings.visualStyle === "minimal"
+    readonly property bool animationsEnabled: AppearanceSettings.animationsEnabled
+    readonly property bool ambientMotion: animationsEnabled && AppearanceSettings.ambientMotion && liquidGlass
     readonly property bool systemIsDark: PaletteExtractor.systemIsDark
-
-    // ================== ДИЗАЙН-ТОКЕНЫ MATERIAL 3 ==================
-    // Анимация плавной смены цветов выполняется в C++ через PaletteExtractor (350 мс, OutCubic)
-    readonly property color primary: PaletteExtractor.primary
-    readonly property color onPrimary: PaletteExtractor.onPrimary
-    readonly property color primaryContainer: PaletteExtractor.primaryContainer
-    readonly property color onPrimaryContainer: isDark
-        ? ((PaletteExtractor.onPrimaryContainer.r + PaletteExtractor.onPrimaryContainer.g + PaletteExtractor.onPrimaryContainer.b) < 1.5 ? "#FFDBCF" : PaletteExtractor.onPrimaryContainer)
-        : PaletteExtractor.onPrimaryContainer
-
-    readonly property color secondary: PaletteExtractor.secondary
-    readonly property color secondaryContainer: PaletteExtractor.secondaryContainer
-    readonly property color onSecondaryContainer: isDark
-        ? ((PaletteExtractor.onSecondaryContainer.r + PaletteExtractor.onSecondaryContainer.g + PaletteExtractor.onSecondaryContainer.b) < 1.5 ? "#E8DEF8" : PaletteExtractor.onSecondaryContainer)
-        : PaletteExtractor.onSecondaryContainer
-
-    readonly property color tertiary: PaletteExtractor.tertiary
-
-    readonly property color surface: PaletteExtractor.surface
-    readonly property color surfaceContainerLow: PaletteExtractor.surfaceContainerLow
-    readonly property color surfaceContainer: PaletteExtractor.surfaceContainer
-    readonly property color surfaceContainerHigh: PaletteExtractor.surfaceContainerHigh
-    readonly property color surfaceContainerHighest: PaletteExtractor.surfaceContainerHighest
-
-    // Текстовые роли (onSurface) с высоким контрастом и гарантией читаемости:
-    readonly property color onSurface: isDark
-        ? ((PaletteExtractor.onSurface.r + PaletteExtractor.onSurface.g + PaletteExtractor.onSurface.b) < 1.6 ? "#F2EFF4" : PaletteExtractor.onSurface)
-        : ((PaletteExtractor.onSurface.r + PaletteExtractor.onSurface.g + PaletteExtractor.onSurface.b) > 1.8 ? "#1C1B1F" : PaletteExtractor.onSurface)
-
-    readonly property color onSurfaceVariant: isDark
-        ? ((PaletteExtractor.onSurfaceVariant.r + PaletteExtractor.onSurfaceVariant.g + PaletteExtractor.onSurfaceVariant.b) < 1.3 ? "#C9C5D0" : PaletteExtractor.onSurfaceVariant)
-        : ((PaletteExtractor.onSurfaceVariant.r + PaletteExtractor.onSurfaceVariant.g + PaletteExtractor.onSurfaceVariant.b) > 2.0 ? "#49454E" : PaletteExtractor.onSurfaceVariant)
-
-    readonly property color outline: PaletteExtractor.outline
-    readonly property color outlineVariant: PaletteExtractor.outlineVariant
-
-    // ================== СОВМЕСТИМОСТЬ С СУЩЕСТВУЮЩИМИ КОМПОНЕНТАМИ ==================
+    readonly property color manualBackground: PaletteExtractor.effectiveIsDark ? AppearanceSettings.darkBackground : AppearanceSettings.lightBackground
+    readonly property bool isDark: dynamicColors ? PaletteExtractor.effectiveIsDark : luminance(manualBackground) < 0.35
+    function mix(a, b, amount) { return Qt.rgba(a.r*(1-amount)+b.r*amount, a.g*(1-amount)+b.g*amount, a.b*(1-amount)+b.b*amount, 1); }
+    function alpha(color, amount) { return Qt.rgba(color.r, color.g, color.b, amount); }
+    function luminance(color) {
+        function channel(v) { return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); }
+        return 0.2126*channel(color.r)+0.7152*channel(color.g)+0.0722*channel(color.b);
+    }
+    // Контрастный текст подбирается и для крайних пользовательских цветов.
+    function contrastText(background) { return luminance(background) > 0.179 ? Qt.rgba(0.063, 0.063, 0.078, 1) : Qt.rgba(1, 1, 1, 1); }
+    function duration(ms) { return animationsEnabled ? Math.round(ms / AppearanceSettings.animationSpeed) : 0; }
+    function countLabel(n, one, few, many) {
+        const v = Math.abs(n), tens = v % 100, units = v % 10;
+        return n + " " + (tens >= 11 && tens <= 14 ? many : (units === 1 ? one : (units >= 2 && units <= 4 ? few : many)));
+    }
+    function tracks(n) { return countLabel(n, qsTr("трек"), qsTr("трека"), qsTr("треков")); }
+    function albums(n) { return countLabel(n, qsTr("альбом"), qsTr("альбома"), qsTr("альбомов")); }
+    function artists(n) { return countLabel(n, qsTr("исполнитель"), qsTr("исполнителя"), qsTr("исполнителей")); }
+    readonly property color primary: dynamicColors ? PaletteExtractor.primary : AppearanceSettings.accent
+    readonly property color primaryText: contrastText(primary)
+    readonly property color primaryContainer: dynamicColors ? PaletteExtractor.primaryContainer : mix(surface, primary, isDark ? 0.24 : 0.42)
+    readonly property color primaryContainerText: contrastText(primaryContainer)
+    readonly property color secondary: dynamicColors ? PaletteExtractor.secondary : AppearanceSettings.companion
+    readonly property color secondaryContainer: dynamicColors ? PaletteExtractor.secondaryContainer : mix(surface, secondary, isDark ? 0.2 : 0.4)
+    readonly property color secondaryContainerText: contrastText(secondaryContainer)
+    readonly property color tertiary: dynamicColors ? PaletteExtractor.tertiary : mix(primary, secondary, 0.5)
+    readonly property color surface: dynamicColors ? PaletteExtractor.surface : manualBackground
+    readonly property color surfaceContainerLow: dynamicColors ? PaletteExtractor.surfaceContainerLow : mix(surface, isDark ? Qt.color("white") : Qt.color("black"), isDark ? 0.035 : 0.012)
+    readonly property color surfaceContainer: dynamicColors ? PaletteExtractor.surfaceContainer : mix(surface, isDark ? Qt.color("white") : Qt.color("black"), isDark ? 0.06 : 0.025)
+    readonly property color surfaceContainerHigh: dynamicColors ? PaletteExtractor.surfaceContainerHigh : mix(surface, isDark ? Qt.color("white") : Qt.color("black"), isDark ? 0.09 : 0.045)
+    readonly property color surfaceContainerHighest: dynamicColors ? PaletteExtractor.surfaceContainerHighest : mix(surface, isDark ? Qt.color("white") : Qt.color("black"), isDark ? 0.14 : 0.075)
+    readonly property color foreground: contrastText(surface)
+    readonly property color mutedText: mix(surface, foreground, isDark ? 0.74 : 0.8)
+    readonly property color outline: mix(surface, foreground, 0.48)
+    readonly property color outlineVariant: mix(surface, foreground, isDark ? 0.15 : 0.12)
+    readonly property color glassBorder: alpha(foreground, isDark ? 0.14 : 0.16)
     readonly property color background: surface
     readonly property color card: surfaceContainer
     readonly property color cardBorder: outlineVariant
@@ -72,41 +60,27 @@ QtObject {
     readonly property color surfaceHover: surfaceContainerHighest
     readonly property color surfaceActive: primaryContainer
     readonly property color sliderGroove: surfaceContainerHighest
-
     readonly property color accent: primary
-    readonly property color accentHover: Qt.lighter(primary, 1.15)
-    readonly property color accentPressed: Qt.darker(primary, 1.25)
+    readonly property color accentHover: mix(primary, Qt.color("white"), 0.1)
+    readonly property color accentPressed: mix(primary, Qt.color("black"), 0.12)
     readonly property color accentDim: primaryContainer
-
-    // Текст на акцентных элементах (например, на круглой кнопке Play)
-    readonly property color textOnAccent: onPrimary
-    readonly property color onAccent: onPrimary
-
-    // Текстовые цвета разного уровня контраста с гарантией читаемости:
-    readonly property color textPrimary: isDark ? "#F2EFF4" : "#1C1B1F"
-    readonly property color textSecondary: isDark ? "#C9C5D0" : "#49454E"
-    readonly property color textTertiary: isDark ? "#94909C" : "#7A757F"
-
-    // ================== РАДИУСЫ СКРУГЛЕНИЯ (MATERIAL 3 EXPRESSIVE) ==================
-    readonly property real radiusSmall: 8
-    readonly property real radiusMedium: 12
-    readonly property real radiusLarge: 16
-    readonly property real radiusCard: 24
+    readonly property color textOnAccent: primaryText
+    readonly property color accentText: primaryText
+    readonly property color textPrimary: foreground
+    readonly property color textSecondary: mutedText
+    readonly property color textTertiary: mix(surface, foreground, isDark ? 0.62 : 0.68)
+    readonly property real radiusSmall: minimal ? 5 : 8
+    readonly property real radiusMedium: minimal ? 8 : 14
+    readonly property real radiusLarge: minimal ? 12 : 20
+    readonly property real radiusCard: minimal ? 12 : (liquidGlass ? 28 : 24)
     readonly property real radiusPill: 999
-
-    // ================== ДЛИТЕЛЬНОСТИ АНИМАЦИЙ ==================
-    readonly property int animFast: 150
-    readonly property int animNormal: 250
-    readonly property int animSlow: 400
-
-    // ================== ШРИФТЫ ==================
-    // Единый интерфейсный шрифт для всех элементов (заголовков, треков, кнопок и метаданных)
-    readonly property string fontFamily: "Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, sans-serif"
+    readonly property int animFast: duration(150)
+    readonly property int animNormal: duration(280)
+    readonly property int animSlow: duration(440)
+    readonly property string fontFamily: "Segoe UI"
     readonly property string fontDisplay: fontFamily
     readonly property string fontBodyFamily: fontFamily
-
-    // ================== РАЗМЕРЫ ШРИФТОВ ==================
-    readonly property int fontCaption: 11
+    readonly property int fontCaption: 12
     readonly property int fontBody: 13
     readonly property int fontSubtitle: 15
     readonly property int fontTitle: 18

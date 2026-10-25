@@ -18,6 +18,10 @@ ScrollView {
 
     contentWidth: availableWidth
     clip: true
+    topPadding: 16
+    bottomPadding: 16
+    leftPadding: 16
+    rightPadding: 16
 
     ColumnLayout {
         width: root.availableWidth
@@ -131,21 +135,28 @@ ScrollView {
                     }
 
                     Text {
-                        text: qsTr("%1 треков • %2 • Персональная подборка").arg(playlistManager.dailyTrackCount).arg(playlistManager.dailyDurationFormatted)
+                        text: Theme.tracks(playlistManager.dailyTrackCount) + qsTr(" • %2 • Персональная подборка").arg(playlistManager.dailyDurationFormatted)
                         font.pixelSize: Theme.fontCaption
                         color: Theme.textSecondary
                         elide: Text.ElideRight
                     }
                 }
 
-                // Кнопки управления
+                // Распорка для выравнивания кнопок точно по правому краю карточки
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                // Кнопки управления (прижаты к правому краю карточки)
                 RowLayout {
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                     spacing: 8
 
                     ExpressiveButton {
                         variant: "filled"
                         iconName: "play_arrow"
                         text: qsTr("Слушать")
+                        enabled: playlistManager.dailyTrackCount > 0
                         onClicked: playlistManager.playDailyPlaylist(player)
                     }
 
@@ -153,6 +164,7 @@ ScrollView {
                         variant: "tonal"
                         iconName: "shuffle"
                         text: qsTr("Перемешать")
+                        enabled: playlistManager.dailyTrackCount > 0
                         onClicked: playlistManager.shuffleDailyPlaylist(player)
                     }
                 }
@@ -201,7 +213,7 @@ ScrollView {
                                 anchors.centerIn: parent
                                 name: "music_note"
                                 size: 24
-                                color: Theme.onPrimaryContainer
+                                color: Theme.primaryContainerText
                             }
                         }
 
@@ -218,7 +230,7 @@ ScrollView {
                                 Layout.fillWidth: true
                             }
                             Text {
-                                text: qsTr("%1 треков").arg(trackModel.count)
+                                text: Theme.tracks(trackModel.count)
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
                                 elide: Text.ElideRight
@@ -257,7 +269,7 @@ ScrollView {
                                 anchors.centerIn: parent
                                 name: "shuffle"
                                 size: 24
-                                color: Theme.onSecondaryContainer
+                                color: Theme.secondaryContainerText
                             }
                         }
 
@@ -471,7 +483,7 @@ ScrollView {
                             anchors.centerIn: parent
                             name: (player && player.isPlaying) ? "pause" : "play_arrow"
                             size: 24
-                            color: Theme.onPrimary
+                            color: Theme.primaryText
                         }
                     }
                 }
