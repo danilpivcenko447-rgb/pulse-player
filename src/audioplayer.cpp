@@ -1029,6 +1029,8 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     emit coverArtUrlChanged();
     emit hasCoverChanged();
     emit replayGainChanged();
+    emit durationChanged(duration());
+    emit positionChanged(position());
     updateEffectiveVolume();
 }
 
@@ -2123,6 +2125,10 @@ void AudioPlayer::setupActivePlayerConnections()
             }
         }
     }));
+
+    // Синхронизируем длительность и позицию нового активного плеера с UI
+    emit durationChanged(duration());
+    emit positionChanged(position());
 }
 
 void AudioPlayer::preloadNextTrack()
@@ -2204,6 +2210,8 @@ void AudioPlayer::performCrossfadeHandoff()
     readMetadata(m_standbyFilePath);
     m_currentFilePath = m_standbyFilePath;
     emit currentFilePathChanged();
+    emit durationChanged(duration());
+    emit positionChanged(position());
 
     m_playbackQueue.playNext(true);
     m_isTransitionHandoff = false;
@@ -2267,6 +2275,8 @@ void AudioPlayer::performGaplessTransition()
     readMetadata(m_standbyFilePath);
     m_currentFilePath = m_standbyFilePath;
     emit currentFilePathChanged();
+    emit durationChanged(duration());
+    emit positionChanged(position());
     m_playbackQueue.playNext(true);
     m_isTransitionHandoff = false;
 

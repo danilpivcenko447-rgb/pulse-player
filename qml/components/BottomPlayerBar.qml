@@ -170,7 +170,12 @@ GlassSurface {
 
                 // Сыгранное время
                 Rectangle {
-                    width: Math.min(parent.width, Math.max(0, positionSlider.visualPosition * parent.width))
+                    readonly property real safeDur: (root.player && root.player.duration > 0) ? root.player.duration : 0
+                    readonly property real safeRatio: (safeDur > 0 && root.player)
+                        ? Math.max(0.0, Math.min(1.0, root.player.position / safeDur))
+                        : 0.0
+
+                    width: Math.min(parent.width, Math.max(0, (positionSlider.pressed ? positionSlider.visualPosition : safeRatio) * parent.width))
                     height: parent.height
                     radius: parent.radius
                     color: Theme.primary
@@ -183,7 +188,13 @@ GlassSurface {
             }
 
             handle: Rectangle {
-                x: positionSlider.leftPadding + positionSlider.visualPosition * (positionSlider.availableWidth - width)
+                readonly property real safeDur: (root.player && root.player.duration > 0) ? root.player.duration : 0
+                readonly property real safeRatio: (safeDur > 0 && root.player)
+                    ? Math.max(0.0, Math.min(1.0, root.player.position / safeDur))
+                    : 0.0
+                readonly property real ratio: positionSlider.pressed ? positionSlider.visualPosition : safeRatio
+
+                x: positionSlider.leftPadding + ratio * (positionSlider.availableWidth - width)
                 y: positionSlider.topPadding + positionSlider.availableHeight / 2 - height / 2
                 width: positionSlider.pressed ? 14 : (positionSlider.hovered ? 12 : 0)
                 height: width

@@ -22,7 +22,7 @@ Item {
     implicitHeight: 32
 
     readonly property real progressRatio: {
-        if (to <= from) return 0.0;
+        if (to <= from || to <= 1) return 0.0;
         return Math.max(0.0, Math.min(1.0, (value - from) / (to - from)));
     }
 
