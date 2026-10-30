@@ -1400,9 +1400,10 @@ Item {
 
                                     Item { Layout.fillWidth: true }
 
-                                    Button {
+                                    ExpressiveButton {
+                                        variant: "tonal"
+                                        iconName: "refresh"
                                         text: qsTr("Переподключить")
-                                        font.pixelSize: Theme.fontSizeCaption
                                         onClicked: {
                                             if (root.integrationManager) {
                                                 root.integrationManager.reconnectDiscord();
@@ -1520,9 +1521,10 @@ Item {
 
                                     Item { Layout.fillWidth: true }
 
-                                    Button {
+                                    ExpressiveButton {
+                                        variant: "tonal"
+                                        iconName: "check"
                                         text: qsTr("Проверить связь")
-                                        font.pixelSize: Theme.fontSizeCaption
                                         enabled: root.integrationManager && root.integrationManager.lastfmSessionKey !== ""
                                         onClicked: {
                                             if (root.integrationManager) {
@@ -1545,12 +1547,25 @@ Item {
 
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        spacing: 8
+                                        spacing: 10
 
                                         TextField {
                                             Layout.fillWidth: true
                                             placeholderText: qsTr("API Key")
                                             text: root.integrationManager ? root.integrationManager.lastfmApiKey : ""
+                                            color: Theme.textPrimary
+                                            placeholderTextColor: Theme.textTertiary
+                                            font.pixelSize: Theme.fontSizeBody
+                                            leftPadding: 12
+                                            rightPadding: 12
+                                            topPadding: 8
+                                            bottomPadding: 8
+                                            background: Rectangle {
+                                                radius: Theme.radiusSmall
+                                                color: Theme.surfaceContainerHighest
+                                                border.color: parent.activeFocus ? Theme.primary : Theme.outlineVariant
+                                                border.width: 1
+                                            }
                                             onEditingFinished: {
                                                 if (root.integrationManager) root.integrationManager.lastfmApiKey = text;
                                             }
@@ -1561,6 +1576,19 @@ Item {
                                             placeholderText: qsTr("Shared Secret")
                                             echoMode: TextInput.Password
                                             text: root.integrationManager ? root.integrationManager.lastfmSecret : ""
+                                            color: Theme.textPrimary
+                                            placeholderTextColor: Theme.textTertiary
+                                            font.pixelSize: Theme.fontSizeBody
+                                            leftPadding: 12
+                                            rightPadding: 12
+                                            topPadding: 8
+                                            bottomPadding: 8
+                                            background: Rectangle {
+                                                radius: Theme.radiusSmall
+                                                color: Theme.surfaceContainerHighest
+                                                border.color: parent.activeFocus ? Theme.primary : Theme.outlineVariant
+                                                border.width: 1
+                                            }
                                             onEditingFinished: {
                                                 if (root.integrationManager) root.integrationManager.lastfmSecret = text;
                                             }
@@ -1571,6 +1599,19 @@ Item {
                                             placeholderText: qsTr("Session Key (sk)")
                                             echoMode: TextInput.Password
                                             text: root.integrationManager ? root.integrationManager.lastfmSessionKey : ""
+                                            color: Theme.textPrimary
+                                            placeholderTextColor: Theme.textTertiary
+                                            font.pixelSize: Theme.fontSizeBody
+                                            leftPadding: 12
+                                            rightPadding: 12
+                                            topPadding: 8
+                                            bottomPadding: 8
+                                            background: Rectangle {
+                                                radius: Theme.radiusSmall
+                                                color: Theme.surfaceContainerHighest
+                                                border.color: parent.activeFocus ? Theme.primary : Theme.outlineVariant
+                                                border.width: 1
+                                            }
                                             onEditingFinished: {
                                                 if (root.integrationManager) root.integrationManager.lastfmSessionKey = text;
                                             }
@@ -1665,9 +1706,10 @@ Item {
 
                                     Item { Layout.fillWidth: true }
 
-                                    Button {
+                                    ExpressiveButton {
+                                        variant: "tonal"
+                                        iconName: "check"
                                         text: qsTr("Проверить токен")
-                                        font.pixelSize: Theme.fontSizeCaption
                                         enabled: root.integrationManager && root.integrationManager.listenbrainzToken !== ""
                                         onClicked: {
                                             if (root.integrationManager) {
@@ -1687,6 +1729,19 @@ Item {
                                         placeholderText: qsTr("User Token (с сайта listenbrainz.org)")
                                         echoMode: TextInput.Password
                                         text: root.integrationManager ? root.integrationManager.listenbrainzToken : ""
+                                        color: Theme.textPrimary
+                                        placeholderTextColor: Theme.textTertiary
+                                        font.pixelSize: Theme.fontSizeBody
+                                        leftPadding: 12
+                                        rightPadding: 12
+                                        topPadding: 8
+                                        bottomPadding: 8
+                                        background: Rectangle {
+                                            radius: Theme.radiusSmall
+                                            color: Theme.surfaceContainerHighest
+                                            border.color: parent.activeFocus ? Theme.primary : Theme.outlineVariant
+                                            border.width: 1
+                                        }
                                         onEditingFinished: {
                                             if (root.integrationManager) root.integrationManager.listenbrainzToken = text;
                                         }
