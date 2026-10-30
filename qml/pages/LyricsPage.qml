@@ -1020,17 +1020,34 @@ Item {
                             blurMultiplier: 1.25
                         }
 
-                        Text {
-                            id: lineText
-                            visible: !lyricLineDelegate.isInstrumentalLine
+                        // Пословное караоке (Apple Music style)
+                        KaraokeWordLine {
+                            id: lpKaraokeWordLine
+                            visible: !lyricLineDelegate.isInstrumentalLine && lyricLineDelegate.isCurrent
+                                     && AppearanceSettings.wordByWordKaraoke
+                                     && modelData.words !== undefined && modelData.words.length > 0
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: Math.min(parent.width - 64, 820)
-                            textFormat: lyricLineDelegate.isCurrent ? Text.RichText : Text.PlainText
+                            words: (modelData && modelData.words) ? modelData.words : []
+                            currentPosition: player ? player.position : 0
+                            alignment: Text.AlignHCenter
+                            accentColor: Theme.primary
+                            primaryColor: Theme.textPrimary
+                            dimColor: Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 0.40)
+                            fontFamily: Theme.fontDisplay
+                            pixelSize: 26
+                            bold: true
+                        }
+
+                        Text {
+                            id: lineText
+                            visible: !lyricLineDelegate.isInstrumentalLine && !lpKaraokeWordLine.visible
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.min(parent.width - 64, 820)
+                            textFormat: Text.PlainText
                             text: lyricLineDelegate.isInstrumentalLine
                                 ? ""
-                                : (lyricLineDelegate.isCurrent
-                                    ? lyricsManager.formatKaraokeLineHtml(index, player.position, Theme.primary, Theme.textPrimary, Theme.textTertiary)
-                                    : (modelData.text !== "" ? modelData.text : " "))
+                                : (modelData.text !== "" ? modelData.text : " ")
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
                             font.family: Theme.fontDisplay

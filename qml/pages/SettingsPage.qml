@@ -780,6 +780,42 @@ Item {
                                     spacing: 2
 
                                     Text {
+                                        text: qsTr("Пословное караоке (Apple Music style)")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Плавное свечение и прогрессивная заливка каждого слова песни. Отключите для максимальной производительности на слабых ПК.")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Пословное караоке")
+                                    checked: AppearanceSettings.wordByWordKaraoke
+                                    onToggled: AppearanceSettings.wordByWordKaraoke = checked
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Theme.divider
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
                                         text: qsTr("Загружать тексты из интернета (LRCLIB)")
                                         font.pixelSize: Theme.fontBody
                                         font.bold: true

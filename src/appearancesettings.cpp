@@ -164,5 +164,15 @@ void AppearanceSettings::reset()
     m_animationsEnabled = true;
     m_ambientMotion = true;
     m_animationSpeed = 1.0;
+    m_wordByWordKaraoke = true;
     applyPreset(QStringLiteral("rose"));
+}
+
+void AppearanceSettings::setWordByWordKaraoke(bool enabled)
+{
+    if (m_wordByWordKaraoke != enabled) {
+        m_wordByWordKaraoke = enabled;
+        save();
+        emit changed();
+    }
 }

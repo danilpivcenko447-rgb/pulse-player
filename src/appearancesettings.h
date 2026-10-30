@@ -28,6 +28,7 @@ class AppearanceSettings : public QObject
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled WRITE setAnimationsEnabled NOTIFY changed)
     Q_PROPERTY(bool ambientMotion READ ambientMotion WRITE setAmbientMotion NOTIFY changed)
     Q_PROPERTY(double animationSpeed READ animationSpeed WRITE setAnimationSpeed NOTIFY changed)
+    Q_PROPERTY(bool wordByWordKaraoke READ wordByWordKaraoke WRITE setWordByWordKaraoke NOTIFY changed)
 
 public:
     explicit AppearanceSettings(QObject *parent = nullptr);
@@ -62,6 +63,9 @@ public:
     double animationSpeed() const { return m_animationSpeed; }
     void setAnimationSpeed(double val);
 
+    bool wordByWordKaraoke() const { return m_wordByWordKaraoke; }
+    void setWordByWordKaraoke(bool enabled);
+
     Q_INVOKABLE void applyPreset(const QString &name);
     Q_INVOKABLE void reset();
     Q_INVOKABLE void save();
@@ -82,4 +86,5 @@ private:
     bool m_animationsEnabled{true};
     bool m_ambientMotion{true};
     double m_animationSpeed{1.0};
+    bool m_wordByWordKaraoke{true};
 };

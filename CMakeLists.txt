@@ -163,6 +163,7 @@ qt_add_qml_module(MusicPlayer
         qml/components/FormatChip.qml
         qml/components/LyricsOffsetBar.qml
         qml/components/AudioOutputPicker.qml
+        qml/components/KaraokeWordLine.qml
         qml/components/BottomPlayerBar.qml
         qml/components/NowPlayingView.qml
         qml/components/ExpressiveMenu.qml

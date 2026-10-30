@@ -1326,6 +1326,7 @@ void LyricsManager::computeWordTimings(QList<LyricLineEntry> &lines)
         }
 
         const qint64 lineStart = lineEntry.timeMs;
+        const qint64 lineOffset = lineEntry.timeMs - lineEntry.baseTimeMs;
 
         // 1. Проверяем, содержит ли строка пословные тайминги Enhanced LRC (<00:12.34>слово)
         QList<QRegularExpressionMatch> matches;
@@ -1335,6 +1336,30 @@ void LyricsManager::computeWordTimings(QList<LyricLineEntry> &lines)
         }
 
         if (!matches.isEmpty()) {
+            // Если перед первой временной меткой есть начальное слово без тега
+            if (matches[0].capturedStart() > 0) {
+                QString preWord = lineEntry.text.left(matches[0].capturedStart()).trimmed();
+                preWord.remove(anyTagRx);
+                if (!preWord.isEmpty()) {
+                    const auto &firstM = matches[0];
+                    const qint64 fMin = firstM.captured(1).toLongLong();
+                    const qint64 fSec = firstM.captured(2).toLongLong();
+                    qint64 fFrac = 0;
+                    if (firstM.lastCapturedIndex() >= 3 && !firstM.captured(3).isEmpty()) {
+                        const QString s = firstM.captured(3);
+                        if (s.length() == 1) fFrac = s.toLongLong() * 100;
+                        else if (s.length() == 2) fFrac = s.toLongLong() * 10;
+                        else fFrac = s.left(3).toLongLong();
+                    }
+                    const qint64 firstWordStart = qMax<qint64>(0, fMin * 60000 + fSec * 1000 + fFrac + lineOffset);
+                    LyricWordEntry preEntry;
+                    preEntry.word = preWord;
+                    preEntry.startTimeMs = qMax<qint64>(0, lineStart);
+                    preEntry.endTimeMs = qMax<qint64>(preEntry.startTimeMs + 200, firstWordStart);
+                    lineEntry.words.append(preEntry);
+                }
+            }
+
             for (int k = 0; k < matches.size(); ++k) {
                 const auto &m = matches[k];
                 const qint64 minutes = m.captured(1).toLongLong();
@@ -1346,11 +1371,17 @@ void LyricsManager::computeWordTimings(QList<LyricLineEntry> &lines)
                     else if (fracStr.length() == 2) fractionMs = fracStr.toLongLong() * 10;
                     else fractionMs = fracStr.left(3).toLongLong();
                 }
-                const qint64 wordStart = minutes * 60000 + seconds * 1000 + fractionMs;
+                const qint64 wordStart = qMax<qint64>(0, minutes * 60000 + seconds * 1000 + fractionMs + lineOffset);
 
                 const int wordTextStart = m.capturedEnd();
                 const int wordTextEnd = (k + 1 < matches.size()) ? matches[k + 1].capturedStart() : lineEntry.text.length();
-                const QString rawWord = lineEntry.text.mid(wordTextStart, wordTextEnd - wordTextStart).trimmed();
+                QString rawWord = lineEntry.text.mid(wordTextStart, wordTextEnd - wordTextStart).trimmed();
+                rawWord.remove(anyTagRx);
+                rawWord.replace(QStringLiteral("&apos;"), QStringLiteral("'"))
+                       .replace(QStringLiteral("&#x27;"), QStringLiteral("'"))
+                       .replace(QStringLiteral("&quot;"), QStringLiteral("\""))
+                       .replace(QStringLiteral("&amp;"), QStringLiteral("&"));
+
                 if (rawWord.isEmpty()) {
                     continue;
                 }
@@ -1367,7 +1398,7 @@ void LyricsManager::computeWordTimings(QList<LyricLineEntry> &lines)
                         else if (s.length() == 2) nFrac = s.toLongLong() * 10;
                         else nFrac = s.left(3).toLongLong();
                     }
-                    wordEnd = nMin * 60000 + nSec * 1000 + nFrac;
+                    wordEnd = qMax<qint64>(0, nMin * 60000 + nSec * 1000 + nFrac + lineOffset);
                 } else {
                     wordEnd = wordStart + 600;
                 }

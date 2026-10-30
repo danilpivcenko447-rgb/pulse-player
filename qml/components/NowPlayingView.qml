@@ -463,7 +463,7 @@ Item {
                     delegate: Item {
                         id: lyricLineDelegate
                         width: npLyricsListView.width
-                        height: isInstrumentalLine ? 48 : (lyricLineText.implicitHeight + 12)
+                        height: isInstrumentalLine ? 48 : (npKaraokeWordLine.visible ? Math.max(42, npKaraokeWordLine.implicitHeight + 12) : (lyricLineText.implicitHeight + 12))
 
                         readonly property bool isInstrumentalLine: !!modelData.isInstrumental
                             || (typeof modelData.text === "string" && /^\s*(\.{2,}|…|[\s\.\u2026♪♫♩♬]+)\s*$/.test(modelData.text))
@@ -496,17 +496,36 @@ Item {
                                 blurMultiplier: 1.2
                             }
 
-                            Text {
-                                id: lyricLineText
-                                visible: !lyricLineDelegate.isInstrumentalLine
+                            // Пословное караоке в стиле Apple Music и BitChord
+                            KaraokeWordLine {
+                                id: npKaraokeWordLine
+                                visible: !lyricLineDelegate.isInstrumentalLine && lyricLineDelegate.isCurrent
+                                         && AppearanceSettings.wordByWordKaraoke
+                                         && modelData.words !== undefined && modelData.words.length > 0
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
                                 anchors.right: parent.right
                                 anchors.rightMargin: Math.round(parent.width * 0.08) + 24
-                                textFormat: lyricLineDelegate.isCurrent ? Text.RichText : Text.PlainText
-                                text: lyricLineDelegate.isCurrent && root.lyricsManager
-                                    ? root.lyricsManager.formatKaraokeLineHtml(index, root.player ? root.player.position : 0, Theme.primary, Theme.textPrimary, Theme.textTertiary)
-                                    : (modelData.text !== "" ? modelData.text : " ")
+                                words: (modelData && modelData.words) ? modelData.words : []
+                                currentPosition: root.player ? root.player.position : 0
+                                accentColor: Theme.primary
+                                primaryColor: Theme.textPrimary
+                                dimColor: Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 0.40)
+                                fontFamily: Theme.fontDisplay
+                                pixelSize: 23
+                                bold: true
+                            }
+
+                            // Стандартный текст (для неактивных строк, инструменталов или при отключении пословного режима)
+                            Text {
+                                id: lyricLineText
+                                visible: !lyricLineDelegate.isInstrumentalLine && !npKaraokeWordLine.visible
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.right: parent.right
+                                anchors.rightMargin: Math.round(parent.width * 0.08) + 24
+                                textFormat: Text.PlainText
+                                text: modelData.text !== "" ? modelData.text : " "
                                 horizontalAlignment: Text.AlignLeft
                                 wrapMode: Text.WordWrap
                                 font.family: Theme.fontDisplay
