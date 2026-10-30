@@ -40,9 +40,13 @@ AudioPlayer::AudioPlayer(QObject *parent)
     : QObject(parent)
     , m_player(new QMediaPlayer(this))
     , m_audioOutput(new QAudioOutput(this))
+    , m_standbyPlayer(new QMediaPlayer(this))
+    , m_standbyAudioOutput(new QAudioOutput(this))
 {
-    // Привязываем аудиовыход к медиаплееру
+    // Привязываем аудиовыход к обоим плеерам (активному и фоновому для бесшовного перехода)
     m_player->setAudioOutput(m_audioOutput);
+    m_standbyPlayer->setAudioOutput(m_standbyAudioOutput);
+    m_standbyAudioOutput->setVolume(0.0f);
 
     // Восстанавливаем сохранённый уровень громкости из QSettings (по умолчанию 0.7f = 70%)
     QSettings settings;
@@ -60,6 +64,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
         for (const auto &dev : outputs) {
             if (QString::fromLatin1(dev.id().toHex()) == savedDeviceId) {
                 m_audioOutput->setDevice(dev);
+                m_standbyAudioOutput->setDevice(dev);
                 break;
             }
         }
@@ -71,6 +76,49 @@ AudioPlayer::AudioPlayer(QObject *parent)
     m_playbackRate = qBound(0.5, settings.value(QStringLiteral("audio/playbackRate"), 1.0).toDouble(), 2.0);
     m_skipSilence = settings.value(QStringLiteral("audio/skipSilence"), false).toBool();
     m_player->setPlaybackRate(m_playbackRate);
+    m_standbyPlayer->setPlaybackRate(m_playbackRate);
+
+    // Высокоточный таймер для плавного кроссфейда равной мощности (Equal-Power)
+    m_crossfadeTimer = new QTimer(this);
+    m_crossfadeTimer->setInterval(25); // ~40 шагов в секунду для безупречной плавности
+    connect(m_crossfadeTimer, &QTimer::timeout, this, [this]() {
+        if (!m_isCrossfading || m_crossfadeDurationMs <= 0) {
+            m_crossfadeTimer->stop();
+            return;
+        }
+
+        m_crossfadeElapsed += m_crossfadeTimer->interval();
+        const double progress = qBound(0.0, static_cast<double>(m_crossfadeElapsed) / static_cast<double>(m_crossfadeDurationMs), 1.0);
+
+        // Кривая равной мощности (Equal-power crossfade curve: cos / sin)
+        const double angle = progress * (3.14159265358979323846 / 2.0);
+        const double outGain = std::cos(angle);
+        const double inGain = std::sin(angle);
+
+        const float activeTarget = effectiveVolume();
+        const float standbyGain = m_replayGainEnabled ? m_standbyReplayGainFactor : 1.0f;
+        const float standbyTarget = qBound(0.0f, m_userVolume * m_preampFactor * standbyGain, 1.0f);
+
+        if (m_audioOutput) {
+            m_audioOutput->setVolume(static_cast<float>(activeTarget * outGain));
+        }
+        if (m_standbyAudioOutput) {
+            m_standbyAudioOutput->setVolume(static_cast<float>(standbyTarget * inGain));
+        }
+
+        // Handoff на середине перехода (50% времени):
+        // Очередь, метаданные, обложка и уведомления переключаются на incoming трек
+        if (progress >= 0.5 && !m_crossfadeHandoffDone) {
+            m_crossfadeHandoffDone = true;
+            performCrossfadeHandoff();
+        }
+
+        // Завершение перехода: роли плееров меняются, исходящий плеер останавливается
+        if (progress >= 1.0) {
+            m_crossfadeTimer->stop();
+            finishCrossfade();
+        }
+    });
 
     // Модуль обнаружения начальной и конечной тишины в треках
     m_silenceDetector = new SilenceDetector(this);
@@ -93,87 +141,8 @@ AudioPlayer::AudioPlayer(QObject *parent)
         }
     });
 
-    // Отслеживание изменения состояния воспроизведения для фиксации реально сыгранного времени
-    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState state) {
-        if (state == QMediaPlayer::PlayingState) {
-            m_consecutivePlaybackFailures = 0;
-            m_wasPlayingBeforeQuit = true;
-            m_activePlayTimer.restart();
-            m_posElapsedTimer.restart();
-            if (m_player->position() > 0) {
-                m_lastReportedPos = m_player->position();
-            }
-            m_smoothPosTimer->start();
-        } else {
-            if (state == QMediaPlayer::PausedState) {
-                m_wasPlayingBeforeQuit = false;
-            }
-            m_smoothPosTimer->stop();
-            m_posElapsedTimer.invalidate();
-            if (m_activePlayTimer.isValid()) {
-                m_realListenedMs += m_activePlayTimer.elapsed();
-                m_activePlayTimer.invalidate();
-            }
-        }
-        emit isPlayingChanged();
-    });
-
-    // Отслеживание прогресса воспроизведения
-    connect(m_player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
-        if (m_pendingRestorePosition > 0) {
-            applyPendingRestorePosition();
-            return;
-        }
-        if (position > 0) {
-            m_lastReportedPos = position;
-        }
-        m_posElapsedTimer.restart();
-
-        // Пропуск тишины в конце трека (Skip silence at lead-out)
-        if (m_skipSilence && m_currentEndTrimMs > 0 && position >= m_currentEndTrimMs) {
-            const qint64 trackDur = duration();
-            if (trackDur > 0 && (trackDur - m_currentEndTrimMs > 1000)) {
-                m_currentEndTrimMs = 0; // Предотвращаем повторный триггер
-                playNext();
-                return;
-            }
-        }
-
-        emit positionChanged(position);
-    });
-
-    // Отслеживание общей длительности трека
-    connect(m_player, &QMediaPlayer::durationChanged, this, [this](qint64 duration) {
-        applyPendingRestorePosition();
-        emit durationChanged(duration);
-    });
-
-    // Отслеживание возможности перемотки (для надежного восстановления сохраненной позиции)
-    connect(m_player, &QMediaPlayer::seekableChanged, this, [this](bool seekable) {
-        if (seekable) {
-            applyPendingRestorePosition();
-        }
-    });
-
-    // Громкость регулируется пользователем через setVolume;
-    // физический m_audioOutput содержит также динамический ReplayGain и предусиление.
-
-    // Обработка ошибок декодирования или воспроизведения аудиофайла
-    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error error, const QString &errorString) {
-        qWarning() << "QMediaPlayer error:" << error << errorString << "file:" << m_currentFilePath;
-
-        // Если плеер продолжает воспроизведение (FFmpeg восстановился после повреждённого пакета/фрейма),
-        // это некритическое предупреждение — не прерываем трек и не показываем ошибку
-        if (m_player->playbackState() == QMediaPlayer::PlayingState) {
-            return;
-        }
-
-        // Если медиафайл действительно не может воспроизводиться
-        if (m_player->mediaStatus() == QMediaPlayer::InvalidMedia
-            || m_player->playbackState() == QMediaPlayer::StoppedState) {
-            handlePlaybackFailure(m_currentFilePath, errorString);
-        }
-    });
+    // Настраиваем сигналы активного плеера
+    setupActivePlayerConnections();
 
     // Связка с очередью воспроизведения PlaybackQueue
     connect(&m_playbackQueue, &PlaybackQueue::queueChanged, this, [this]() {
@@ -192,6 +161,11 @@ AudioPlayer::AudioPlayer(QObject *parent)
         emit repeatModeChanged();
     });
     connect(&m_playbackQueue, &PlaybackQueue::currentTrackChanged, this, [this](const QVariantMap &item) {
+        if (m_isTransitionHandoff) {
+            // Переход уже выполнен через Dual-Player (Gapless / Crossfade).
+            // Трек уже звучит, не перезапускаем его с нуля.
+            return;
+        }
         const QString filePath = item.value(QStringLiteral("filePath")).toString();
         if (!filePath.isEmpty()) {
             if (m_isRestoringSession) {
@@ -220,45 +194,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
         }
     });
 
-    // Отслеживание окончания трека и готовности медиа для автовоспроизведения
-    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
-        if (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::BufferedMedia) {
-            applyPendingRestorePosition();
-            if (m_player) {
-                m_player->setPlaybackRate(m_playbackRate);
-            }
-            if (m_skipSilence) {
-                checkAndApplyStartSilenceTrim();
-            }
-        } else if (status == QMediaPlayer::InvalidMedia) {
-            qWarning() << "QMediaPlayer::InvalidMedia for:" << m_currentFilePath;
-            m_pendingRestorePosition = 0;
-            m_pendingAutoPlay = false;
-            emit trackPlaybackError(m_currentFilePath, tr("Не удалось открыть аудиофайл"));
-            if (!m_playbackQueue.isEmpty()) {
-                QTimer::singleShot(500, this, [this]() {
-                    if (m_player && m_player->playbackState() == QMediaPlayer::StoppedState) {
-                        m_playbackQueue.playNext(true);
-                    }
-                });
-            }
-        } else if (status == QMediaPlayer::EndOfMedia) {
-            flushCurrentPlaySession(false); // Завершено воспроизведением до конца
-            emit trackFinished();
-            if (m_sleepTimerStopAfterTrack) {
-                cancelSleepTimer();
-                fadeVolume(0.0f, 400, [this]() {
-                    if (m_player) {
-                        m_player->pause();
-                    }
-                });
-                return;
-            }
-            if (!m_playbackQueue.isEmpty()) {
-                m_playbackQueue.playNext(true);
-            }
-        }
-    });
+
 }
 
 AudioPlayer::~AudioPlayer()
@@ -391,6 +327,7 @@ void AudioPlayer::setQueue(const QVariantList &tracks, int startIndex)
 
 void AudioPlayer::playQueueIndex(int index)
 {
+    cancelCrossfade();
     m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
         const int fadeTime = m_crossfadeMs > 0 ? qBound(200, m_crossfadeMs, 500) : 220;
@@ -409,6 +346,7 @@ void AudioPlayer::removeQueueIndex(int index)
 
 void AudioPlayer::playNext()
 {
+    cancelCrossfade();
     if (m_playbackQueue.isEmpty()) {
         return;
     }
@@ -425,6 +363,7 @@ void AudioPlayer::playNext()
 
 void AudioPlayer::playPrevious()
 {
+    cancelCrossfade();
     if (m_playbackQueue.isEmpty()) {
         return;
     }
@@ -526,6 +465,9 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
 {
     if (localFilePath.isEmpty()) {
         return;
+    }
+    if (!m_isTransitionHandoff) {
+        cancelCrossfade();
     }
 
     // Проверяем существование аудиофайла перед загрузкой
@@ -1118,7 +1060,7 @@ int AudioPlayer::crossfadeMs() const
 
 void AudioPlayer::setCrossfadeMs(int ms)
 {
-    const int clamped = qBound(0, ms, 5000);
+    const int clamped = qBound(0, ms, 12000);
     if (m_crossfadeMs != clamped) {
         m_crossfadeMs = clamped;
         QSettings settings;
@@ -1176,6 +1118,9 @@ void AudioPlayer::play()
     const int fadeTime = m_crossfadeMs > 0 ? qBound(200, m_crossfadeMs, 500) : 250;
 
     // Всегда стартуем воспроизведение с нулевой громкости для мягкого, бесшовного нарастания звука
+    if (m_isCrossfading && m_standbyPlayer && m_standbyPlayer->playbackState() != QMediaPlayer::PlayingState) {
+        m_standbyPlayer->play();
+    }
     if (m_player->playbackState() != QMediaPlayer::PlayingState) {
         m_fadeAnim.stop();
         if (m_audioOutput) {
@@ -1193,6 +1138,7 @@ void AudioPlayer::play()
 
 void AudioPlayer::stop()
 {
+    cancelCrossfade();
     m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
         fadeVolume(0.0f, 200, [this]() {
@@ -1255,7 +1201,9 @@ void AudioPlayer::pause()
         fadeVolume(0.0f, fadeTime, [this]() {
             if (m_player && m_isFadingToPause) {
                 m_player->pause();
-                // Не восстанавливаем здесь громкость, чтобы не провоцировать щелчок оставшихся сэмплов в аппаратном буфере
+                if (m_isCrossfading && m_standbyPlayer) {
+                    m_standbyPlayer->pause();
+                }
             }
             m_isFadingToPause = false;
             emit isPlayingChanged();
@@ -1285,6 +1233,7 @@ void AudioPlayer::togglePlayPause()
 
 void AudioPlayer::setPosition(qint64 position)
 {
+    cancelCrossfade();
     if (m_player && m_player->isSeekable()) {
         m_lastReportedPos = position;
         if (m_posElapsedTimer.isValid()) {
@@ -1912,6 +1861,9 @@ void AudioPlayer::selectAudioDevice(const QString &deviceId)
     for (const auto &dev : outputs) {
         if (QString::fromLatin1(dev.id().toHex()) == deviceId) {
             m_audioOutput->setDevice(dev);
+            if (m_standbyAudioOutput) {
+                m_standbyAudioOutput->setDevice(dev);
+            }
             QSettings settings;
             settings.setValue(QStringLiteral("audio/outputDeviceId"), deviceId);
             updateAudioDevicesList();
@@ -1923,7 +1875,11 @@ void AudioPlayer::selectAudioDevice(const QString &deviceId)
 void AudioPlayer::selectDefaultAudioDevice()
 {
     if (!m_audioOutput) return;
-    m_audioOutput->setDevice(QMediaDevices::defaultAudioOutput());
+    const auto defDev = QMediaDevices::defaultAudioOutput();
+    m_audioOutput->setDevice(defDev);
+    if (m_standbyAudioOutput) {
+        m_standbyAudioOutput->setDevice(defDev);
+    }
     QSettings settings;
     settings.remove(QStringLiteral("audio/outputDeviceId"));
     updateAudioDevicesList();
@@ -2015,4 +1971,337 @@ void AudioPlayer::checkAndApplyStartSilenceTrim()
         m_lastReportedPos = m_currentStartTrimMs;
         emit positionChanged(m_currentStartTrimMs);
     }
+}
+
+void AudioPlayer::setupActivePlayerConnections()
+{
+    for (const auto &conn : m_playerConnections) {
+        disconnect(conn);
+    }
+    m_playerConnections.clear();
+
+    if (!m_player) {
+        return;
+    }
+
+    // Изменение состояния воспроизведения
+    m_playerConnections.append(connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState state) {
+        if (state == QMediaPlayer::PlayingState) {
+            m_consecutivePlaybackFailures = 0;
+            m_wasPlayingBeforeQuit = true;
+            m_activePlayTimer.restart();
+            m_posElapsedTimer.restart();
+            if (m_player->position() > 0) {
+                m_lastReportedPos = m_player->position();
+            }
+            m_smoothPosTimer->start();
+        } else {
+            if (state == QMediaPlayer::PausedState) {
+                m_wasPlayingBeforeQuit = false;
+            }
+            m_smoothPosTimer->stop();
+            m_posElapsedTimer.invalidate();
+            if (m_activePlayTimer.isValid()) {
+                m_realListenedMs += m_activePlayTimer.elapsed();
+                m_activePlayTimer.invalidate();
+            }
+        }
+        emit isPlayingChanged();
+    }));
+
+    // Отслеживание позиции и триггер бесшовного перехода (Gapless / Crossfade)
+    m_playerConnections.append(connect(m_player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
+        if (m_pendingRestorePosition > 0) {
+            applyPendingRestorePosition();
+            return;
+        }
+        if (position > 0) {
+            m_lastReportedPos = position;
+        }
+        m_posElapsedTimer.restart();
+
+        // Пропуск тишины в конце трека (Skip silence at lead-out)
+        if (m_skipSilence && m_currentEndTrimMs > 0 && position >= m_currentEndTrimMs) {
+            const qint64 trackDur = duration();
+            if (trackDur > 0 && (trackDur - m_currentEndTrimMs > 1000)) {
+                m_currentEndTrimMs = 0;
+                playNext();
+                return;
+            }
+        }
+
+        // Проверка точки перехода для Gapless / Crossfade
+        const qint64 trackDur = duration();
+        if (trackDur > 3000 && !m_isCrossfading && !m_playbackQueue.isEmpty()) {
+            const qint64 remainingMs = trackDur - position;
+            const qint64 xfadeDuration = m_crossfadeMs;
+
+            // 1. Предзагрузка следующего трека на standby player
+            const qint64 preloadWindow = (xfadeDuration > 0) ? (xfadeDuration + 2500) : 2500;
+            if (remainingMs <= preloadWindow && !m_standbyPreloaded) {
+                preloadNextTrack();
+            }
+
+            // 2. Старт перехода
+            if (xfadeDuration > 0) {
+                if (remainingMs <= xfadeDuration && m_standbyPreloaded) {
+                    startCrossfade(xfadeDuration);
+                }
+            } else {
+                if (remainingMs <= 60 && m_standbyPreloaded) {
+                    performGaplessTransition();
+                }
+            }
+        }
+
+        emit positionChanged(position);
+    }));
+
+    // Длительность
+    m_playerConnections.append(connect(m_player, &QMediaPlayer::durationChanged, this, [this](qint64 duration) {
+        applyPendingRestorePosition();
+        emit durationChanged(duration);
+    }));
+
+    // Возможность перемотки
+    m_playerConnections.append(connect(m_player, &QMediaPlayer::seekableChanged, this, [this](bool seekable) {
+        if (seekable) {
+            applyPendingRestorePosition();
+        }
+    }));
+
+    // Ошибки воспроизведения
+    m_playerConnections.append(connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error error, const QString &errorString) {
+        qWarning() << "QMediaPlayer error:" << error << errorString << "file:" << m_currentFilePath;
+        if (m_player->playbackState() == QMediaPlayer::PlayingState) {
+            return;
+        }
+        if (m_player->mediaStatus() == QMediaPlayer::InvalidMedia
+            || m_player->playbackState() == QMediaPlayer::StoppedState) {
+            handlePlaybackFailure(m_currentFilePath, errorString);
+        }
+    }));
+
+    // Статус медиа и завершение трека
+    m_playerConnections.append(connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::BufferedMedia) {
+            applyPendingRestorePosition();
+            if (m_player) {
+                m_player->setPlaybackRate(m_playbackRate);
+            }
+            if (m_skipSilence) {
+                checkAndApplyStartSilenceTrim();
+            }
+        } else if (status == QMediaPlayer::InvalidMedia) {
+            qWarning() << "QMediaPlayer::InvalidMedia for:" << m_currentFilePath;
+            m_pendingRestorePosition = 0;
+            m_pendingAutoPlay = false;
+            emit trackPlaybackError(m_currentFilePath, tr("Не удалось открыть аудиофайл"));
+            if (!m_playbackQueue.isEmpty()) {
+                QTimer::singleShot(500, this, [this]() {
+                    if (m_player && m_player->playbackState() == QMediaPlayer::StoppedState) {
+                        m_playbackQueue.playNext(true);
+                    }
+                });
+            }
+        } else if (status == QMediaPlayer::EndOfMedia) {
+            flushCurrentPlaySession(false);
+            emit trackFinished();
+            if (m_sleepTimerStopAfterTrack) {
+                cancelSleepTimer();
+                fadeVolume(0.0f, 400, [this]() {
+                    if (m_player) {
+                        m_player->pause();
+                    }
+                });
+                return;
+            }
+            if (m_standbyPreloaded && !m_isCrossfading) {
+                performGaplessTransition();
+            } else if (!m_isCrossfading && !m_playbackQueue.isEmpty()) {
+                m_playbackQueue.playNext(true);
+            }
+        }
+    }));
+}
+
+void AudioPlayer::preloadNextTrack()
+{
+    if (m_standbyPreloaded || m_isCrossfading || m_playbackQueue.isEmpty()) {
+        return;
+    }
+
+    const int nextIdx = m_playbackQueue.nextIndex();
+    if (nextIdx < 0 || nextIdx >= m_playbackQueue.tracks().size()) {
+        return;
+    }
+
+    const QVariantMap item = m_playbackQueue.tracks().at(nextIdx).toMap();
+    const QString nextFilePath = item.value(QStringLiteral("filePath")).toString();
+    if (nextFilePath.isEmpty() || !QFile::exists(nextFilePath)) {
+        return;
+    }
+
+    m_standbyFilePath = nextFilePath;
+    m_standbyQueueIndex = nextIdx;
+    m_standbyPreloaded = true;
+
+    // Вычисляем ReplayGain для следующего трека
+    m_standbyReplayGainFactor = 1.0f;
+#ifdef Q_OS_WIN
+    TagLib::FileRef f(reinterpret_cast<const wchar_t *>(nextFilePath.utf16()));
+#else
+    TagLib::FileRef f(nextFilePath.toUtf8().constData());
+#endif
+    if (!f.isNull() && f.file() && f.file()->properties().contains("REPLAYGAIN_TRACK_GAIN")) {
+        const QString gainStr = QString::fromStdString(f.file()->properties()["REPLAYGAIN_TRACK_GAIN"].front().to8Bit(true));
+        const QString numStr = gainStr.split(QLatin1Char(' ')).first();
+        bool ok = false;
+        const double gainDb = numStr.toDouble(&ok);
+        if (ok) {
+            m_standbyReplayGainFactor = static_cast<float>(std::pow(10.0, gainDb / 20.0));
+        }
+    }
+
+    if (m_standbyAudioOutput) {
+        m_standbyAudioOutput->setVolume(0.0f);
+    }
+    if (m_standbyPlayer) {
+        m_standbyPlayer->setSource(QUrl::fromLocalFile(nextFilePath));
+        m_standbyPlayer->setPlaybackRate(m_playbackRate);
+        m_standbyPlayer->pause(); // буферизация в памяти
+    }
+}
+
+void AudioPlayer::startCrossfade(qint64 durationMs)
+{
+    if (m_isCrossfading || !m_standbyPreloaded || durationMs <= 0) {
+        return;
+    }
+
+    m_isCrossfading = true;
+    m_crossfadeHandoffDone = false;
+    m_crossfadeDurationMs = durationMs;
+    m_crossfadeElapsed = 0;
+
+    if (m_standbyPlayer) {
+        m_standbyPlayer->setPlaybackRate(m_playbackRate);
+        m_standbyPlayer->play();
+    }
+
+    if (m_crossfadeTimer) {
+        m_crossfadeTimer->start();
+    }
+}
+
+void AudioPlayer::performCrossfadeHandoff()
+{
+    if (m_standbyFilePath.isEmpty()) {
+        return;
+    }
+
+    m_isTransitionHandoff = true;
+    readMetadata(m_standbyFilePath);
+    m_currentFilePath = m_standbyFilePath;
+    emit currentFilePathChanged();
+
+    m_playbackQueue.playNext(true);
+    m_isTransitionHandoff = false;
+}
+
+void AudioPlayer::finishCrossfade()
+{
+    if (!m_isCrossfading) {
+        return;
+    }
+
+    if (!m_crossfadeHandoffDone) {
+        m_crossfadeHandoffDone = true;
+        performCrossfadeHandoff();
+    }
+
+    if (m_player) {
+        m_player->stop();
+    }
+
+    // Меняем роли плееров: standby становится active
+    std::swap(m_player, m_standbyPlayer);
+    std::swap(m_audioOutput, m_standbyAudioOutput);
+
+    if (m_standbyAudioOutput) {
+        m_standbyAudioOutput->setVolume(0.0f);
+    }
+
+    m_replayGainFactor = m_standbyReplayGainFactor;
+    m_isCrossfading = false;
+    m_standbyPreloaded = false;
+    m_standbyFilePath.clear();
+    m_standbyQueueIndex = -1;
+
+    setupActivePlayerConnections();
+    updateEffectiveVolume();
+    emit isPlayingChanged();
+}
+
+void AudioPlayer::performGaplessTransition()
+{
+    if (!m_standbyPreloaded || m_standbyFilePath.isEmpty()) {
+        return;
+    }
+
+    const float standbyGain = m_replayGainEnabled ? m_standbyReplayGainFactor : 1.0f;
+    const float targetVol = qBound(0.0f, m_userVolume * m_preampFactor * standbyGain, 1.0f);
+    if (m_standbyAudioOutput) {
+        m_standbyAudioOutput->setVolume(targetVol);
+    }
+    if (m_standbyPlayer) {
+        m_standbyPlayer->setPlaybackRate(m_playbackRate);
+        m_standbyPlayer->play();
+    }
+
+    if (m_player) {
+        m_player->stop();
+    }
+
+    m_isTransitionHandoff = true;
+    readMetadata(m_standbyFilePath);
+    m_currentFilePath = m_standbyFilePath;
+    emit currentFilePathChanged();
+    m_playbackQueue.playNext(true);
+    m_isTransitionHandoff = false;
+
+    std::swap(m_player, m_standbyPlayer);
+    std::swap(m_audioOutput, m_standbyAudioOutput);
+
+    if (m_standbyAudioOutput) {
+        m_standbyAudioOutput->setVolume(0.0f);
+    }
+
+    m_replayGainFactor = m_standbyReplayGainFactor;
+    m_standbyPreloaded = false;
+    m_standbyFilePath.clear();
+    m_standbyQueueIndex = -1;
+
+    setupActivePlayerConnections();
+    updateEffectiveVolume();
+    emit isPlayingChanged();
+}
+
+void AudioPlayer::cancelCrossfade()
+{
+    if (m_crossfadeTimer && m_crossfadeTimer->isActive()) {
+        m_crossfadeTimer->stop();
+    }
+    m_isCrossfading = false;
+    m_crossfadeHandoffDone = false;
+    if (m_standbyPlayer) {
+        m_standbyPlayer->stop();
+    }
+    if (m_standbyAudioOutput) {
+        m_standbyAudioOutput->setVolume(0.0f);
+    }
+    m_standbyPreloaded = false;
+    m_standbyFilePath.clear();
+    m_standbyQueueIndex = -1;
+    updateEffectiveVolume();
 }

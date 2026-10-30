@@ -643,39 +643,66 @@ Item {
                                 }
                             }
 
-                            // Плавный переход (Crossfade)
-                            RowLayout {
+                            // Бесшовный переход (Gapless) и плавное микширование (Crossfade)
+                            ColumnLayout {
                                 Layout.fillWidth: true
+                                spacing: 8
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: qsTr("Бесшовный переход и Crossfade (0–12 с)")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        text: player.crossfadeMs === 0
+                                            ? qsTr("Gapless (0 с, без пауз)")
+                                            : qsTr("Кроссфейд: %1 с (Equal-Power)").arg(player.crossfadeMs / 1000)
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: Theme.primary
+                                    }
+                                }
+
                                 Text {
-                                    text: qsTr("Плавный переход между треками (Crossfade)")
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: true
-                                    color: Theme.textPrimary
+                                    text: qsTr("0 с: бесшовное воспроизведение (Gapless) без пауз между треками. 1–12 с: плавное наложение следующего трека по логарифмической кривой равной мощности.")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                    wrapMode: Text.WordWrap
                                     Layout.fillWidth: true
                                 }
-                                Text {
-                                    text: player.crossfadeMs === 0 ? qsTr("Без перекрытия") : qsTr("Активен: %1 с").arg(player.crossfadeMs / 1000)
-                                    font.pixelSize: Theme.fontCaption
-                                    font.bold: true
-                                    color: Theme.primary
-                                }
-                            }
 
-                            RowLayout {
-                                spacing: 8
-                                Repeater {
-                                    model: [
-                                        { text: qsTr("Выкл"), val: 0 },
-                                        { text: qsTr("1 с"), val: 1000 },
-                                        { text: qsTr("2 с"), val: 2000 },
-                                        { text: qsTr("3 с"), val: 3000 },
-                                        { text: qsTr("4 с"), val: 4000 }
-                                    ]
-                                    Chip {
-                                        text: modelData.text
-                                        checked: player.crossfadeMs === modelData.val
-                                        onClicked: player.crossfadeMs = modelData.val
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Repeater {
+                                        model: [
+                                            { text: qsTr("Gapless (0 с)"), val: 0 },
+                                            { text: qsTr("2 с"), val: 2000 },
+                                            { text: qsTr("4 с"), val: 4000 },
+                                            { text: qsTr("6 с"), val: 6000 },
+                                            { text: qsTr("8 с"), val: 8000 },
+                                            { text: qsTr("12 с"), val: 12000 }
+                                        ]
+                                        Chip {
+                                            text: modelData.text
+                                            checked: player.crossfadeMs === modelData.val
+                                            onClicked: player.crossfadeMs = modelData.val
+                                        }
                                     }
+                                }
+
+                                Slider {
+                                    id: crossfadeSlider
+                                    Layout.fillWidth: true
+                                    from: 0
+                                    to: 12000
+                                    stepSize: 1000
+                                    value: player ? player.crossfadeMs : 0
+                                    onMoved: if (player) player.crossfadeMs = Math.round(value / 1000) * 1000
                                 }
                             }
 

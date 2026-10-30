@@ -265,6 +265,29 @@ private:
 
     QMediaPlayer *m_player{nullptr};
     QAudioOutput *m_audioOutput{nullptr};
+    QMediaPlayer *m_standbyPlayer{nullptr};
+    QAudioOutput *m_standbyAudioOutput{nullptr};
+    QList<QMetaObject::Connection> m_playerConnections;
+
+    // Двойной плеер для Gapless и Crossfade (Equal-Power Curve)
+    QTimer *m_crossfadeTimer{nullptr};
+    bool m_isCrossfading{false};
+    bool m_standbyPreloaded{false};
+    bool m_crossfadeHandoffDone{false};
+    bool m_isTransitionHandoff{false};
+    qint64 m_crossfadeElapsed{0};
+    qint64 m_crossfadeDurationMs{0};
+    QString m_standbyFilePath;
+    int m_standbyQueueIndex{-1};
+    float m_standbyReplayGainFactor{1.0f};
+
+    void setupActivePlayerConnections();
+    void preloadNextTrack();
+    void startCrossfade(qint64 durationMs);
+    void performCrossfadeHandoff();
+    void finishCrossfade();
+    void performGaplessTransition();
+    void cancelCrossfade();
 
     QString m_trackTitle;
     QString m_artist;
