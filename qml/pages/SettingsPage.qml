@@ -998,13 +998,13 @@ Item {
                                     spacing: 2
 
                                     Text {
-                                        text: qsTr("Загружать тексты из интернета (LRCLIB)")
+                                        text: qsTr("Онлайн-поиск текстов песен")
                                         font.pixelSize: Theme.fontBody
                                         font.bold: true
                                         color: Theme.textPrimary
                                     }
                                     Text {
-                                        text: qsTr("Поиск точных синхронизированных текстов песен из открытой базы данных LRCLIB")
+                                        text: qsTr("Каскадный опрос внешних баз данных с пословной и построчной синхронизацией")
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.textSecondary
                                         wrapMode: Text.WordWrap
@@ -1016,6 +1016,72 @@ Item {
                                     Accessible.name: qsTr("Онлайн-поиск текстов песен")
                                     checked: lyricsManager.fetchOnline
                                     onToggled: lyricsManager.fetchOnline = checked
+                                }
+                            }
+
+                            // Выбор провайдеров
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 16
+                                Layout.rightMargin: 16
+                                spacing: 10
+                                visible: lyricsManager.fetchOnline
+
+                                Text {
+                                    text: qsTr("Активные провайдеры (каскадный приоритет):")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("lrc.red (Apple Music • пословное TTML)")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Switch {
+                                        checked: lyricsManager.providerLrcRed
+                                        onToggled: lyricsManager.providerLrcRed = checked
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("LRCLIB (Синхронизированные строки .lrc)")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Switch {
+                                        checked: lyricsManager.providerLrclib
+                                        onToggled: lyricsManager.providerLrclib = checked
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("KuGou (Международная и азиатская база)")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Switch {
+                                        checked: lyricsManager.providerKugou
+                                        onToggled: lyricsManager.providerKugou = checked
+                                    }
                                 }
                             }
 

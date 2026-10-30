@@ -46,6 +46,9 @@ LyricsManager::LyricsManager(QObject *parent)
     // Загружаем настройку разрешения онлайн-поиска (по умолчанию включена)
     QSettings settings;
     m_fetchOnline = settings.value(QStringLiteral("lyrics/fetchOnline"), true).toBool();
+    m_providerLrcRed = settings.value(QStringLiteral("lyrics/providerLrcRed"), true).toBool();
+    m_providerLrclib = settings.value(QStringLiteral("lyrics/providerLrclib"), true).toBool();
+    m_providerKugou = settings.value(QStringLiteral("lyrics/providerKugou"), true).toBool();
 }
 
 LyricsManager::~LyricsManager()
@@ -134,6 +137,36 @@ void LyricsManager::setFetchOnline(bool enabled)
         QSettings settings;
         settings.setValue(QStringLiteral("lyrics/fetchOnline"), enabled);
         emit fetchOnlineChanged();
+    }
+}
+
+void LyricsManager::setProviderLrcRed(bool enabled)
+{
+    if (m_providerLrcRed != enabled) {
+        m_providerLrcRed = enabled;
+        QSettings settings;
+        settings.setValue(QStringLiteral("lyrics/providerLrcRed"), enabled);
+        emit providersConfigChanged();
+    }
+}
+
+void LyricsManager::setProviderLrclib(bool enabled)
+{
+    if (m_providerLrclib != enabled) {
+        m_providerLrclib = enabled;
+        QSettings settings;
+        settings.setValue(QStringLiteral("lyrics/providerLrclib"), enabled);
+        emit providersConfigChanged();
+    }
+}
+
+void LyricsManager::setProviderKugou(bool enabled)
+{
+    if (m_providerKugou != enabled) {
+        m_providerKugou = enabled;
+        QSettings settings;
+        settings.setValue(QStringLiteral("lyrics/providerKugou"), enabled);
+        emit providersConfigChanged();
     }
 }
 
@@ -629,7 +662,289 @@ void LyricsManager::startCascade(quint64 gen, const QString &filePath, const QSt
 {
     m_retryCount = 0;
     m_searchResults.clear();
-    executeCascadeStep(0, gen, filePath, artist, title, album, durationSec);
+
+    // Каскадный опрос активных провайдеров
+    if (m_providerLrcRed) {
+        queryLrcRed(gen, filePath, artist, title, durationSec);
+    } else if (m_providerLrclib) {
+        executeCascadeStep(0, gen, filePath, artist, title, album, durationSec);
+    } else if (m_providerKugou) {
+        queryKuGou(gen, filePath, artist, title, durationSec);
+    } else {
+        m_isLoading = false;
+        m_statusText = QStringLiteral("Все онлайн-провайдеры отключены");
+        emit isLoadingChanged();
+        emit statusTextChanged();
+    }
+}
+
+void LyricsManager::queryLrcRed(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec)
+{
+    if (m_currentGeneration != gen || m_currentFilePath != filePath) return;
+
+    abortCurrentReply();
+
+    const QString cleanTitle = cleanTrackTitle(title);
+    const QString cleanArtist = cleanArtistName(artist);
+    const QString queryStr = (cleanArtist + QLatin1Char(' ') + cleanTitle).trimmed();
+
+    QUrl searchUrl(QStringLiteral("https://lrc.red/search.json"));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("q"), queryStr);
+    searchUrl.setQuery(q);
+
+    QNetworkRequest request(searchUrl);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("MusicPlayer/1.0 (Windows; +https://github.com/player)"));
+    request.setTransferTimeout(5000);
+
+    QNetworkReply *reply = m_networkManager->get(request);
+    m_currentReply = reply;
+
+    QPointer<LyricsManager> self(this);
+    QPointer<QNetworkReply> replyPtr(reply);
+
+    connect(reply, &QNetworkReply::finished, this, [self, replyPtr, gen, filePath, artist, title, durationSec]() {
+        if (!replyPtr || !self) return;
+        if (self->m_currentGeneration != gen || self->m_currentFilePath != filePath) {
+            replyPtr->deleteLater();
+            return;
+        }
+
+        bool foundTtml = false;
+        QString isrc;
+
+        if (replyPtr->error() == QNetworkReply::NoError) {
+            const QByteArray data = replyPtr->readAll();
+            QJsonDocument doc = QJsonDocument::fromJson(data);
+            if (doc.isObject()) {
+                const QJsonArray hits = doc.object().value(QStringLiteral("hits")).toArray();
+                int bestDiff = 999;
+                for (const auto &val : hits) {
+                    const QJsonObject hit = val.toObject();
+                    const QString hitIsrc = hit.value(QStringLiteral("isrc")).toString();
+                    const double hitDur = hit.value(QStringLiteral("duration")).toDouble();
+                    const int hitSec = static_cast<int>(hitDur);
+
+                    int diff = durationSec > 0 ? qAbs(hitSec - durationSec) : 0;
+                    if (diff <= 8 && diff < bestDiff && !hitIsrc.isEmpty()) {
+                        bestDiff = diff;
+                        isrc = hitIsrc;
+                    }
+                }
+            }
+        }
+        replyPtr->deleteLater();
+
+        if (!isrc.isEmpty()) {
+            // Загружаем пословный TTML с lrc.red
+            QUrl ttmlUrl(QStringLiteral("https://lrc.red/s/%1.ttml").arg(isrc));
+            QNetworkRequest ttmlReq(ttmlUrl);
+            ttmlReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("MusicPlayer/1.0 (Windows; +https://github.com/player)"));
+            ttmlReq.setTransferTimeout(5000);
+
+            QNetworkReply *ttmlReply = self->m_networkManager->get(ttmlReq);
+            self->m_currentReply = ttmlReply;
+
+            connect(ttmlReply, &QNetworkReply::finished, self, [self, ttmlReply, gen, filePath, artist, title, durationSec]() {
+                if (!ttmlReply || !self) return;
+                if (self->m_currentGeneration != gen || self->m_currentFilePath != filePath) {
+                    ttmlReply->deleteLater();
+                    return;
+                }
+
+                if (ttmlReply->error() == QNetworkReply::NoError) {
+                    const QString ttmlContent = QString::fromUtf8(ttmlReply->readAll());
+                    QList<LyricLineEntry> ttmlLines;
+                    if (parseTtmlString(ttmlContent, ttmlLines) && !ttmlLines.isEmpty()) {
+                        self->m_rawLyricsContent = ttmlContent;
+                        self->applyLyrics(ttmlContent, true, false, QStringLiteral("lrc.red (Apple Music)"), QStringLiteral("%1 — %2").arg(artist, title));
+                        ttmlReply->deleteLater();
+                        return;
+                    }
+                }
+                ttmlReply->deleteLater();
+
+                // Фолбэк к следующему провайдеру: LRCLIB
+                if (self->m_providerLrclib) {
+                    self->executeCascadeStep(0, gen, filePath, artist, title, QString(), durationSec);
+                } else if (self->m_providerKugou) {
+                    self->queryKuGou(gen, filePath, artist, title, durationSec);
+                }
+            });
+            return;
+        }
+
+        // Если на lrc.red ничего не найдено — переходим к LRCLIB
+        if (self->m_providerLrclib) {
+            self->executeCascadeStep(0, gen, filePath, artist, title, QString(), durationSec);
+        } else if (self->m_providerKugou) {
+            self->queryKuGou(gen, filePath, artist, title, durationSec);
+        }
+    });
+}
+
+void LyricsManager::queryKuGou(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec)
+{
+    if (m_currentGeneration != gen || m_currentFilePath != filePath) return;
+
+    abortCurrentReply();
+
+    const QString cleanTitle = cleanTrackTitle(title);
+    const QString cleanArtist = cleanArtistName(artist);
+    const QString keyword = (cleanArtist + QLatin1Char(' ') + cleanTitle).trimmed();
+
+    QUrl searchUrl(QStringLiteral("https://mobileservice.kugou.com/api/v3/search/song"));
+    QUrlQuery q;
+    q.addQueryItem(QStringLiteral("version"), QStringLiteral("9108"));
+    q.addQueryItem(QStringLiteral("plat"), QStringLiteral("0"));
+    q.addQueryItem(QStringLiteral("pagesize"), QStringLiteral("8"));
+    q.addQueryItem(QStringLiteral("showtype"), QStringLiteral("0"));
+    q.addQueryItem(QStringLiteral("keyword"), keyword);
+    searchUrl.setQuery(q);
+
+    QNetworkRequest request(searchUrl);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("KuGou/9108"));
+    request.setTransferTimeout(5000);
+
+    QNetworkReply *reply = m_networkManager->get(request);
+    m_currentReply = reply;
+
+    QPointer<LyricsManager> self(this);
+    QPointer<QNetworkReply> replyPtr(reply);
+
+    connect(reply, &QNetworkReply::finished, this, [self, replyPtr, gen, filePath, artist, title, durationSec]() {
+        if (!replyPtr || !self) return;
+        if (self->m_currentGeneration != gen || self->m_currentFilePath != filePath) {
+            replyPtr->deleteLater();
+            return;
+        }
+
+        QString songHash;
+        if (replyPtr->error() == QNetworkReply::NoError) {
+            const QByteArray data = replyPtr->readAll();
+            QJsonDocument doc = QJsonDocument::fromJson(data);
+            const QJsonArray info = doc.object().value(QStringLiteral("data")).toObject().value(QStringLiteral("info")).toArray();
+            int bestDiff = 999;
+            for (const auto &val : info) {
+                const QJsonObject item = val.toObject();
+                const QString hash = item.value(QStringLiteral("hash")).toString();
+                const int dur = item.value(QStringLiteral("duration")).toInt();
+                int diff = durationSec > 0 ? qAbs(dur - durationSec) : 0;
+                if (diff <= 10 && diff < bestDiff && !hash.isEmpty()) {
+                    bestDiff = diff;
+                    songHash = hash;
+                }
+            }
+        }
+        replyPtr->deleteLater();
+
+        if (songHash.isEmpty()) {
+            self->m_isLoading = false;
+            self->m_hasLyrics = false;
+            self->m_statusText = QStringLiteral("Текст не найден");
+            self->m_failureReason = QStringLiteral("Текст не найден ни у одного из активных провайдеров");
+            emit self->isLoadingChanged();
+            emit self->lyricsChanged();
+            emit self->statusTextChanged();
+            return;
+        }
+
+        // Поиск кандидата текста по хэшу песни в KuGou
+        QUrl candUrl(QStringLiteral("https://lyrics.kugou.com/search"));
+        QUrlQuery candQ;
+        candQ.addQueryItem(QStringLiteral("ver"), QStringLiteral("1"));
+        candQ.addQueryItem(QStringLiteral("man"), QStringLiteral("yes"));
+        candQ.addQueryItem(QStringLiteral("client"), QStringLiteral("pc"));
+        candQ.addQueryItem(QStringLiteral("hash"), songHash);
+        candUrl.setQuery(candQ);
+
+        QNetworkRequest candReq(candUrl);
+        candReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("KuGou/9108"));
+        candReq.setTransferTimeout(5000);
+
+        QNetworkReply *candReply = self->m_networkManager->get(candReq);
+        self->m_currentReply = candReply;
+
+        connect(candReply, &QNetworkReply::finished, self, [self, candReply, gen, filePath, artist, title, durationSec]() {
+            if (!candReply || !self) return;
+            if (self->m_currentGeneration != gen || self->m_currentFilePath != filePath) {
+                candReply->deleteLater();
+                return;
+            }
+
+            QString candId;
+            QString accessKey;
+
+            if (candReply->error() == QNetworkReply::NoError) {
+                const QByteArray data = candReply->readAll();
+                QJsonDocument doc = QJsonDocument::fromJson(data);
+                const QJsonArray candidates = doc.object().value(QStringLiteral("candidates")).toArray();
+                if (!candidates.isEmpty()) {
+                    const QJsonObject c = candidates.first().toObject();
+                    candId = c.value(QStringLiteral("id")).toVariant().toString();
+                    accessKey = c.value(QStringLiteral("accesskey")).toString();
+                }
+            }
+            candReply->deleteLater();
+
+            if (candId.isEmpty() || accessKey.isEmpty()) {
+                self->m_isLoading = false;
+                self->m_hasLyrics = false;
+                self->m_statusText = QStringLiteral("Текст не найден");
+                emit self->isLoadingChanged();
+                emit self->lyricsChanged();
+                emit self->statusTextChanged();
+                return;
+            }
+
+            // Скачивание .lrc из KuGou
+            QUrl dlUrl(QStringLiteral("https://lyrics.kugou.com/download"));
+            QUrlQuery dlQ;
+            dlQ.addQueryItem(QStringLiteral("fmt"), QStringLiteral("lrc"));
+            dlQ.addQueryItem(QStringLiteral("charset"), QStringLiteral("utf8"));
+            dlQ.addQueryItem(QStringLiteral("client"), QStringLiteral("pc"));
+            dlQ.addQueryItem(QStringLiteral("ver"), QStringLiteral("1"));
+            dlQ.addQueryItem(QStringLiteral("id"), candId);
+            dlQ.addQueryItem(QStringLiteral("accesskey"), accessKey);
+            dlUrl.setQuery(dlQ);
+
+            QNetworkRequest dlReq(dlUrl);
+            dlReq.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("KuGou/9108"));
+            dlReq.setTransferTimeout(5000);
+
+            QNetworkReply *dlReply = self->m_networkManager->get(dlReq);
+            self->m_currentReply = dlReply;
+
+            connect(dlReply, &QNetworkReply::finished, self, [self, dlReply, gen, filePath, artist, title]() {
+                if (!dlReply || !self) return;
+                if (self->m_currentGeneration != gen || self->m_currentFilePath != filePath) {
+                    dlReply->deleteLater();
+                    return;
+                }
+
+                if (dlReply->error() == QNetworkReply::NoError) {
+                    const QByteArray data = dlReply->readAll();
+                    QJsonDocument doc = QJsonDocument::fromJson(data);
+                    const QByteArray base64Content = doc.object().value(QStringLiteral("content")).toString().toUtf8();
+                    const QString lrcDecoded = QString::fromUtf8(QByteArray::fromBase64(base64Content));
+
+                    if (!lrcDecoded.trimmed().isEmpty()) {
+                        self->applyLyrics(lrcDecoded, true, false, QStringLiteral("KuGou"), QStringLiteral("%1 — %2").arg(artist, title));
+                        dlReply->deleteLater();
+                        return;
+                    }
+                }
+                dlReply->deleteLater();
+
+                self->m_isLoading = false;
+                self->m_hasLyrics = false;
+                self->m_statusText = QStringLiteral("Текст не найден");
+                emit self->isLoadingChanged();
+                emit self->lyricsChanged();
+                emit self->statusTextChanged();
+            });
+        });
+    });
 }
 
 void LyricsManager::executeCascadeStep(int step,
@@ -709,8 +1024,12 @@ void LyricsManager::executeCascadeStep(int step,
             const QString cacheKey = calculateCacheKey(filePath, artist, title, album, durationSec);
             saveNotFoundToAppCache(cacheKey);
 
+            if (m_providerKugou) {
+                queryKuGou(gen, filePath, artist, title, durationSec);
+                return;
+            }
             m_statusText = QStringLiteral("Текст не найден");
-            m_failureReason = QStringLiteral("На сервере LRCLIB не найдено записей для этого трека");
+            m_failureReason = QStringLiteral("На серверах LRCLIB и KuGou не найдено записей для этого трека");
         }
 
         qDebug() << "[LyricsCascade] Finished. Result:" << m_statusText;
@@ -1198,6 +1517,91 @@ bool LyricsManager::isInstrumentalLineText(const QString &text)
     }
 
     return false;
+}
+
+
+static qint64 parseTtmlTimestamp(const QString &str)
+{
+    // Поддерживает "0.020", "21.145", "6:48.480", "01:23.456"
+    if (str.isEmpty()) return 0;
+    if (str.contains(QLatin1Char(':'))) {
+        const QStringList parts = str.split(QLatin1Char(':'));
+        if (parts.size() == 2) {
+            const qint64 min = parts[0].toLongLong();
+            const double sec = parts[1].toDouble();
+            return min * 60000 + static_cast<qint64>(sec * 1000.0);
+        }
+    }
+    return static_cast<qint64>(str.toDouble() * 1000.0);
+}
+
+bool LyricsManager::parseTtmlString(const QString &ttmlContent, QList<LyricLineEntry> &outLines)
+{
+    outLines.clear();
+    if (ttmlContent.trimmed().isEmpty()) return false;
+
+    // Регулярные выражения для поиска строк <p begin="..." end="...">...</p>
+    // и слов <span begin="..." end="...">текст</span>
+    static const QRegularExpression pRegex(QStringLiteral("<p\\s+begin=\"([^\"]+)\"\\s+end=\"([^\"]+)\"[^>]*>(.*?)</p>"), QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression spanRegex(QStringLiteral("<span\\s+begin=\"([^\"]+)\"\\s+end=\"([^\"]+)\"[^>]*>([^<]*)</span>"));
+
+    auto pMatches = pRegex.globalMatch(ttmlContent);
+    while (pMatches.hasNext()) {
+        auto pMatch = pMatches.next();
+        const QString pBeginStr = pMatch.captured(1);
+        const QString pEndStr = pMatch.captured(2);
+        const QString pInner = pMatch.captured(3);
+
+        const qint64 lineStartMs = parseTtmlTimestamp(pBeginStr);
+        const qint64 lineEndMs = parseTtmlTimestamp(pEndStr);
+
+        LyricLineEntry line;
+        line.baseTimeMs = lineStartMs;
+        line.timeMs = lineStartMs;
+        line.endTimeMs = lineEndMs;
+
+        auto spanMatches = spanRegex.globalMatch(pInner);
+        QString fullLineText;
+        while (spanMatches.hasNext()) {
+            auto spanMatch = spanMatches.next();
+            const QString sBeginStr = spanMatch.captured(1);
+            const QString sEndStr = spanMatch.captured(2);
+            QString wordText = spanMatch.captured(3).trimmed();
+
+            // Очистка XML мнемоник
+            wordText.replace(QStringLiteral("&apos;"), QStringLiteral("'"));
+            wordText.replace(QStringLiteral("&quot;"), QStringLiteral("\""));
+            wordText.replace(QStringLiteral("&amp;"), QStringLiteral("&"));
+            wordText.replace(QStringLiteral("&lt;"), QStringLiteral("<"));
+            wordText.replace(QStringLiteral("&gt;"), QStringLiteral(">"));
+
+            if (wordText.isEmpty()) continue;
+
+            LyricWordEntry word;
+            word.startTimeMs = parseTtmlTimestamp(sBeginStr);
+            word.endTimeMs = parseTtmlTimestamp(sEndStr);
+            word.word = wordText;
+            line.words.append(word);
+
+            if (!fullLineText.isEmpty()) fullLineText += QLatin1Char(' ');
+            fullLineText += wordText;
+        }
+
+        if (line.words.isEmpty()) {
+            QString plain = pInner;
+            plain.remove(QRegularExpression(QStringLiteral("<[^>]*>")));
+            plain = plain.trimmed();
+            if (!plain.isEmpty()) {
+                line.text = plain;
+                outLines.append(line);
+            }
+        } else {
+            line.text = fullLineText;
+            outLines.append(line);
+        }
+    }
+
+    return !outLines.isEmpty();
 }
 
 bool LyricsManager::parseLrcString(const QString &content, QList<LyricLineEntry> &outLines, qint64 &outLrcOffsetMs)
@@ -2426,4 +2830,3 @@ void LyricsManager::abortCurrentReply()
         }
     }
 }
-

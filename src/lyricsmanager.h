@@ -60,6 +60,9 @@ class LyricsManager : public QObject
     Q_PROPERTY(QString matchedTrackInfo READ matchedTrackInfo NOTIFY lyricsChanged)
     Q_PROPERTY(qint64 offsetMs READ offsetMs NOTIFY offsetChanged)
     Q_PROPERTY(bool fetchOnline READ fetchOnline WRITE setFetchOnline NOTIFY fetchOnlineChanged)
+    Q_PROPERTY(bool providerLrcRed READ providerLrcRed WRITE setProviderLrcRed NOTIFY providersConfigChanged)
+    Q_PROPERTY(bool providerLrclib READ providerLrclib WRITE setProviderLrclib NOTIFY providersConfigChanged)
+    Q_PROPERTY(bool providerKugou READ providerKugou WRITE setProviderKugou NOTIFY providersConfigChanged)
     Q_PROPERTY(bool canSaveBeside READ canSaveBeside NOTIFY lyricsChanged)
     Q_PROPERTY(QString saveNotification READ saveNotification NOTIFY saveNotificationChanged)
     Q_PROPERTY(bool saveNotificationIsError READ saveNotificationIsError NOTIFY saveNotificationChanged)
@@ -89,6 +92,13 @@ public:
     qint64 offsetMs() const;
     bool fetchOnline() const;
     void setFetchOnline(bool enabled);
+
+    bool providerLrcRed() const { return m_providerLrcRed; }
+    void setProviderLrcRed(bool enabled);
+    bool providerLrclib() const { return m_providerLrclib; }
+    void setProviderLrclib(bool enabled);
+    bool providerKugou() const { return m_providerKugou; }
+    void setProviderKugou(bool enabled);
 
     // Установка кастомного QNetworkAccessManager (для тестирования с сетевыми заглушками)
     void setNetworkAccessManager(QNetworkAccessManager *manager);
@@ -205,6 +215,7 @@ signals:
     void currentLineIndexChanged();
     void statusTextChanged();
     void fetchOnlineChanged();
+    void providersConfigChanged();
     void offsetChanged();
     void searchResultsChanged();
     void saveNotificationChanged();
@@ -296,6 +307,14 @@ private:
     QSet<int> m_rejectedIds;
 
     bool m_fetchOnline = true;
+    bool m_providerLrcRed = true;
+    bool m_providerLrclib = true;
+    bool m_providerKugou = true;
+
+    // Провайдеры онлайн-текстов
+    void queryLrcRed(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec);
+    void queryKuGou(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec);
+    static bool parseTtmlString(const QString &ttmlContent, QList<LyricLineEntry> &outLines);
 
     // Варианты из онлайн-поиска
     QVariantList m_searchResults;
