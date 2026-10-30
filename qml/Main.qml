@@ -2108,7 +2108,6 @@ ApplicationWindow {
                         playlistManager: playlistManager
                         trackModel: trackModel
                         statsManager: statsManager
-                        integrationManager: integrationManager
                         visible: opacity > 0.01
                         opacity: root.currentSection === 9 ? 1.0 : 0.0
                         enabled: root.currentSection === 9
@@ -2240,6 +2239,7 @@ ApplicationWindow {
                         folderModel: folderModel
                         eqManager: eqManager
                         spatialManager: spatialManager
+                        integrationManager: integrationManager
                         lyricsManager: lyricsManager
                         statsManager: statsManager
                         folderDialog: folderDialog
