@@ -1074,6 +1074,13 @@ void LyricsManager::adjustSyncOffset(qint64 deltaMs)
     emit currentLineIndexChanged();
 }
 
+void LyricsManager::resetSyncOffset()
+{
+    if (m_offsetMs != 0) {
+        adjustSyncOffset(-m_offsetMs);
+    }
+}
+
 void LyricsManager::rejectCurrentLyrics()
 {
     if (m_currentLyricsId > 0) {
@@ -1581,8 +1588,11 @@ QString LyricsManager::formatKaraokeLineHtml(int lineIndex,
         ? (dimColor.alpha() < 255 ? dimColor.name(QColor::HexArgb) : dimColor.name())
         : QStringLiteral("#888888");
 
+    const QColor effectiveAccent = accentColor.isValid() ? accentColor : QColor(QStringLiteral("#64b5f6"));
+    const QColor effectiveDim = dimColor.isValid() ? dimColor : QColor(QStringLiteral("#888888"));
+
     QString html;
-    html.reserve(lineEntry.text.length() * 4 + 64);
+    html.reserve(lineEntry.text.length() * 6 + 128);
 
     for (int i = 0; i < lineEntry.words.size(); ++i) {
         const auto &w = lineEntry.words.at(i);
@@ -1592,8 +1602,56 @@ QString LyricsManager::formatKaraokeLineHtml(int lineIndex,
         const QString escapedWord = w.word.toHtmlEscaped();
 
         if (isCurrentWord) {
-            // Текущее поющееся слово: акцентный цвет альбома + жирный шрифт
-            html.append(QStringLiteral("<font color=\"%1\"><b>%2</b></font>").arg(accentHex, escapedWord));
+            // Текущее звучащее слово: плавное посимвольное наполнение караоке
+            const qint64 wordDur = w.endTimeMs - w.startTimeMs;
+            const qint64 elapsedInWord = currentPosMs - w.startTimeMs;
+            const double progress = (wordDur > 0)
+                ? qBound(0.0, static_cast<double>(elapsedInWord) / static_cast<double>(wordDur), 1.0)
+                : 1.0;
+
+            const int charCount = w.word.length();
+            if (charCount <= 0) {
+                // Пустое слово
+            } else if (progress >= 1.0) {
+                // Слово завершило вокальное наполнение в текущем кадре
+                html.append(QStringLiteral("<font color=\"%1\"><b>%2</b></font>").arg(accentHex, escapedWord));
+            } else {
+                // Плавное продвижение по буквам слова:
+                // Буквы левее активной — уже подсвечены акцентным цветом альбома
+                // Активная буква — плавно интерполируется по цвету (dimColor -> accentColor)
+                // Буквы правее активной — ещё ожидают своей очереди (dimColor)
+                const double charPos = progress * static_cast<double>(charCount);
+                const int activeCharIndex = qBound(0, static_cast<int>(std::floor(charPos)), charCount - 1);
+                const double subProgress = qBound(0.0, charPos - static_cast<double>(activeCharIndex), 1.0);
+
+                // 1. Уже подсвеченная часть слова
+                if (activeCharIndex > 0) {
+                    const QString litPart = w.word.left(activeCharIndex).toHtmlEscaped();
+                    html.append(QStringLiteral("<font color=\"%1\"><b>%2</b></font>").arg(accentHex, litPart));
+                }
+
+                // 2. Текущая переходная буква с интерполяцией оттенка
+                int activeCharLen = 1;
+                if (w.word.at(activeCharIndex).isHighSurrogate() && activeCharIndex + 1 < charCount) {
+                    activeCharLen = 2;
+                }
+                const QString activeCharEscaped = w.word.mid(activeCharIndex, activeCharLen).toHtmlEscaped();
+
+                const int r = static_cast<int>(effectiveDim.red() + (effectiveAccent.red() - effectiveDim.red()) * subProgress);
+                const int g = static_cast<int>(effectiveDim.green() + (effectiveAccent.green() - effectiveDim.green()) * subProgress);
+                const int b = static_cast<int>(effectiveDim.blue() + (effectiveAccent.blue() - effectiveDim.blue()) * subProgress);
+                const int a = static_cast<int>(effectiveDim.alpha() + (effectiveAccent.alpha() - effectiveDim.alpha()) * subProgress);
+                const QColor transColor = QColor::fromRgb(qBound(0, r, 255), qBound(0, g, 255), qBound(0, b, 255), qBound(0, a, 255));
+                const QString transHex = (transColor.alpha() < 255) ? transColor.name(QColor::HexArgb) : transColor.name();
+
+                html.append(QStringLiteral("<font color=\"%1\"><b>%2</b></font>").arg(transHex, activeCharEscaped));
+
+                // 3. Оставшаяся часть слова (приглушённый цвет)
+                if (activeCharIndex + activeCharLen < charCount) {
+                    const QString unlitPart = w.word.mid(activeCharIndex + activeCharLen).toHtmlEscaped();
+                    html.append(QStringLiteral("<font color=\"%1\">%2</font>").arg(dimHex, unlitPart));
+                }
+            }
         } else if (isPastWord) {
             // Уже спетое слово: яркий цвет основного текста
             html.append(QStringLiteral("<font color=\"%1\"><b>%2</b></font>").arg(primaryHex, escapedWord));

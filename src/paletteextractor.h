@@ -129,6 +129,7 @@ public:
 
     void setThemeMode(const QString &mode);
     void setDynamicColors(bool enabled);
+    void setCoverCacheDirectory(const QString &dir) { m_customCoverCacheDir = dir; }
 
     // Извлечение палитры
     Q_INVOKABLE void extractFromImage(const QImage &image, const QString &cacheKey = QString());
@@ -179,5 +180,6 @@ private:
 
     QMutex m_cacheMutex;
     QHash<QString, QPair<float, float>> m_seedCache; // cacheKey -> (hue, chroma)
+    QString m_customCoverCacheDir;
 };
 

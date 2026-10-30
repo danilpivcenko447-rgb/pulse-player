@@ -27,7 +27,8 @@ Menu {
     background: Rectangle {
         implicitWidth: 340
         radius: Theme.radiusLarge
-        color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
+        // 0.97: почти непрозрачный фон, чтобы треки под меню не просвечивали
+        color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.97)
         border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
         border.width: 1
 

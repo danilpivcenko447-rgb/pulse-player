@@ -146,9 +146,14 @@ ApplicationWindow {
     }
 
     onClosing: (close) => {
-        // Сохраняем сессию с текущей позицией и статусом воспроизведения перед выходом
-        player.saveSession();
-        Qt.quit();
+        if (player.closeToTray) {
+            close.accepted = false;
+            root.hide();
+        } else {
+            // Сохраняем сессию с текущей позицией и статусом воспроизведения перед выходом
+            player.saveSession();
+            Qt.quit();
+        }
     }
 
     // 0: Треки, 1: Альбомы, 2: Исполнители, 3: Папки
@@ -375,6 +380,14 @@ ApplicationWindow {
         id: eqManager
         onPreampFactorChanged: (factor) => player.setPreampFactor(factor)
         Component.onCompleted: player.setPreampFactor(eqManager.effectivePreampFactor())
+    }
+
+    SpatialAudioManager {
+        id: spatialManager
+    }
+
+    WhisperGenerator {
+        id: whisperGenerator
     }
 
     Connections {
@@ -1011,7 +1024,8 @@ ApplicationWindow {
         title: qsTr("Свойства аудиофайла")
         anchors.centerIn: parent
         modal: true
-        width: 500
+        width: Math.min(580, root.width - 32)
+        padding: 20
 
         enter: Transition {
             ParallelAnimation {
@@ -2055,6 +2069,7 @@ ApplicationWindow {
                 // Страницы приложения с плавной сменой
                 Item {
                     anchors.fill: parent
+                    clip: true
 
                     HomePage {
                         anchors.fill: parent
@@ -2153,6 +2168,7 @@ ApplicationWindow {
                         player: player
                         lyricsManager: lyricsManager
                         lrcFileDialog: lrcFileDialog
+                        whisperGenerator: whisperGenerator
                         focusMode: root.focusTrackKaraokeMode
                         onExitFocusMode: root.toggleFocusTrackKaraoke()
                         onToggleFocusRequested: root.toggleFocusTrackKaraoke()
@@ -2191,11 +2207,13 @@ ApplicationWindow {
                         scanner: scanner
                         folderModel: folderModel
                         eqManager: eqManager
+                        spatialManager: spatialManager
                         lyricsManager: lyricsManager
                         statsManager: statsManager
                         folderDialog: folderDialog
                         fileDialog: fileDialog
                         clearStatsConfirmDialog: clearStatsConfirmDialog
+                        onShowToastRequested: (msg) => root.showToast(msg)
                         visible: opacity > 0.01
                         opacity: root.currentSection === 6 ? 1.0 : 0.0
                         enabled: root.currentSection === 6
@@ -2215,6 +2233,7 @@ ApplicationWindow {
             implicitHeight: 104
             player: player
             eqManager: eqManager
+            spatialManager: spatialManager
             queueDrawerOpen: root.queueDrawerOpen
             focusMode: root.focusTrackKaraokeMode
             lyricsActive: root.currentSection === 4
@@ -2571,6 +2590,7 @@ ApplicationWindow {
         z: 90
         player: player
         lyricsManager: lyricsManager
+        spatialManager: spatialManager
         isOpen: root.nowPlayingOpen
         queueOpen: root.queueDrawerOpen
         onCloseRequested: root.nowPlayingOpen = false
@@ -2580,6 +2600,18 @@ ApplicationWindow {
         }
         onOpenQueueRequested: {
             root.toggleQueueDrawer();
+        }
+        onOpenTrackPropertiesRequested: {
+            if (player.hasTrack) {
+                propertiesDialog.trackData = player.getTrackProperties(player.currentFilePath);
+                propertiesDialog.open();
+            }
+        }
+        onOpenTagEditorRequested: (path) => {
+            root.openTagEditorForTrack(path);
+        }
+        onOpenEqualizerRequested: {
+            equalizerDialog.open();
         }
     }
 

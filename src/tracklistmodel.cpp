@@ -106,7 +106,10 @@ void TrackListModel::setSortMode(const QString &mode)
 
 void TrackListModel::applyFilter()
 {
-    beginResetModel();
+    // Сохраняем старые данные для сравнения — если ничего не изменилось,
+    // не вызываем beginResetModel()/endResetModel(), чтобы не сбрасывать скролл
+    const QList<TrackRecord> oldFiltered = m_filteredTracks;
+
     if (m_filterText.trimmed().isEmpty()) {
         m_filteredTracks = m_baseTracks;
     } else {
@@ -144,6 +147,24 @@ void TrackListModel::applyFilter()
         });
     }
 
+    // Если данные не изменились — пропускаем reset модели, чтобы сохранить позицию скролла
+    if (oldFiltered.size() == m_filteredTracks.size()) {
+        bool same = true;
+        for (int i = 0; i < m_filteredTracks.size(); ++i) {
+            if (oldFiltered.at(i).id != m_filteredTracks.at(i).id
+                || oldFiltered.at(i).filePath != m_filteredTracks.at(i).filePath
+                || oldFiltered.at(i).rating != m_filteredTracks.at(i).rating) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            emit countChanged();
+            return;
+        }
+    }
+
+    beginResetModel();
     endResetModel();
     emit countChanged();
 }

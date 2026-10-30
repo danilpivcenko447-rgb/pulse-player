@@ -68,12 +68,14 @@ void PlaylistManager::playDailyPlaylist(AudioPlayer *player)
 {
     if (!player || m_dailyTracks.isEmpty()) return;
     player->setQueue(m_dailyTracks, 0);
+    player->play();
 }
 
 void PlaylistManager::playTrackAt(int index, AudioPlayer *player)
 {
     if (!player || index < 0 || index >= m_dailyTracks.size()) return;
     player->setQueue(m_dailyTracks, index);
+    player->play();
 }
 
 void PlaylistManager::shuffleDailyPlaylist(AudioPlayer *player)
@@ -81,6 +83,7 @@ void PlaylistManager::shuffleDailyPlaylist(AudioPlayer *player)
     if (!player || m_dailyTracks.isEmpty()) return;
     player->setShuffle(true);
     player->setQueue(m_dailyTracks, 0);
+    player->play();
 }
 
 bool PlaylistManager::saveDailyPlaylistCopy(const QString &customName)

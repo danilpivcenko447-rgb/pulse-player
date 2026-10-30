@@ -47,6 +47,7 @@ endfunction()
 add_player_test(test_database
     test_database.cpp
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
 )
 
 # 2. Тесты текстов песен и .lrc
@@ -54,6 +55,7 @@ add_player_test(test_lyrics
     test_lyrics.cpp
     ${CMAKE_SOURCE_DIR}/src/lyricsmanager.cpp
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
 )
 
 # 3. Тесты очереди воспроизведения
@@ -75,6 +77,7 @@ add_player_test(test_stress
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/playbackqueue.cpp
     ${CMAKE_SOURCE_DIR}/src/lyricsmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
 )
 
 # 6. Тесты учёта прослушиваний и статистики
@@ -82,6 +85,7 @@ add_player_test(test_stats
     test_stats.cpp
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/statsmanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
 )
 
 # 7. Тесты генератора «Плейлист дня»
@@ -89,6 +93,7 @@ add_player_test(test_daily_playlist
     test_daily_playlist.cpp
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/dailyplaylistgenerator.cpp
+    ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
 )
 
 # 8. Тесты палитры Material 3 и модели HCT

@@ -322,7 +322,9 @@ void TestLyrics::testKaraokeHtmlFormatting()
 
     QString htmlAtHello = manager.formatKaraokeLineHtml(0, midHello, accent, primary, dim);
     QVERIFY(htmlAtHello.contains(accent.name()));
-    QVERIFY(htmlAtHello.contains(QStringLiteral("Hello")));
+    // При плавном посимвольном караоке слово "Hello" содержит спетое начало и неспетое окончание
+    QVERIFY(htmlAtHello.contains(QStringLiteral("He")));
+    QVERIFY(htmlAtHello.contains(QStringLiteral("lo")));
     QVERIFY(htmlAtHello.contains(dim.name()));
     QVERIFY(htmlAtHello.contains(QStringLiteral("world")));
 }

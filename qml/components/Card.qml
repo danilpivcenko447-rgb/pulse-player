@@ -12,8 +12,9 @@ GlassSurface {
     activeFocusOnTab: interactive
     Accessible.role: interactive ? Accessible.Button : Accessible.Grouping
     Keys.onReturnPressed: { if (interactive) clicked(); }
-    scale: Theme.animationsEnabled && interactive ? (pressed ? 0.985 : hovered ? 1.008 : 1) : 1
-    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+    // При наведении НЕ увеличиваем карточку: масштаб >1 визуально выходит
+    // за рамку контейнера и окна. Реакция на наведение — рамка и фон выше.
+    scale: 1
 
     radius: Theme.radiusCard
     clip: true

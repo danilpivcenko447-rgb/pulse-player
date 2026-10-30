@@ -182,6 +182,7 @@ Item {
                             onClicked: {
                                 player.shuffle = true;
                                 player.setQueue(artistTrackModel.getAllTracksAsList(), Math.floor(Math.random() * artistTrackModel.count));
+                                player.play();
                             }
                         }
                     }

@@ -1120,6 +1120,9 @@ void DatabaseManager::consolidateLibrary()
     QSqlQuery cleanup(db);
     cleanup.exec(QStringLiteral("DELETE FROM albums WHERE id NOT IN (SELECT DISTINCT album_id FROM tracks WHERE album_id IS NOT NULL);"));
     cleanup.exec(QStringLiteral("DELETE FROM artists WHERE id NOT IN (SELECT DISTINCT artist_id FROM tracks WHERE artist_id IS NOT NULL) AND id NOT IN (SELECT DISTINCT artist_id FROM albums WHERE artist_id IS NOT NULL);"));
+
+    // Оповещаем модели об изменениях, чтобы UI обновился после консолидации
+    notifyDatabaseUpdated();
 }
 
 bool DatabaseManager::recordPlay(const PlayRecord &play)

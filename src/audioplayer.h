@@ -13,6 +13,8 @@
 
 class QMediaPlayer;
 class QAudioOutput;
+class QMediaDevices;
+class QAudioDevice;
 
 /**
  * @brief Класс управления воспроизведением аудио через QtMultimedia
@@ -49,9 +51,30 @@ class AudioPlayer : public QObject
     Q_PROPERTY(int currentTrackRating READ currentTrackRating NOTIFY currentTrackRatingChanged)
     Q_PROPERTY(int currentTrackId READ currentTrackId NOTIFY currentTrackIdChanged)
     Q_PROPERTY(QString currentFormatInfo READ currentFormatInfo NOTIFY currentFormatInfoChanged)
+    Q_PROPERTY(QString audioCodec READ audioCodec NOTIFY audioCodecChanged)
+    Q_PROPERTY(bool isLossless READ isLossless NOTIFY audioCodecChanged)
+    Q_PROPERTY(bool isHiRes READ isHiRes NOTIFY audioCodecChanged)
+    Q_PROPERTY(int sampleRate READ sampleRate NOTIFY audioCodecChanged)
+    Q_PROPERTY(int bitrate READ bitrate NOTIFY audioCodecChanged)
+    Q_PROPERTY(int channels READ channels NOTIFY audioCodecChanged)
     Q_PROPERTY(bool hasReplayGain READ hasReplayGain NOTIFY replayGainChanged)
     Q_PROPERTY(double replayGainDb READ replayGainDb NOTIFY replayGainChanged)
     Q_PROPERTY(bool replayGainEnabled READ replayGainEnabled WRITE setReplayGainEnabled NOTIFY replayGainEnabledChanged)
+
+    // Таймер сна (Sleep Timer)
+    Q_PROPERTY(bool isSleepTimerActive READ isSleepTimerActive NOTIFY sleepTimerChanged)
+    Q_PROPERTY(int sleepTimerSecondsLeft READ sleepTimerSecondsLeft NOTIFY sleepTimerChanged)
+    Q_PROPERTY(QString sleepTimerFormatted READ sleepTimerFormatted NOTIFY sleepTimerChanged)
+    Q_PROPERTY(bool sleepTimerStopAfterTrack READ sleepTimerStopAfterTrack WRITE setSleepTimerStopAfterTrack NOTIFY sleepTimerChanged)
+
+    // Поведение при закрытии окна
+    Q_PROPERTY(bool closeToTray READ closeToTray WRITE setCloseToTray NOTIFY closeToTrayChanged)
+
+    // Устройства вывода звука (Audio Output Devices)
+    Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
+    Q_PROPERTY(QString currentAudioDeviceName READ currentAudioDeviceName NOTIFY audioDeviceChanged)
+    Q_PROPERTY(QString currentAudioDeviceId READ currentAudioDeviceId NOTIFY audioDeviceChanged)
+    Q_PROPERTY(QString currentAudioDeviceIcon READ currentAudioDeviceIcon NOTIFY audioDeviceChanged)
 
 public:
     explicit AudioPlayer(QObject *parent = nullptr);
@@ -85,10 +108,34 @@ public:
     int currentTrackRating() const;
     int currentTrackId() const;
     QString currentFormatInfo() const;
+    QString audioCodec() const { return m_audioCodec; }
+    bool isLossless() const { return m_isLossless; }
+    bool isHiRes() const { return m_isHiRes; }
+    int sampleRate() const { return m_sampleRate; }
+    int bitrate() const { return m_bitrate; }
+    int channels() const { return m_channels; }
     bool hasReplayGain() const { return m_hasReplayGain; }
     double replayGainDb() const { return m_replayGainDb; }
     bool replayGainEnabled() const { return m_replayGainEnabled; }
     Q_INVOKABLE void setReplayGainEnabled(bool enabled);
+
+    // Таймер сна
+    bool isSleepTimerActive() const { return m_sleepTimerRemainingSec > 0 || m_sleepTimerStopAfterTrack; }
+    int sleepTimerSecondsLeft() const { return m_sleepTimerRemainingSec; }
+    QString sleepTimerFormatted() const;
+    bool sleepTimerStopAfterTrack() const { return m_sleepTimerStopAfterTrack; }
+    Q_INVOKABLE void setSleepTimerStopAfterTrack(bool enabled);
+    Q_INVOKABLE void startSleepTimer(int minutes);
+    Q_INVOKABLE void cancelSleepTimer();
+
+    // Поведение окна
+    bool closeToTray() const { return m_closeToTray; }
+    Q_INVOKABLE void setCloseToTray(bool enabled);
+
+    // Управление кэшем обложек
+    Q_INVOKABLE qint64 getCoverCacheSizeBytes() const;
+    Q_INVOKABLE QString getCoverCacheSizeFormatted() const;
+    Q_INVOKABLE bool clearCoverCache();
 
     Q_INVOKABLE void toggleLike();
     Q_INVOKABLE void toggleDislike();
@@ -140,6 +187,15 @@ public slots:
     void setVolume(float volume);
     Q_INVOKABLE void setPreampFactor(float factor);
 
+    // Управление аудиоустройствами вывода
+    QVariantList audioDevices() const;
+    QString currentAudioDeviceName() const;
+    QString currentAudioDeviceId() const;
+    QString currentAudioDeviceIcon() const;
+    Q_INVOKABLE void selectAudioDevice(const QString &deviceId);
+    Q_INVOKABLE void selectDefaultAudioDevice();
+    Q_INVOKABLE void refreshAudioDevices();
+
 signals:
     void isPlayingChanged();
     void positionChanged(qint64 position);
@@ -163,6 +219,12 @@ signals:
     void currentTrackRatingChanged();
     void currentTrackIdChanged();
     void currentFormatInfoChanged();
+    void audioCodecChanged();
+    void sleepTimerChanged();
+    void closeToTrayChanged();
+    void audioDevicesChanged();
+    void audioDeviceChanged();
+    void coverCacheCleared();
     void replayGainChanged();
     void replayGainEnabledChanged();
     void trackPlaybackError(const QString &filePath, const QString &errorString);
@@ -200,6 +262,12 @@ private:
     QString m_coverArtUrl;
     QString m_currentFilePath;
     QString m_currentFormatInfo;
+    QString m_audioCodec;
+    bool m_isLossless{false};
+    bool m_isHiRes{false};
+    int m_sampleRate{0};
+    int m_bitrate{0};
+    int m_channels{0};
     qint64 m_tagDurationMs{0};
     bool m_hasCover{false};
     bool m_hasTrack{false};
@@ -237,4 +305,18 @@ private:
     double m_replayGainDb{0.0};
     float m_replayGainFactor{1.0f};
     bool m_replayGainEnabled{true};
+
+    // Таймер сна
+    QTimer *m_sleepTimer{nullptr};
+    int m_sleepTimerRemainingSec{0};
+    bool m_sleepTimerStopAfterTrack{false};
+
+    // Настройки окна
+    bool m_closeToTray{true};
+
+    // Устройства вывода звука
+    void updateAudioDevicesList();
+    QString detectDeviceIcon(const QString &description) const;
+    QMediaDevices *m_mediaDevices{nullptr};
+    QVariantList m_audioDevicesList;
 };

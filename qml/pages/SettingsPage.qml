@@ -16,154 +16,817 @@ Item {
     required property var folderDialog
     required property var fileDialog
     required property var clearStatsConfirmDialog
+    property var spatialManager: null
+
+    signal showToastRequested(string message)
+
+    // Текущая выбранная категория настроек:
+    // 0: Оформление, 1: Звук и плеер, 2: Тексты, 3: Система и кэш, 4: Горячие клавиши
+    property int currentCategory: 0
+
+    // Локальное свойство для отображения размера кэша обложек
+    property string cacheSizeText: player ? player.getCoverCacheSizeFormatted() : "0 МБ"
+
+    function refreshCacheSize() {
+        if (player) {
+            cacheSizeText = player.getCoverCacheSizeFormatted();
+        }
+    }
+
+    Connections {
+        target: player
+        function onCoverCacheCleared() {
+            root.refreshCacheSize();
+        }
+    }
+
+    Component.onCompleted: {
+        root.refreshCacheSize();
+    }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
-        spacing: 14
+        spacing: 16
 
+        // ================== ЗАГОЛОВОК СТРАНИЦЫ ==================
         SectionHeader {
             Layout.fillWidth: true
             title: qsTr("Настройки")
-            subtitle: qsTr("Внешний вид, библиотека, воспроизведение и интеграции")
+            subtitle: qsTr("Персонализация, параметры воспроизведения, кэш и управление")
         }
 
+        // ================== ВЕРХНЯЯ ПАНЕЛЬ ВКЛАДОК КАТЕГОРИЙ (Apple/BitChord Style) ==================
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Repeater {
+                model: [
+                    { idx: 0, title: qsTr("Оформление"), icon: "dark_mode" },
+                    { idx: 1, title: qsTr("Звук и плеер"), icon: "equalizer" },
+                    { idx: 2, title: qsTr("Тексты"), icon: "lyrics" },
+                    { idx: 3, title: qsTr("Система и кэш"), icon: "settings" },
+                    { idx: 4, title: qsTr("Горячие клавиши"), icon: "devices" }
+                ]
+
+                Chip {
+                    text: modelData.title
+                    iconName: modelData.icon
+                    checked: root.currentCategory === modelData.idx
+                    onClicked: root.currentCategory = modelData.idx
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+        }
+
+        // ================== КОНТЕНТ ВЫБРАННОЙ КАТЕГОРИИ ==================
         Flickable {
             id: settingsFlickable
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: settingsContentCol.implicitHeight + 24
+            contentHeight: activeCategoryContainer.implicitHeight + 24
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: ScrollBar { active: settingsFlickable.moving || hovered }
 
-            ColumnLayout {
-                id: settingsContentCol
+            Item {
+                id: activeCategoryContainer
                 width: settingsFlickable.width - (settingsFlickable.ScrollBar.vertical.visible ? 14 : 0)
-                spacing: 16
+                implicitHeight: {
+                    if (root.currentCategory === 0) return appearanceView.implicitHeight;
+                    if (root.currentCategory === 1) return audioView.implicitHeight;
+                    if (root.currentCategory === 2) return lyricsView.implicitHeight;
+                    if (root.currentCategory === 3) return systemView.implicitHeight;
+                    return shortcutsView.implicitHeight;
+                }
 
-                // Карточка 1: Внешний вид
-                Card {
-                    Layout.fillWidth: true
-                    implicitHeight: appearanceCol.implicitHeight + 32
-                    level: "high"
+                // ================== 1. КАТЕГОРИЯ: ОФОРМЛЕНИЕ ==================
+                ColumnLayout {
+                    id: appearanceView
+                    width: parent.width
+                    spacing: 16
+                    visible: root.currentCategory === 0
+                    opacity: visible ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 
-                    ColumnLayout {
-                        id: appearanceCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 16
-                        spacing: 14
+                    // Карточка: Темы и палитра
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: appBaseCol.implicitHeight + 32
+                        level: "high"
 
-                        Text {
-                            text: qsTr("Оформление")
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 17
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
+                        ColumnLayout {
+                            id: appBaseCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
 
-                        Text {
-                            text: qsTr("Выберите режим темы. При включённой динамической адаптации цвета плеера гармонично подстраиваются под обложку текущего трека.")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textSecondary
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        // Режимы темы
-                        RowLayout {
-                            spacing: 8
-                            Chip {
-                                text: qsTr("Тёмная")
-                                iconName: "dark_mode"
-                                checked: Theme.themeMode === "dark"
-                                onClicked: Theme.themeMode = "dark"
+                            // Заголовок карточки с цветной иконкой в стиле Apple/BitChord
+                            RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.55, 0.40, 0.95, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "dark_mode"
+                                        size: 18
+                                        color: "#9D7BFF"
+                                    }
+                                }
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Режим темы")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Выберите базовую цветовую схему приложения")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
                             }
-                            Chip {
-                                text: qsTr("Светлая")
-                                iconName: "light_mode"
-                                checked: Theme.themeMode === "light"
-                                onClicked: Theme.themeMode = "light"
-                            }
-                            Chip {
-                                text: qsTr("Системная")
-                                iconName: "devices"
-                                checked: Theme.themeMode === "system"
-                                onClicked: Theme.themeMode = "system"
-                            }
-                        }
 
-                        // Динамические цвета
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
+                            // Режимы темы
+                            RowLayout {
+                                spacing: 8
+                                Chip {
+                                    text: qsTr("Тёмная")
+                                    iconName: "dark_mode"
+                                    checked: Theme.themeMode === "dark"
+                                    onClicked: Theme.themeMode = "dark"
+                                }
+                                Chip {
+                                    text: qsTr("Светлая")
+                                    iconName: "light_mode"
+                                    checked: Theme.themeMode === "light"
+                                    onClicked: Theme.themeMode = "light"
+                                }
+                                Chip {
+                                    text: qsTr("Системная")
+                                    iconName: "devices"
+                                    checked: Theme.themeMode === "system"
+                                    onClicked: Theme.themeMode = "system"
+                                }
+                            }
 
-                            ColumnLayout {
+                            Rectangle {
                                 Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: qsTr("Динамические цвета из обложки")
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-                                Text {
-                                    text: qsTr("Извлекать доминантный оттенок из обложки и адаптировать палитру")
-                                    font.pixelSize: Theme.fontCaption
-                                    color: Theme.textSecondary
-                                }
+                                height: 1
+                                color: Theme.divider
                             }
 
-                            Switch {
-                                Accessible.name: qsTr("Цвета из обложки")
-                                checked: Theme.dynamicColors
-                                onToggled: Theme.dynamicColors = checked
-                            }
-                        }
-
-                        // Индикатор текущей палитры токенов
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            Text {
-                                text: qsTr("Палитра:")
-                                font.pixelSize: Theme.fontCaption
-                                color: Theme.textTertiary
-                            }
-
-                            Repeater {
-                                model: [
-                                    { label: "Primary", col: Theme.primary },
-                                    { label: "Secondary", col: Theme.secondary },
-                                    { label: "Tertiary", col: Theme.tertiary },
-                                    { label: "Container", col: Theme.primaryContainer },
-                                    { label: "Surface", col: Theme.surface }
-                                ]
+                            // Динамические цвета из обложки
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
 
                                 Rectangle {
-                                    width: 24
-                                    height: 24
-                                    radius: 12
-                                    color: modelData.col
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "auto_awesome"
+                                        size: 18
+                                        color: Theme.primary
+                                    }
+                                }
 
-                                    ExpressiveToolTip {
-                                        visible: swatchMouse.containsMouse
-                                        text: modelData.label
-                                        delay: 300
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Динамические цвета из обложки")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Извлекать ключевые оттенки из обложки текущего трека (PixelPlayer style)")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Цвета из обложки")
+                                    checked: Theme.dynamicColors
+                                    onToggled: Theme.dynamicColors = checked
+                                }
+                            }
+
+                            // Индикатор текущей палитры токенов
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Text {
+                                    text: qsTr("Активная палитра:")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textTertiary
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { label: "Primary", col: Theme.primary },
+                                        { label: "Secondary", col: Theme.secondary },
+                                        { label: "Tertiary", col: Theme.tertiary },
+                                        { label: "Container", col: Theme.primaryContainer },
+                                        { label: "Surface", col: Theme.surface }
+                                    ]
+
+                                    Rectangle {
+                                        width: 22
+                                        height: 22
+                                        radius: 11
+                                        color: modelData.col
+                                        border.width: 1
+                                        border.color: Theme.glassBorder
+
+                                        ExpressiveToolTip {
+                                            visible: swatchMouse.containsMouse
+                                            text: modelData.label
+                                            delay: 300
+                                        }
+
+                                        MouseArea {
+                                            id: swatchMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Карточка: Детальная персонализация (AppearancePanel)
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: personalAppearance.implicitHeight + 40
+                        level: "high"
+                        AppearancePanel {
+                            id: personalAppearance
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 20
+                        }
+                    }
+                }
+
+                // ================== 2. КАТЕГОРИЯ: ЗВУК И ПЛЕЕР ==================
+                ColumnLayout {
+                    id: audioView
+                    width: parent.width
+                    spacing: 16
+                    visible: root.currentCategory === 1
+                    opacity: visible ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+                    // Карточка: Устройство вывода звука (Audio Output Device)
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: outputDeviceCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: outputDeviceCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.20, 0.65, 1.0, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: (player && player.currentAudioDeviceIcon) ? player.currentAudioDeviceIcon : "output_speaker"
+                                        size: 18
+                                        color: "#2196F3"
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Устройство вывода звука")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: Theme.fontHeader
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: (player && player.currentAudioDeviceName)
+                                            ? qsTr("Текущий вывод: %1").arg(player.currentAudioDeviceName)
+                                            : qsTr("Системное устройство по умолчанию")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    text: qsTr("Выбрать...")
+                                    iconName: (player && player.currentAudioDeviceIcon) ? player.currentAudioDeviceIcon : "output_speaker"
+                                    onClicked: settingsOutputPicker.open()
+                                }
+                            }
+                        }
+                    }
+
+                    // Карточка: Таймер сна (Sleep Timer)
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: sleepCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: sleepCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(1.0, 0.60, 0.15, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "restart_alt"
+                                        size: 18
+                                        color: "#FF9800"
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Таймер сна (Sleep Timer)")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: (player && player.isSleepTimerActive)
+                                            ? qsTr("Таймер включён: воспроизведение остановится через %1").arg(player.sleepTimerFormatted)
+                                            : qsTr("Автоматически остановит воспроизведение музыки через выбранное время")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: (player && player.isSleepTimerActive) ? Theme.primary : Theme.textSecondary
+                                        font.bold: !!(player && player.isSleepTimerActive)
+                                    }
+                                }
+
+                                ExpressiveButton {
+                                    visible: !!(player && player.isSleepTimerActive)
+                                    variant: "tonal"
+                                    text: qsTr("Отключить")
+                                    iconName: "close"
+                                    onClicked: if (player) player.cancelSleepTimer()
+                                }
+                            }
+
+                            // Пресеты времени
+                            RowLayout {
+                                spacing: 8
+                                Repeater {
+                                    model: [
+                                        { text: qsTr("15 мин"), mins: 15 },
+                                        { text: qsTr("30 мин"), mins: 30 },
+                                        { text: qsTr("45 мин"), mins: 45 },
+                                        { text: qsTr("60 мин"), mins: 60 }
+                                    ]
+
+                                    Chip {
+                                        text: modelData.text
+                                        checked: false
+                                        onClicked: {
+                                            if (player) {
+                                                player.startSleepTimer(modelData.mins);
+                                                root.showToastRequested(qsTr("Таймер сна установлен на %1").arg(modelData.text));
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Chip {
+                                    text: qsTr("После трека")
+                                    checked: !!(player && player.sleepTimerStopAfterTrack)
+                                    onClicked: {
+                                        if (player) {
+                                            player.setSleepTimerStopAfterTrack(true);
+                                            root.showToastRequested(qsTr("Воспроизведение остановится после окончания текущего трека"));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Карточка: Пространственный звук (Spatial Audio)
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: spatialCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: spatialCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.55, 0.35, 1.0, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "auto_awesome"
+                                        size: 18
+                                        color: "#8B5CF6"
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Пространственный звук (Spatial Audio)")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: spatialManager ? spatialManager.modeDescription : qsTr("Эффект трёхмерной сцены и объёмного стереозвучания")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Switch {
+                                    checked: !!(spatialManager && spatialManager.enabled)
+                                    onToggled: {
+                                        if (spatialManager) {
+                                            spatialManager.enabled = checked;
+                                            root.showToastRequested(checked
+                                                ? qsTr("Пространственный звук включён: %1").arg(spatialManager.modeName)
+                                                : qsTr("Пространственный звук отключён"));
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Выбор режима пространственного звучания
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                visible: !!(spatialManager && spatialManager.enabled)
+                                opacity: visible ? 1.0 : 0.0
+                                Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+                                RowLayout {
+                                    spacing: 8
+                                    Repeater {
+                                        model: [
+                                            { name: qsTr("Широкое стерео"), mode: 1 },
+                                            { name: qsTr("Наушники 3D"), mode: 2 },
+                                            { name: qsTr("Концертный зал"), mode: 3 }
+                                        ]
+
+                                        Chip {
+                                            text: modelData.name
+                                            checked: !!(spatialManager && spatialManager.mode === modelData.mode)
+                                            onClicked: {
+                                                if (spatialManager) {
+                                                    spatialManager.setMode(modelData.mode);
+                                                    root.showToastRequested(qsTr("Выбран режим: %1").arg(modelData.name));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Регулировка интенсивности
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    Text {
+                                        text: qsTr("Интенсивность объёма:")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
                                     }
 
+                                    Slider {
+                                        Layout.fillWidth: true
+                                        from: 0.1
+                                        to: 1.0
+                                        stepSize: 0.05
+                                        value: spatialManager ? spatialManager.intensity : 0.75
+                                        onMoved: {
+                                            if (spatialManager) {
+                                                spatialManager.setIntensity(value);
+                                            }
+                                        }
+                                    }
 
-                                    MouseArea {
-                                        id: swatchMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
+                                    Text {
+                                        text: spatialManager ? Math.round(spatialManager.intensity * 100) + "%" : "75%"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        Layout.preferredWidth: 42
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Карточка: Переходы и громкость
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: playbackCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: playbackCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.20, 0.55, 1.0, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "equalizer"
+                                        size: 18
+                                        color: "#388BFF"
+                                    }
+                                }
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Воспроизведение и переходы")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Настройки плавного микширования и динамического диапазона")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+
+                            // Плавный переход (Crossfade)
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    text: qsTr("Плавный переход между треками (Crossfade)")
+                                    font.pixelSize: Theme.fontBody
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                    Layout.fillWidth: true
+                                }
+                                Text {
+                                    text: player.crossfadeMs === 0 ? qsTr("Без перекрытия") : qsTr("Активен: %1 с").arg(player.crossfadeMs / 1000)
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: true
+                                    color: Theme.primary
+                                }
+                            }
+
+                            RowLayout {
+                                spacing: 8
+                                Repeater {
+                                    model: [
+                                        { text: qsTr("Выкл"), val: 0 },
+                                        { text: qsTr("1 с"), val: 1000 },
+                                        { text: qsTr("2 с"), val: 2000 },
+                                        { text: qsTr("3 с"), val: 3000 },
+                                        { text: qsTr("4 с"), val: 4000 }
+                                    ]
+                                    Chip {
+                                        text: modelData.text
+                                        checked: player.crossfadeMs === modelData.val
+                                        onClicked: player.crossfadeMs = modelData.val
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Theme.divider
+                            }
+
+                            // Нормализация громкости (ReplayGain)
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Нормализация громкости (ReplayGain / EBU R128)")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Автоматически выравнивает громкость разнородных записей по стандарту EBU R128")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Нормализация громкости")
+                                    checked: player.replayGainEnabled
+                                    onToggled: player.replayGainEnabled = checked
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ================== 3. КАТЕГОРИЯ: ТЕКСТЫ ПЕСЕН ==================
+                ColumnLayout {
+                    id: lyricsView
+                    width: parent.width
+                    spacing: 16
+                    visible: root.currentCategory === 2
+                    opacity: visible ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: lyricsCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: lyricsCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.15, 0.70, 0.90, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "lyrics"
+                                        size: 18
+                                        color: "#00BCD4"
+                                    }
+                                }
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Синхронизированные тексты песен")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Онлайн-поиск, локальные .lrc файлы и караоке в реальном времени")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Загружать тексты из интернета (LRCLIB)")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Поиск точных синхронизированных текстов песен из открытой базы данных LRCLIB")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Онлайн-поиск текстов песен")
+                                    checked: lyricsManager.fetchOnline
+                                    onToggled: lyricsManager.fetchOnline = checked
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Theme.divider
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Локальная генерация Whisper")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Для треков без текстов доступно локальное распознавание слов через встроенную нейросеть Whisper на вашем ПК")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
                                     }
                                 }
                             }
@@ -171,221 +834,485 @@ Item {
                     }
                 }
 
-                Card {
-                    Layout.fillWidth: true
-                    implicitHeight: personalAppearance.implicitHeight + 40
-                    level: "high"
-                    AppearancePanel {
-                        id: personalAppearance
-                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                        anchors.margins: 20
-                    }
-                }
-                // Карточка 2: Библиотека
-                Card {
-                    Layout.fillWidth: true
-                    implicitHeight: libCol.implicitHeight + 32
-                    level: "high"
+                // ================== 4. КАТЕГОРИЯ: СИСТЕМА И КЭШ ==================
+                ColumnLayout {
+                    id: systemView
+                    width: parent.width
+                    spacing: 16
+                    visible: root.currentCategory === 3
+                    opacity: visible ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 
-                    ColumnLayout {
-                        id: libCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 16
-                        spacing: 14
+                    // Карточка: Поведение окна [X]
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: winBehaviorCol.implicitHeight + 32
+                        level: "high"
 
-                        Text {
-                            text: qsTr("Музыкальная библиотека")
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 17
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
+                        ColumnLayout {
+                            id: winBehaviorCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
 
-                        Text {
-                            text: qsTr("Добавляйте папки для постоянного сканирования или открывайте отдельные треки с диска.")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textSecondary
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
-
-                        RowLayout {
-                            spacing: 8
-
-                            ExpressiveButton {
-                                variant: "filled"
-                                iconName: "add"
-                                text: qsTr("Добавить папку")
-                                onClicked: folderDialog.open()
+                            RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.50, 0.55, 0.65, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "close"
+                                        size: 18
+                                        color: "#90A4AE"
+                                    }
+                                }
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Поведение кнопки закрытия окна [X]")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Настройка действия при нажатии крестика в заголовке окна Windows")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
                             }
 
-                            ExpressiveButton {
-                                variant: "tonal"
-                                iconName: "refresh"
-                                text: qsTr("Пересканировать")
-                                enabled: !scanner.isScanning && folderModel.count > 0
-                                onClicked: scanner.rescanAll()
-                            }
-
-                            ExpressiveButton {
-                                variant: "tonal"
-                                iconName: "audio_file"
-                                text: qsTr("Открыть аудиофайл...")
-                                onClicked: fileDialog.open()
-                            }
-                        }
-                    }
-                }
-
-                // Карточка 3: Звук и Crossfade
-                Card {
-                    Layout.fillWidth: true
-                    implicitHeight: soundCol.implicitHeight + 32
-                    level: "high"
-
-                    ColumnLayout {
-                        id: soundCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 16
-                        spacing: 14
-
-                        Text {
-                            text: qsTr("Воспроизведение и звук")
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 17
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text {
-                                text: qsTr("Плавный переход между треками (Crossfade)")
-                                font.pixelSize: Theme.fontBody
-                                font.bold: true
-                                color: Theme.textPrimary
+                            RowLayout {
                                 Layout.fillWidth: true
-                            }
-                            Text {
-                                text: player.crossfadeMs === 0 ? qsTr("Без перекрытия треков") : qsTr("Активен: %1 с").arg(player.crossfadeMs / 1000)
-                                font.pixelSize: Theme.fontCaption
-                                font.bold: true
-                                color: Theme.primary
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Сворачивать в системный трей")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Музыка продолжит играть в фоновом режиме, а окно свернётся в область уведомлений панели задач")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Сворачивать в трей при закрытии")
+                                    checked: player ? player.closeToTray : true
+                                    onToggled: if (player) player.closeToTray = checked
+                                }
                             }
                         }
+                    }
 
-                        RowLayout {
-                            spacing: 8
+                    // Карточка: Управление кэшем
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: cacheCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: cacheCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.15, 0.75, 0.45, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "delete"
+                                        size: 18
+                                        color: "#2ECC71"
+                                    }
+                                }
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Кэш обложек и данных")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Управление сохранёнными миниатюрами и временными файлами на диске")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Занятое место на диске: %1").arg(root.cacheSizeText)
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Очистка кэша освободит память. Обложки будут заново загружены при следующем открытии треков.")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    iconName: "delete"
+                                    text: qsTr("Очистить кэш")
+                                    onClicked: {
+                                        if (player) {
+                                            player.clearCoverCache();
+                                            root.refreshCacheSize();
+                                            root.showToastRequested(qsTr("Кэш обложек успешно очищен"));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Карточка: Библиотека папок
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: libCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: libCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.20)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "folder"
+                                        size: 18
+                                        color: Theme.secondary
+                                    }
+                                }
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Музыкальная библиотека")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Добавление папок для постоянного мониторинга и быстрое открытие треков")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                spacing: 8
+
+                                ExpressiveButton {
+                                    variant: "filled"
+                                    iconName: "add"
+                                    text: qsTr("Добавить папку")
+                                    onClicked: folderDialog.open()
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    iconName: "refresh"
+                                    text: qsTr("Пересканировать")
+                                    enabled: !scanner.isScanning && folderModel.count > 0
+                                    onClicked: scanner.rescanAll()
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    iconName: "audio_file"
+                                    text: qsTr("Открыть аудиофайл...")
+                                    onClicked: fileDialog.open()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ================== 5. КАТЕГОРИЯ: ГОРЯЧИЕ КЛАВИШИ ==================
+                ColumnLayout {
+                    id: shortcutsView
+                    width: parent.width
+                    spacing: 16
+                    visible: root.currentCategory === 4
+                    opacity: visible ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+                    // Карточка: Управление воспроизведением
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: playbackKeysCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: playbackKeysCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.20, 0.55, 1.0, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "play_arrow"
+                                        size: 18
+                                        color: "#388BFF"
+                                    }
+                                }
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Управление воспроизведением")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Быстрые мультимедийные комбинации клавиш клавиатуры")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+
                             Repeater {
                                 model: [
-                                    { text: qsTr("Выкл"), val: 0 },
-                                    { text: qsTr("1 с"), val: 1000 },
-                                    { text: qsTr("2 с"), val: 2000 },
-                                    { text: qsTr("3 с"), val: 3000 },
-                                    { text: qsTr("4 с"), val: 4000 }
+                                    { action: qsTr("Воспроизведение / Пауза"), keys: ["Space", "Media Play/Pause"] },
+                                    { action: qsTr("Следующий трек"), keys: ["Ctrl", "Right", "Media Next"] },
+                                    { action: qsTr("Предыдущий трек"), keys: ["Ctrl", "Left", "Media Prev"] },
+                                    { action: qsTr("Громкость (+2% / -2%)"), keys: ["Ctrl", "Up / Down"] },
+                                    { action: qsTr("Случайный порядок (Shuffle)"), keys: ["Ctrl", "S"] },
+                                    { action: qsTr("Режим повтора (Repeat)"), keys: ["Ctrl", "R"] },
+                                    { action: qsTr("В избранное / Удалить из избранного"), keys: ["Ctrl", "F"] }
                                 ]
-                                Chip {
-                                    text: modelData.text
-                                    checked: player.crossfadeMs === modelData.val
-                                    onClicked: player.crossfadeMs = modelData.val
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 12
+
+                                        Text {
+                                            text: modelData.action
+                                            font.pixelSize: Theme.fontBody
+                                            color: Theme.textPrimary
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Row {
+                                            spacing: 6
+                                            Repeater {
+                                                model: modelData.keys
+                                                Rectangle {
+                                                    implicitHeight: 24
+                                                    implicitWidth: keyLabel.implicitWidth + 14
+                                                    radius: 6
+                                                    color: Theme.surfaceContainerHighest
+                                                    border.width: 1
+                                                    border.color: Theme.outlineVariant
+
+                                                    Text {
+                                                        id: keyLabel
+                                                        anchors.centerIn: parent
+                                                        text: modelData
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: 11
+                                                        font.bold: true
+                                                        color: Theme.textPrimary
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: index < 6
+                                        Layout.fillWidth: true
+                                        height: 1
+                                        color: Theme.divider
+                                    }
                                 }
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            height: 1
-                            color: Theme.divider
-                        }
-
-                        // Автоматическая нормализация громкости (ReplayGain / EBU R128)
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: qsTr("Нормализация громкости (ReplayGain / EBU R128)")
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-                                Text {
-                                    text: qsTr("Выравнивает громкость разнородных треков на основе тегов без клиппинга")
-                                    font.pixelSize: Theme.fontCaption
-                                    color: Theme.textSecondary
-                                }
-                            }
-
-                            Switch {
-                                Accessible.name: qsTr("Нормализация громкости")
-                                checked: player.replayGainEnabled
-                                onToggled: player.replayGainEnabled = checked
                             }
                         }
                     }
-                }
 
-                // Карточка 4: Тексты песен
-                Card {
-                    Layout.fillWidth: true
-                    implicitHeight: lyricsCol.implicitHeight + 32
-                    level: "high"
+                    // Карточка: Режимы интерфейса и окна
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: modeKeysCol.implicitHeight + 32
+                        level: "high"
 
-                    ColumnLayout {
-                        id: lyricsCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 16
-                        spacing: 14
+                        ColumnLayout {
+                            id: modeKeysCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
 
-                        Text {
-                            text: qsTr("Тексты песен")
-                            font.family: Theme.fontDisplay
-                            font.pixelSize: 17
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Text {
-                                    text: qsTr("Загружать тексты из интернета (LRCLIB)")
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: true
-                                    color: Theme.textPrimary
+                            RowLayout {
+                                spacing: 12
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(0.55, 0.40, 0.95, 0.18)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "expand"
+                                        size: 18
+                                        color: "#9D7BFF"
+                                    }
                                 }
-                                Text {
-                                    text: qsTr("В LRCLIB передаются название трека, исполнитель и длительность. Локальные .lrc работают без интернета.")
-                                    font.pixelSize: Theme.fontCaption
-                                    color: Theme.textSecondary
+                                ColumnLayout {
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Режимы интерфейса")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Быстрое переключение отображения и панелей плеера")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
                                 }
                             }
 
-                            Switch {
-                                Accessible.name: qsTr("Онлайн-поиск текстов песен")
-                                checked: lyricsManager.fetchOnline
-                                onToggled: lyricsManager.fetchOnline = checked
+                            Repeater {
+                                model: [
+                                    { action: qsTr("Компактный мини-плеер поверх всех окон"), keys: ["Ctrl", "M"] },
+                                    { action: qsTr("Фокус-режим караоке (крупный текст + обложка)"), keys: ["Ctrl", "K"] },
+                                    { action: qsTr("Выдвижная очередь воспроизведения"), keys: ["Ctrl", "Q"] },
+                                    { action: qsTr("Закрыть очередь / выход из фокус-режима"), keys: ["Escape"] }
+                                ]
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 12
+
+                                        Text {
+                                            text: modelData.action
+                                            font.pixelSize: Theme.fontBody
+                                            color: Theme.textPrimary
+                                            Layout.fillWidth: true
+                                        }
+
+                                        Row {
+                                            spacing: 6
+                                            Repeater {
+                                                model: modelData.keys
+                                                Rectangle {
+                                                    implicitHeight: 24
+                                                    implicitWidth: keyLabel2.implicitWidth + 14
+                                                    radius: 6
+                                                    color: Theme.surfaceContainerHighest
+                                                    border.width: 1
+                                                    border.color: Theme.outlineVariant
+
+                                                    Text {
+                                                        id: keyLabel2
+                                                        anchors.centerIn: parent
+                                                        text: modelData
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: 11
+                                                        font.bold: true
+                                                        color: Theme.textPrimary
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: index < 3
+                                        Layout.fillWidth: true
+                                        height: 1
+                                        color: Theme.divider
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    AudioOutputPicker {
+        id: settingsOutputPicker
+        player: root.player
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 2)
     }
 }

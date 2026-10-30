@@ -11,6 +11,7 @@ Item {
     required property var player
     required property var lyricsManager
     required property var lrcFileDialog
+    required property var whisperGenerator
 
     property bool focusMode: false
     signal exitFocusMode()
@@ -18,6 +19,7 @@ Item {
 
     property bool showAlternatives: false
     property bool headerVisible: true
+    property bool whisperBannerDismissed: false
 
     // Автоскрытие панели управления в фокус-режиме через 3 секунды бездействия
     Timer {
@@ -51,6 +53,23 @@ Item {
         target: player
         function onCurrentFilePathChanged() {
             root.showAlternatives = false;
+            // При смене трека всегда скрываем плашку Whisper предыдущего трека
+            // (если не идёт активная генерация — очищаем статус полностью)
+            root.whisperBannerDismissed = true;
+            if (whisperGenerator && !whisperGenerator.isGenerating) {
+                whisperGenerator.clearStatus();
+            }
+        }
+    }
+
+    // После генерации текста через Whisper — автоматически загружаем .lrc
+    Connections {
+        target: whisperGenerator
+        function onGenerationFinished(lrcPath, success) {
+            if (success && lrcPath !== "" && player && player.hasTrack) {
+                // QML автоматически конвертирует строку в QUrl для Q_INVOKABLE
+                lyricsManager.loadLrcFromFile("file:///" + lrcPath);
+            }
         }
     }
 
@@ -192,6 +211,12 @@ Item {
             RowLayout {
                 spacing: 6
 
+                // Панель точной подстройки синхронизации караоке
+                LyricsOffsetBar {
+                    lyricsManager: root.lyricsManager
+                    visible: !!(lyricsManager && lyricsManager.hasLyrics && lyricsManager.isSynced)
+                }
+
                 // Кнопка фокус-режима (всегда видна, при активном фокусе выделяется стилем filled)
                 IconButton {
                     iconName: "auto_awesome"
@@ -274,6 +299,25 @@ Item {
                             enabled: player && player.hasTrack
                             onTriggered: lyricsManager.deleteAndReSearch()
                         }
+
+                        MenuSeparator {}
+
+                        MenuItem {
+                            text: whisperGenerator.isGenerating
+                                ? qsTr("Генерация текста... (%1%)").arg(Math.round(whisperGenerator.progress * 100))
+                                : qsTr("Сгенерировать текст из аудио (Whisper)")
+                            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/auto_awesome.svg"
+                            enabled: player && player.hasTrack && !whisperGenerator.isGenerating
+                            onTriggered: {
+                                if (player && player.hasTrack) {
+                                    root.whisperBannerDismissed = false;
+                                    const promptHint = (player.artist && player.title)
+                                        ? (player.artist + " - " + player.title)
+                                        : (player.title || "");
+                                    whisperGenerator.generateLyrics(player.currentFilePath, "", promptHint);
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -309,6 +353,112 @@ Item {
                     color: lyricsManager.saveNotificationIsError ? "#FF6B6B" : Theme.primaryContainerText
                     elide: Text.ElideRight
                     Layout.fillWidth: true
+                }
+            }
+        }
+
+        // ================== ПАНЕЛЬ ПРОГРЕССА ГЕНЕРАЦИИ ТЕКСТА (Whisper) ==================
+        Rectangle {
+            id: whisperBanner
+            Layout.fillWidth: true
+            implicitHeight: 52
+            // Видна только во время генерации (для любого трека) или когда статус принадлежит
+            // именно текущему треку. После clearStatus() currentAudioPath сбрасывается в "",
+            // поэтому условие currentAudioPath==="" убрано — иначе пустой путь показывал баннер.
+            visible: (whisperGenerator.isGenerating
+                      || (whisperGenerator.statusText.length > 0
+                          && whisperGenerator.currentAudioPath !== ""
+                          && whisperGenerator.currentAudioPath === (player ? player.currentFilePath : "")))
+                     && !root.whisperBannerDismissed
+            opacity: visible ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+            radius: Theme.radiusMedium
+            color: Qt.rgba(Theme.primaryContainer.r, Theme.primaryContainer.g, Theme.primaryContainer.b, 0.55)
+            border.color: Theme.primary
+            border.width: 1
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 10
+
+                // Крутящийся индикатор, пока идёт генерация
+                BusyIndicator {
+                    running: whisperGenerator.isGenerating
+                    visible: whisperGenerator.isGenerating
+                    implicitWidth: 22
+                    implicitHeight: 22
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Text {
+                        text: whisperGenerator.isGenerating
+                            ? qsTr("Генерация текста из аудио (Whisper)...")
+                            : qsTr("Whisper")
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontBody
+                        font.bold: true
+                        color: Theme.textPrimary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        // Статус от процесса: модель/устройство/ошибки/результат
+                        text: whisperGenerator.statusText
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        visible: whisperGenerator.statusText.length > 0
+                    }
+                }
+
+                // Кнопка отмены во время генерации
+                IconButton {
+                    iconName: "close"
+                    iconSize: 16
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    visible: whisperGenerator.isGenerating
+                    tooltipText: qsTr("Отменить генерацию")
+                    onClicked: whisperGenerator.cancel()
+                }
+
+                // Кнопка «Вшить в теги» — доступна после успешной генерации,
+                // пока текст не вшит в теги аудиофайла
+                ExpressiveButton {
+                    visible: !whisperGenerator.isGenerating && lyricsManager.hasLyrics
+                    variant: "filled"
+                    iconName: "audio_file"
+                    text: qsTr("Вшить в теги")
+                    onClicked: {
+                        if (lyricsManager.saveLyricsToTrackTags()) {
+                            // Очищаем статус генератора и скрываем плашку
+                            whisperGenerator.clearStatus();
+                            root.whisperBannerDismissed = true;
+                        }
+                    }
+                }
+
+                // Кнопка скрыть баннер после завершения/ошибки
+                IconButton {
+                    iconName: "close"
+                    iconSize: 16
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    visible: !whisperGenerator.isGenerating
+                    tooltipText: qsTr("Скрыть")
+                    onClicked: {
+                        whisperGenerator.clearStatus();
+                        root.whisperBannerDismissed = true;
+                    }
                 }
             }
         }
@@ -828,7 +978,7 @@ Item {
                 delegate: Item {
                     id: lyricLineDelegate
                     width: lyricsListView.width
-                    height: isInstrumentalLine ? 54 : (lineText.implicitHeight + 8)
+                    height: isInstrumentalLine ? 56 : (lineText.implicitHeight + 12)
 
                     // Проверяем флаг инструментала или текст-маркер проигрыша/паузы ("...", "…", "♪ ♪ ♪")
                     readonly property bool isInstrumentalLine: !!modelData.isInstrumental
@@ -841,40 +991,63 @@ Item {
                         ))
                     readonly property bool isCurrent: index === lyricsManager.currentLineIndex
                     readonly property int lineDist: Math.abs(index - lyricsManager.currentLineIndex)
+                    readonly property bool isHovered: lineMouse.containsMouse
 
-                    scale: isCurrent ? 1.08 : (lineDist === 1 ? 0.96 : (lineDist === 2 ? 0.92 : 0.88))
-                    opacity: isCurrent ? 1.0 : (lineMouse.containsMouse ? 0.85 : (lineDist === 1 ? 0.52 : (lineDist === 2 ? 0.35 : 0.22)))
+                    // Кинематографичный спад масштаба и прозрачности (в стиле Apple Music и BitChord)
+                    scale: isCurrent ? 1.07 : (isHovered ? 0.99 : (lineDist === 1 ? 0.94 : (lineDist === 2 ? 0.90 : 0.86)))
+                    opacity: isCurrent ? 1.0 : (isHovered ? 0.90 : (lineDist === 1 ? 0.48 : (lineDist === 2 ? 0.28 : 0.15)))
 
-                    Behavior on scale { NumberAnimation { duration: Theme.duration(350); easing.type: Easing.OutCubic } }
-                    Behavior on opacity { NumberAnimation { duration: Theme.duration(350); easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
 
-                    // Активная строка крупная и яркая БЕЗ рамки-плашки
-                    Text {
-                        id: lineText
-                        visible: !lyricLineDelegate.isInstrumentalLine
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: Math.min(parent.width - 64, 820)
-                        textFormat: lyricLineDelegate.isCurrent ? Text.RichText : Text.PlainText
-                        text: lyricLineDelegate.isInstrumentalLine
-                            ? ""
-                            : (lyricLineDelegate.isCurrent
-                                ? lyricsManager.formatKaraokeLineHtml(index, player.position, Theme.primary, Theme.textPrimary, Theme.textTertiary)
-                                : (modelData.text !== "" ? modelData.text : " "))
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        font.family: Theme.fontDisplay
-                        font.pixelSize: lyricLineDelegate.isCurrent ? 26 : 18
-                        font.bold: lyricLineDelegate.isCurrent
-                        color: lyricLineDelegate.isCurrent ? Theme.textPrimary : Theme.textSecondary
+                    // Плавный пружинящий микро-подъём активной строки
+                    transform: Translate {
+                        y: isCurrent ? -4 : 0
+                        Behavior on y { NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
                     }
 
-                    // Индикатор инструментального проигрыша (ноты в паузах)
-                    InstrumentalBreakIndicator {
-                        visible: lyricLineDelegate.isInstrumentalLine
-                        anchors.centerIn: parent
-                        active: lyricLineDelegate.isCurrent
-                        playing: !!(player && player.isPlaying)
-                        accentColor: Theme.primary
+                    // Контейнер с эффектом размытия неактивных строк (Apple Music Depth-of-Field Blur)
+                    Item {
+                        id: lineContent
+                        anchors.fill: parent
+
+                        // Размытие активно только для неактивных строк на дистанции до 4 строк
+                        layer.enabled: !lyricLineDelegate.isCurrent && !lyricLineDelegate.isHovered && lyricLineDelegate.lineDist <= 4
+                        layer.effect: MultiEffect {
+                            blurEnabled: true
+                            blurMax: 16
+                            blur: lyricLineDelegate.lineDist === 1 ? 0.28 : (lyricLineDelegate.lineDist === 2 ? 0.58 : 0.85)
+                            blurMultiplier: 1.25
+                        }
+
+                        Text {
+                            id: lineText
+                            visible: !lyricLineDelegate.isInstrumentalLine
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.min(parent.width - 64, 820)
+                            textFormat: lyricLineDelegate.isCurrent ? Text.RichText : Text.PlainText
+                            text: lyricLineDelegate.isInstrumentalLine
+                                ? ""
+                                : (lyricLineDelegate.isCurrent
+                                    ? lyricsManager.formatKaraokeLineHtml(index, player.position, Theme.primary, Theme.textPrimary, Theme.textTertiary)
+                                    : (modelData.text !== "" ? modelData.text : " "))
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: lyricLineDelegate.isCurrent ? 26 : 19
+                            font.bold: lyricLineDelegate.isCurrent
+                            color: lyricLineDelegate.isCurrent ? Theme.textPrimary : Theme.textSecondary
+                            Behavior on color { ColorAnimation { duration: Theme.duration(320); easing.type: Easing.OutCubic } }
+                        }
+
+                        // Индикатор инструментального проигрыша (ноты в паузах)
+                        InstrumentalBreakIndicator {
+                            visible: lyricLineDelegate.isInstrumentalLine
+                            anchors.centerIn: parent
+                            active: lyricLineDelegate.isCurrent
+                            playing: !!(player && player.isPlaying)
+                            accentColor: Theme.primary
+                        }
                     }
 
                     MouseArea {

@@ -35,6 +35,7 @@ Rectangle {
     }
     MultiEffect {
         anchors.fill: parent
+        z: -1
         visible: root.glassEnabled && Theme.backdropItem !== null
         source: backdropTexture
         blurEnabled: root.glassEnabled
@@ -46,6 +47,7 @@ Rectangle {
     }
     Rectangle {
         anchors.fill: parent
+        z: -1
         radius: root.radius
         visible: root.glassEnabled
         color: Theme.alpha(root.surfaceColor, AppearanceSettings.glassOpacity)
@@ -55,6 +57,7 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         anchors.margins: 1
+        z: -1
         radius: Math.max(0, root.radius - 1)
         visible: root.glassEnabled
         gradient: Gradient {

@@ -3,6 +3,8 @@
 
 #include <QMediaPlayer>
 #include <QAudioOutput>
+#include <QMediaDevices>
+#include <QAudioDevice>
 #include <QFileInfo>
 #include <QFile>
 #include <QDir>
@@ -45,8 +47,26 @@ AudioPlayer::AudioPlayer(QObject *parent)
     QSettings settings;
     const float savedVolume = settings.value(QStringLiteral("audio/volume"), 0.7f).toFloat();
     m_userVolume = qBound(0.0f, savedVolume, 1.0f);
+
+    // Инициализация мониторинга устройств вывода звука
+    m_mediaDevices = new QMediaDevices(this);
+    connect(m_mediaDevices, &QMediaDevices::audioOutputsChanged, this, &AudioPlayer::updateAudioDevicesList);
+
+    // Восстановление выбранного аудиоустройства из QSettings
+    const QString savedDeviceId = settings.value(QStringLiteral("audio/outputDeviceId"), QString()).toString();
+    if (!savedDeviceId.isEmpty()) {
+        const auto outputs = QMediaDevices::audioOutputs();
+        for (const auto &dev : outputs) {
+            if (QString::fromLatin1(dev.id().toHex()) == savedDeviceId) {
+                m_audioOutput->setDevice(dev);
+                break;
+            }
+        }
+    }
+    updateAudioDevicesList();
     m_crossfadeMs = settings.value(QStringLiteral("audio/crossfadeMs"), 0).toInt();
     m_replayGainEnabled = settings.value(QStringLiteral("audio/replayGainEnabled"), true).toBool();
+    m_closeToTray = settings.value(QStringLiteral("window/closeToTray"), true).toBool();
     updateEffectiveVolume();
 
     // Плавный таймер обновления прогресса для караоке и индикаторов (~30 кадров/с)
@@ -199,6 +219,15 @@ AudioPlayer::AudioPlayer(QObject *parent)
         } else if (status == QMediaPlayer::EndOfMedia) {
             flushCurrentPlaySession(false); // Завершено воспроизведением до конца
             emit trackFinished();
+            if (m_sleepTimerStopAfterTrack) {
+                cancelSleepTimer();
+                fadeVolume(0.0f, 400, [this]() {
+                    if (m_player) {
+                        m_player->pause();
+                    }
+                });
+                return;
+            }
             if (!m_playbackQueue.isEmpty()) {
                 m_playbackQueue.playNext(true);
             }
@@ -755,6 +784,12 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     m_album.clear();
     m_coverArtUrl.clear();
     m_hasCover = false;
+    m_audioCodec = fileInfo.suffix().toUpper();
+    m_sampleRate = 0;
+    m_bitrate = 0;
+    m_channels = 0;
+    m_isLossless = false;
+    m_isHiRes = false;
 
     // В Windows пути открываем через wchar_t для корректной поддержки любых символов и кириллицы
     const std::wstring widePath = QDir::toNativeSeparators(localFilePath).toStdWString();
@@ -774,6 +809,21 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 const double khz = props->sampleRate() / 1000.0;
                 const int kbps = props->bitrate();
                 const QString extUpper = fileInfo.suffix().toUpper();
+
+                m_audioCodec = extUpper;
+                m_sampleRate = props->sampleRate();
+                m_bitrate = kbps;
+                m_channels = props->channels();
+
+                // Определение Lossless и Hi-Res форматов
+                m_isLossless = (extUpper == QStringLiteral("FLAC") ||
+                                extUpper == QStringLiteral("WAV")  ||
+                                extUpper == QStringLiteral("ALAC") ||
+                                extUpper == QStringLiteral("APE")  ||
+                                extUpper == QStringLiteral("AIFF") ||
+                                extUpper == QStringLiteral("WV"));
+                m_isHiRes = m_isLossless && (m_sampleRate >= 48000 || m_bitrate > 1411);
+
                 if (khz > 0 && kbps > 0) {
                     m_currentFormatInfo = QStringLiteral("%1 kHz • %2 kbps • %3")
                         .arg(khz, 0, 'f', 1)
@@ -787,9 +837,11 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                     m_currentFormatInfo = extUpper;
                 }
                 emit currentFormatInfoChanged();
+                emit audioCodecChanged();
             } else {
                 m_currentFormatInfo = fileInfo.suffix().toUpper();
                 emit currentFormatInfoChanged();
+                emit audioCodecChanged();
             }
             if (fileRef.tag()) {
                 TagLib::Tag *tag = fileRef.tag();
@@ -955,6 +1007,11 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     if (!rawCoverBytes.isEmpty()) {
         const QString albumKey = (m_artist + QStringLiteral(" - ") + m_album).trimmed();
         coverCachePath = DatabaseManager::instance().saveCoverThumbnail(albumKey, rawCoverBytes);
+        if (!coverCachePath.isEmpty()) {
+            // Используем легковесный кэшированный файл вместо 10 МБ Base64 строки
+            m_coverArtUrl = QStringLiteral("image://covers/") + QFileInfo(coverCachePath).fileName();
+            m_hasCover = true;
+        }
     } else {
         // Если встроенной обложки нет, проверяем кэш в БД
         TrackRecord dbRec = DatabaseManager::instance().getTrackByPath(localFilePath);
@@ -1604,4 +1661,235 @@ bool AudioPlayer::updateTrackTags(const QString &localFilePath,
     return true;
 }
 
+// ================== ТАЙМЕР СНА (SLEEP TIMER) ==================
 
+QString AudioPlayer::sleepTimerFormatted() const
+{
+    if (m_sleepTimerStopAfterTrack) {
+        return tr("После трека");
+    }
+    if (m_sleepTimerRemainingSec <= 0) {
+        return QString();
+    }
+    const int mins = m_sleepTimerRemainingSec / 60;
+    const int secs = m_sleepTimerRemainingSec % 60;
+    return QStringLiteral("%1:%2")
+        .arg(mins, 2, 10, QChar('0'))
+        .arg(secs, 2, 10, QChar('0'));
+}
+
+void AudioPlayer::startSleepTimer(int minutes)
+{
+    m_sleepTimerStopAfterTrack = false;
+    if (minutes <= 0) {
+        cancelSleepTimer();
+        return;
+    }
+    m_sleepTimerRemainingSec = minutes * 60;
+    if (!m_sleepTimer) {
+        m_sleepTimer = new QTimer(this);
+        m_sleepTimer->setInterval(1000);
+        connect(m_sleepTimer, &QTimer::timeout, this, [this]() {
+            if (m_sleepTimerRemainingSec > 0) {
+                m_sleepTimerRemainingSec--;
+                emit sleepTimerChanged();
+                if (m_sleepTimerRemainingSec <= 0) {
+                    cancelSleepTimer();
+                    fadeVolume(0.0f, 600, [this]() {
+                        if (m_player) {
+                            m_player->pause();
+                        }
+                    });
+                }
+            }
+        });
+    }
+    m_sleepTimer->start();
+    emit sleepTimerChanged();
+}
+
+void AudioPlayer::cancelSleepTimer()
+{
+    m_sleepTimerRemainingSec = 0;
+    m_sleepTimerStopAfterTrack = false;
+    if (m_sleepTimer && m_sleepTimer->isActive()) {
+        m_sleepTimer->stop();
+    }
+    emit sleepTimerChanged();
+}
+
+void AudioPlayer::setSleepTimerStopAfterTrack(bool enabled)
+{
+    if (m_sleepTimerStopAfterTrack == enabled)
+        return;
+    m_sleepTimerStopAfterTrack = enabled;
+    if (enabled && m_sleepTimer && m_sleepTimer->isActive()) {
+        m_sleepTimer->stop();
+        m_sleepTimerRemainingSec = 0;
+    }
+    emit sleepTimerChanged();
+}
+
+void AudioPlayer::setCloseToTray(bool enabled)
+{
+    if (m_closeToTray == enabled)
+        return;
+    m_closeToTray = enabled;
+    QSettings settings;
+    settings.setValue(QStringLiteral("window/closeToTray"), m_closeToTray);
+    emit closeToTrayChanged();
+}
+
+// ================== УПРАВЛЕНИЕ КЭШЕМ ОБЛОЖЕК ==================
+
+qint64 AudioPlayer::getCoverCacheSizeBytes() const
+{
+    const QString cacheDir = DatabaseManager::instance().coverCacheDirectory();
+    QDir dir(cacheDir);
+    if (!dir.exists())
+        return 0;
+
+    qint64 total = 0;
+    const QFileInfoList list = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+    for (const QFileInfo &fi : list) {
+        total += fi.size();
+    }
+    return total;
+}
+
+QString AudioPlayer::getCoverCacheSizeFormatted() const
+{
+    const qint64 bytes = getCoverCacheSizeBytes();
+    if (bytes >= 1024 * 1024) {
+        return QStringLiteral("%1 МБ").arg(QString::number(bytes / (1024.0 * 1024.0), 'f', 1));
+    } else if (bytes >= 1024) {
+        return QStringLiteral("%1 КБ").arg(QString::number(bytes / 1024.0, 'f', 0));
+    } else {
+        return QStringLiteral("%1 байт").arg(bytes);
+    }
+}
+
+bool AudioPlayer::clearCoverCache()
+{
+    const QString cacheDir = DatabaseManager::instance().coverCacheDirectory();
+    QDir dir(cacheDir);
+    if (!dir.exists())
+        return true;
+
+    bool ok = true;
+    const QFileInfoList list = dir.entryInfoList(QDir::Files | QDir::NoDotAndDotDot);
+    for (const QFileInfo &fi : list) {
+        if (!QFile::remove(fi.absoluteFilePath())) {
+            ok = false;
+        }
+    }
+    emit coverCacheCleared();
+    return ok;
+}
+
+
+
+// ==================== УПРАВЛЕНИЕ УСТРОЙСТВАМИ ВЫВОДА ЗВУКА ====================
+
+QVariantList AudioPlayer::audioDevices() const
+{
+    return m_audioDevicesList;
+}
+
+QString AudioPlayer::currentAudioDeviceName() const
+{
+    if (m_audioOutput && !m_audioOutput->device().isNull()) {
+        return m_audioOutput->device().description();
+    }
+    return QMediaDevices::defaultAudioOutput().description();
+}
+
+QString AudioPlayer::currentAudioDeviceId() const
+{
+    if (m_audioOutput && !m_audioOutput->device().isNull()) {
+        return QString::fromLatin1(m_audioOutput->device().id().toHex());
+    }
+    return QString::fromLatin1(QMediaDevices::defaultAudioOutput().id().toHex());
+}
+
+QString AudioPlayer::currentAudioDeviceIcon() const
+{
+    return detectDeviceIcon(currentAudioDeviceName());
+}
+
+QString AudioPlayer::detectDeviceIcon(const QString &description) const
+{
+    const QString lower = description.toLower();
+    if (lower.contains(QStringLiteral("headphone")) ||
+        lower.contains(QStringLiteral("наушник")) ||
+        lower.contains(QStringLiteral("earphone")) ||
+        lower.contains(QStringLiteral("buds")) ||
+        lower.contains(QStringLiteral("airpods")) ||
+        lower.contains(QStringLiteral("iem")) ||
+        lower.contains(QStringLiteral("headset")) ||
+        lower.contains(QStringLiteral("гарнитур"))) {
+        return QStringLiteral("output_buds");
+    }
+    if (lower.contains(QStringLiteral("dac")) ||
+        lower.contains(QStringLiteral("usb")) ||
+        lower.contains(QStringLiteral("spdif")) ||
+        lower.contains(QStringLiteral("s/pdif")) ||
+        lower.contains(QStringLiteral("optical")) ||
+        lower.contains(QStringLiteral("цифров"))) {
+        return QStringLiteral("devices");
+    }
+    return QStringLiteral("output_speaker");
+}
+
+void AudioPlayer::updateAudioDevicesList()
+{
+    m_audioDevicesList.clear();
+    const auto outputs = QMediaDevices::audioOutputs();
+    const QAudioDevice currentDev = (m_audioOutput && !m_audioOutput->device().isNull())
+        ? m_audioOutput->device()
+        : QMediaDevices::defaultAudioOutput();
+
+    for (const auto &dev : outputs) {
+        QVariantMap item;
+        const QString hexId = QString::fromLatin1(dev.id().toHex());
+        item[QStringLiteral("id")] = hexId;
+        item[QStringLiteral("name")] = dev.description();
+        item[QStringLiteral("isDefault")] = dev.isDefault();
+        item[QStringLiteral("isSelected")] = (dev == currentDev);
+        item[QStringLiteral("iconName")] = detectDeviceIcon(dev.description());
+        m_audioDevicesList.append(item);
+    }
+
+    emit audioDevicesChanged();
+    emit audioDeviceChanged();
+}
+
+void AudioPlayer::selectAudioDevice(const QString &deviceId)
+{
+    if (!m_audioOutput) return;
+
+    const auto outputs = QMediaDevices::audioOutputs();
+    for (const auto &dev : outputs) {
+        if (QString::fromLatin1(dev.id().toHex()) == deviceId) {
+            m_audioOutput->setDevice(dev);
+            QSettings settings;
+            settings.setValue(QStringLiteral("audio/outputDeviceId"), deviceId);
+            updateAudioDevicesList();
+            return;
+        }
+    }
+}
+
+void AudioPlayer::selectDefaultAudioDevice()
+{
+    if (!m_audioOutput) return;
+    m_audioOutput->setDevice(QMediaDevices::defaultAudioOutput());
+    QSettings settings;
+    settings.remove(QStringLiteral("audio/outputDeviceId"));
+    updateAudioDevicesList();
+}
+
+void AudioPlayer::refreshAudioDevices()
+{
+    updateAudioDevicesList();
+}

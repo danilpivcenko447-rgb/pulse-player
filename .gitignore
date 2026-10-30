@@ -58,3 +58,8 @@ models/*.bin
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Референсы и временные скрипты
+BitChord-1.8.1/
+scratch/
+__pycache__/

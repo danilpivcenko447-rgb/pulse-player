@@ -33,7 +33,10 @@ ToolTip {
     }
 
     contentItem: Text {
+        id: tipText
         text: tip.text
+        width: Math.min(tipText.implicitWidth, 280)
+        wrapMode: Text.Wrap
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontCaption
         color: Theme.textPrimary

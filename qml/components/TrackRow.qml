@@ -55,6 +55,7 @@ Rectangle {
     }
 
     RowLayout {
+        id: trackRowLayout
         anchors.fill: parent
         anchors.leftMargin: 12
         anchors.rightMargin: 16
@@ -96,11 +97,16 @@ Rectangle {
                 visible: !(root.trackData && root.trackData.coverUri)
             }
 
-            // Оверлей при наведении или воспроизведении
+            // Оверлей при наведении или воспроизведении.
+            // Плавное появление/скрытие через opacity вместо мгновенного visible
             Rectangle {
                 anchors.fill: parent
                 color: Qt.rgba(0, 0, 0, 0.45)
-                visible: rowMouse.containsMouse || root.isPlaying
+                visible: overlayOpacity > 0.01
+                opacity: overlayOpacity
+                // Плавность оверлея обложки при наведении
+                property real overlayOpacity: (rowMouse.containsMouse || root.isPlaying) ? 1.0 : 0.0
+                Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 Icon {
                     anchors.centerIn: parent
@@ -179,13 +185,22 @@ Rectangle {
         }
 
         // Иконка Like (видна если лайкнут или при ховере)
+        // Используем ТОЛЬКО opacity (без visible), чтобы кнопка всегда занимала
+        // место в RowLayout — иначе появление/скрытие сердечка сдвигает альбом.
+        // z: 1 — кнопка гарантированно выше rowMouse и получает клики.
         IconButton {
+            id: likeBtn
+            z: 1
             implicitWidth: 32
             implicitHeight: 32
             iconSize: 18
             iconName: root.isLiked ? "favorite" : "favorite_border"
             iconColor: root.isLiked ? Theme.primary : Theme.textTertiary
-            visible: root.isLiked || rowMouse.containsMouse
+            // RowMouse теряет hover, когда курсор над самой кнопкой, поэтому
+            // учитываем её собственные hovered/pressed — иначе кнопка мерцает
+            // и теряет клик
+            opacity: (root.isLiked || rowMouse.containsMouse || likeBtn.hovered || likeBtn.pressed) ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             tooltipText: root.isLiked ? qsTr("Удалить из избранного") : qsTr("В избранное")
             onClicked: root.likeClicked()
         }

@@ -6,7 +6,8 @@ Item {
     id: root
 
     property string name: ""
-    property color color: Theme.onSurface
+    // Theme.textPrimary — в Theme нет свойства onSurface, старый биндинг падал
+    property color color: Theme.textPrimary
     property int size: 24
 
     implicitWidth: size

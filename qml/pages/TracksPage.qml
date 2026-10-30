@@ -42,17 +42,108 @@ Item {
                         player.shuffle = true;
                         const randIdx = Math.floor(Math.random() * trackModel.count);
                         player.setQueue(trackModel.getAllTracksAsList(), randIdx);
+                        player.play();
                     }
                 }
             }
         }
 
+        // Выпадающий список сортировки в стиле ExpressiveMenu:
+        // тёмная полупрозрачная панель со скруглением, двойная окантовка,
+        // hover-подсветка пунктов и плавные анимации раскрытия
         ComboBox {
+            id: sortComboBox
             Layout.alignment: Qt.AlignRight
             Layout.preferredWidth: 210
             Accessible.name: qsTr("Сортировка треков")
             model: [qsTr("Порядок библиотеки"), qsTr("По названию"), qsTr("По исполнителю"), qsTr("По альбому"), qsTr("По длительности"), qsTr("Сначала изменённые")]
             onActivated: trackModel.sortMode = ["default", "title", "artist", "album", "duration", "newest"][currentIndex]
+
+            // Полупрозрачный фон и окантовка как у ExpressiveMenu
+            background: Rectangle {
+                implicitHeight: 40
+                radius: Theme.radiusSmall
+                color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
+                border.color: sortComboBox.hovered
+                    ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.20))
+                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12))
+                border.width: 1
+                Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+            }
+
+            contentItem: Text {
+                leftPadding: 12
+                rightPadding: 34
+                topPadding: 10
+                bottomPadding: 10
+                text: sortComboBox.displayText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontBody
+                color: Theme.textPrimary
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+
+            // Индикатор-стрелка, как в референсе
+            indicator: Canvas {
+                x: sortComboBox.width - width - 10
+                y: (sortComboBox.height - height) / 2
+                width: 12
+                height: 8
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.reset();
+                    ctx.strokeStyle = Theme.textSecondary;
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(width / 2, height);
+                    ctx.lineTo(width, 0);
+                    ctx.stroke();
+                }
+                Connections {
+                    target: sortComboBox.popup
+                    function onOpened() { arrowCanvas.requestPaint() }
+                    function onClosed() { arrowCanvas.requestPaint() }
+                }
+                opacity: sortComboBox.popup.visible ? 1 : 0.9
+            }
+            // доступ к Canvas из Connections выше
+            property Canvas arrowCanvas: null
+            Component.onCompleted: arrowCanvas = indicator
+
+            // Выпадающая панель в стиле ExpressiveMenu
+            popup: Popup {
+                y: sortComboBox.height + 6
+                width: sortComboBox.width
+                padding: 6
+                implicitHeight: contentItem.implicitHeight + 12
+
+                background: Rectangle {
+                    radius: Theme.radiusLarge
+                    color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
+                    border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+                    border.width: 1
+
+                    // Внутренняя светлая окантовка, как в ExpressiveMenu
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        radius: Theme.radiusLarge - 1
+                        color: "transparent"
+                        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(255, 255, 255, 0.4)
+                        border.width: 1
+                    }
+                }
+
+                contentItem: ListView {
+                    clip: true
+                    implicitHeight: contentHeight
+                    model: sortComboBox.popup.visible ? sortComboBox.delegateModel : null
+                    currentIndex: sortComboBox.highlightedIndex
+                    interactive: false
+                }
+            }
         }
         // Список всех треков
         ListView {

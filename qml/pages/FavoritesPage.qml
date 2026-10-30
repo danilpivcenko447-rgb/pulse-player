@@ -47,6 +47,7 @@ Item {
                     if (list.length > 0) {
                         player.shuffle = true;
                         player.setQueue(list, Math.floor(Math.random() * list.length));
+                        player.play();
                     }
                 }
             }

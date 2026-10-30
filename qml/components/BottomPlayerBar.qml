@@ -8,6 +8,7 @@ GlassSurface {
 
     property var player
     property var eqManager
+    property var spatialManager: null
     property bool queueDrawerOpen: false
     property bool isAlwaysOnTop: false
     property bool focusMode: false
@@ -197,7 +198,7 @@ GlassSurface {
 
         // ================== ЛЕВАЯ ЗОНА: Обложка + Название + Лайк ==================
         RowLayout {
-            Layout.preferredWidth: 290
+            Layout.preferredWidth: 330
             Layout.fillWidth: false
             spacing: 12
 
@@ -255,44 +256,62 @@ GlassSurface {
                 }
             }
 
-            // Название и исполнитель (клик открывает Now Playing)
+            // Название и исполнитель + плашка качества (клик открывает Now Playing)
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
+                spacing: 3
 
-                MouseArea {
-                    id: textMouse
+                Text {
+                    id: titleText
+                    text: (root.player && root.player.hasTrack) ? root.player.trackTitle : qsTr("Нет активного трека")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontBody
+                    font.bold: true
+                    color: titleMouse.containsMouse ? Theme.primary : Theme.textPrimary
+                    elide: Text.ElideRight
                     Layout.fillWidth: true
-                    implicitHeight: titleText.implicitHeight + artistText.implicitHeight + 2
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.openNowPlaying()
+                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
-                    ColumnLayout {
+                    MouseArea {
+                        id: titleMouse
                         anchors.fill: parent
-                        spacing: 2
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openNowPlaying()
+                    }
+                }
 
-                        Text {
-                            id: titleText
-                            text: (root.player && root.player.hasTrack) ? root.player.trackTitle : qsTr("Нет активного трека")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontBody
-                            font.bold: true
-                            color: (textMouse.containsMouse) ? Theme.primary : Theme.textPrimary
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                        }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
 
-                        Text {
-                            id: artistText
-                            text: (root.player && root.player.hasTrack) ? (root.player.artist || qsTr("Неизвестный исполнитель")) : qsTr("Выберите музыку для воспроизведения")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textSecondary
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
+                    Text {
+                        id: artistText
+                        text: (root.player && root.player.hasTrack) ? (root.player.artist || qsTr("Неизвестный исполнитель")) : qsTr("Выберите музыку для воспроизведения")
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontCaption
+                        color: artistMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+
+                        MouseArea {
+                            id: artistMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.openNowPlaying()
                         }
+                    }
+
+                    // Информационная плашка формата/качества аудио (Audio Specs Chip)
+                    FormatChip {
+                        id: audioSpecsChip
+                        compact: true
+                        player: root.player
+                        spatialManager: root.spatialManager
+                        formatText: (root.player && root.player.currentFormatInfo) ? root.player.currentFormatInfo : ""
+                        visible: root.player && root.player.hasTrack && formatText !== ""
+                        onClicked: root.openTrackProperties()
                     }
                 }
             }
@@ -521,6 +540,17 @@ GlassSurface {
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
             }
 
+            // Кнопка выбора аудиоустройства (наушники / динамики / ЦАП)
+            IconButton {
+                id: outputDeviceBtn
+                implicitWidth: 36
+                implicitHeight: 36
+                iconSize: 20
+                iconName: (root.player && root.player.currentAudioDeviceIcon) ? root.player.currentAudioDeviceIcon : "output_speaker"
+                tooltipText: qsTr("Аудиовыход: %1\nНажмите для выбора устройства").arg((root.player && root.player.currentAudioDeviceName) ? root.player.currentAudioDeviceName : qsTr("По умолчанию"))
+                onClicked: outputPicker.open()
+            }
+
             // Очередь воспроизведения
             IconButton {
                 id: queueBtn
@@ -567,6 +597,14 @@ GlassSurface {
                     }
 
                     MenuItem {
+                        text: (spatialManager && spatialManager.enabled)
+                            ? qsTr("Пространственный звук: %1").arg(spatialManager.modeName)
+                            : qsTr("Пространственный звук (Выкл)")
+                        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/auto_awesome.svg"
+                        onTriggered: if (spatialManager) spatialManager.cycleMode()
+                    }
+
+                    MenuItem {
                         text: qsTr("Компактный мини-плеер")
                         icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/expand.svg"
                         onTriggered: root.toggleMiniPlayer()
@@ -576,6 +614,14 @@ GlassSurface {
                         text: root.isAlwaysOnTop ? qsTr("Поверх всех окон: ВКЛ") : qsTr("Поверх всех окон: ВЫКЛ")
                         icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/check.svg"
                         onTriggered: root.toggleAlwaysOnTop()
+                    }
+
+                    MenuItem {
+                        text: (root.player && root.player.isSleepTimerActive)
+                            ? qsTr("Таймер сна (%1)").arg(root.player.sleepTimerFormatted)
+                            : qsTr("Таймер сна...")
+                        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/restart_alt.svg"
+                        onTriggered: sleepTimerMenu.open()
                     }
 
                     MenuSeparator {}
@@ -595,6 +641,12 @@ GlassSurface {
                     }
 
                     MenuItem {
+                        text: qsTr("Аудиовыход (%1)...").arg((root.player && root.player.currentAudioDeviceName) ? root.player.currentAudioDeviceName : qsTr("По умолчанию"))
+                        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/" + ((root.player && root.player.currentAudioDeviceIcon) ? root.player.currentAudioDeviceIcon : "output_speaker") + ".svg"
+                        onTriggered: outputPicker.open()
+                    }
+
+                    MenuItem {
                         text: qsTr("Свойства аудиофайла...")
                         icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/info.svg"
                         enabled: root.player && root.player.hasTrack
@@ -603,5 +655,12 @@ GlassSurface {
                 }
             }
         }
+    }
+
+    AudioOutputPicker {
+        id: outputPicker
+        player: root.player
+        x: Math.min(parent.width - width - 16, Math.max(16, outputDeviceBtn.x - width / 2))
+        y: -height - 12
     }
 }

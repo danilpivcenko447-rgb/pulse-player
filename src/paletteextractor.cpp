@@ -10,6 +10,8 @@
 #include <QCryptographicHash>
 #include <QThreadPool>
 #include <QRunnable>
+#include <QImageReader>
+#include <QBuffer>
 #if __has_include(<QQmlEngine>)
 #include <QQmlEngine>
 #endif
@@ -292,6 +294,13 @@ void PaletteExtractor::rgbToHct(float r, float g, float b, float &h, float &c, f
     c = std::sqrt(aStar * aStar + bStar * bStar);
 }
 
+static inline int sRgbToGamma(float val)
+{
+    val = std::clamp(val, 0.0f, 1.0f);
+    const float s = (val <= 0.0031308f) ? (12.92f * val) : (1.055f * std::pow(val, 1.0f / 2.4f) - 0.055f);
+    return std::clamp(static_cast<int>(std::round(s * 255.0f)), 0, 255);
+}
+
 QColor PaletteExtractor::hctToRgb(float hue, float chroma, float tone)
 {
     tone = std::clamp(tone, 0.0f, 100.0f);
@@ -306,6 +315,13 @@ QColor PaletteExtractor::hctToRgb(float hue, float chroma, float tone)
         ? (std::pow((tone + 16.0f) / 116.0f, 3.0f) * 100.0f)
         : ((tone / 903.3f) * 100.0f);
 
+    // При chroma <= 0.001f цвет строго монохромный/нейтральный с яркостью tone (R == G == B)
+    const float neutralLin = std::clamp(Y / 100.0f, 0.0f, 1.0f);
+    if (chroma <= 0.001f) {
+        const int gray = sRgbToGamma(neutralLin);
+        return QColor(gray, gray, gray);
+    }
+
     const float rad = hue * 3.141592653589793f / 180.0f;
     const float cosH = std::cos(rad);
     const float sinH = std::sin(rad);
@@ -313,8 +329,6 @@ QColor PaletteExtractor::hctToRgb(float hue, float chroma, float tone)
     // Бинарный поиск (бисекция) по хроме для удержания цвета строго в гамме sRGB
     float lowC = 0.0f;
     float highC = std::max(0.0f, chroma);
-    // При chroma = 0 цвет чисто нейтральный с яркостью tone
-    const float neutralLin = std::clamp(Y / 100.0f, 0.0f, 1.0f);
     float bestR = neutralLin, bestG = neutralLin, bestB = neutralLin;
 
     for (int iter = 0; iter < 10; ++iter) {
@@ -348,20 +362,14 @@ QColor PaletteExtractor::hctToRgb(float hue, float chroma, float tone)
         }
     }
 
-    const auto toGamma = [](float val) -> int {
-        val = std::clamp(val, 0.0f, 1.0f);
-        const float s = (val <= 0.0031308f) ? (12.92f * val) : (1.055f * std::pow(val, 1.0f / 2.4f) - 0.055f);
-        return std::clamp(static_cast<int>(std::round(s * 255.0f)), 0, 255);
-    };
-
-    return QColor(toGamma(bestR), toGamma(bestG), toGamma(bestB));
+    return QColor(sRgbToGamma(bestR), sRgbToGamma(bestG), sRgbToGamma(bestB));
 }
 
 M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark)
 {
     M3Palette p;
     // Если насыщенность очень низкая, обложка чёрно-белая/монохромная -> нейтральная палитра
-    const bool isMonochrome = (chroma < 12.0f);
+    const bool isMonochrome = (chroma < 8.0f);
     const float tertiaryHue = std::fmod(hue + 60.0f, 360.0f);
     const float effChroma = isMonochrome ? 0.0f : std::clamp(chroma, 24.0f, 64.0f);
     const float secChroma = isMonochrome ? 0.0f : 16.0f;
@@ -371,16 +379,17 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
 
     if (isDark) {
         // ================== МАТЕРИАЛ 3: ТЁМНАЯ ТЕМА ==================
-        p.primary = hctToRgb(hue, effChroma, 80.0f);
-        p.onPrimary = hctToRgb(hue, effChroma, 15.0f);
-        p.primaryContainer = hctToRgb(hue, effChroma * 0.75f, 30.0f);
-        p.onPrimaryContainer = hctToRgb(hue, effChroma * 0.5f, 90.0f);
+        // Для монохромной обложки primary — благородный чистый серебристый тон 88
+        p.primary = isMonochrome ? hctToRgb(0.0f, 0.0f, 88.0f) : hctToRgb(hue, effChroma, 80.0f);
+        p.onPrimary = isMonochrome ? hctToRgb(0.0f, 0.0f, 10.0f) : hctToRgb(hue, effChroma, 15.0f);
+        p.primaryContainer = isMonochrome ? hctToRgb(0.0f, 0.0f, 28.0f) : hctToRgb(hue, effChroma * 0.75f, 30.0f);
+        p.onPrimaryContainer = isMonochrome ? hctToRgb(0.0f, 0.0f, 92.0f) : hctToRgb(hue, effChroma * 0.5f, 90.0f);
 
-        p.secondary = hctToRgb(hue, secChroma, 80.0f);
-        p.secondaryContainer = hctToRgb(hue, secChroma, 30.0f);
-        p.onSecondaryContainer = hctToRgb(hue, secChroma, 90.0f);
+        p.secondary = isMonochrome ? hctToRgb(0.0f, 0.0f, 78.0f) : hctToRgb(hue, secChroma, 80.0f);
+        p.secondaryContainer = isMonochrome ? hctToRgb(0.0f, 0.0f, 24.0f) : hctToRgb(hue, secChroma, 30.0f);
+        p.onSecondaryContainer = isMonochrome ? hctToRgb(0.0f, 0.0f, 88.0f) : hctToRgb(hue, secChroma, 90.0f);
 
-        p.tertiary = isMonochrome ? hctToRgb(hue, 0.0f, 80.0f) : hctToRgb(tertiaryHue, 24.0f, 80.0f);
+        p.tertiary = isMonochrome ? hctToRgb(0.0f, 0.0f, 82.0f) : hctToRgb(tertiaryHue, 24.0f, 80.0f);
 
         // Поверхности: тонированный темный фон (нейтральный тон 6-22)
         p.surface = hctToRgb(hue, surfChroma, 6.0f);
@@ -392,22 +401,22 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
         // Контраст текста (Material 3 Dark Theme):
         // OnSurface: Тон 93 (чёткий высококонтрастный читаемый текст)
         p.onSurface = hctToRgb(hue, surfChroma, 93.0f);
-        // OnSurfaceVariant: Тон 82 (читаемый вторичный текст)
-        p.onSurfaceVariant = hctToRgb(hue, surfChroma + 2.0f, 82.0f);
-        p.outline = hctToRgb(hue, surfChroma + 2.0f, 65.0f);
+        // OnSurfaceVariant: Тон 80 (читаемый вторичный текст)
+        p.onSurfaceVariant = hctToRgb(hue, surfChroma + 2.0f, 80.0f);
+        p.outline = hctToRgb(hue, surfChroma + 2.0f, 60.0f);
         p.outlineVariant = hctToRgb(hue, surfChroma + 2.0f, 28.0f);
     } else {
         // ================== МАТЕРИАЛ 3: СВЕТЛАЯ ТЕМА ==================
-        p.primary = hctToRgb(hue, effChroma, 40.0f);
+        p.primary = isMonochrome ? hctToRgb(0.0f, 0.0f, 15.0f) : hctToRgb(hue, effChroma, 40.0f);
         p.onPrimary = QColor(Qt::white);
-        p.primaryContainer = hctToRgb(hue, effChroma * 0.75f, 90.0f);
-        p.onPrimaryContainer = hctToRgb(hue, effChroma * 0.5f, 10.0f);
+        p.primaryContainer = isMonochrome ? hctToRgb(0.0f, 0.0f, 88.0f) : hctToRgb(hue, effChroma * 0.75f, 90.0f);
+        p.onPrimaryContainer = isMonochrome ? hctToRgb(0.0f, 0.0f, 10.0f) : hctToRgb(hue, effChroma * 0.5f, 10.0f);
 
-        p.secondary = hctToRgb(hue, secChroma, 40.0f);
-        p.secondaryContainer = hctToRgb(hue, secChroma, 90.0f);
-        p.onSecondaryContainer = hctToRgb(hue, secChroma, 10.0f);
+        p.secondary = isMonochrome ? hctToRgb(0.0f, 0.0f, 35.0f) : hctToRgb(hue, secChroma, 40.0f);
+        p.secondaryContainer = isMonochrome ? hctToRgb(0.0f, 0.0f, 90.0f) : hctToRgb(hue, secChroma, 90.0f);
+        p.onSecondaryContainer = isMonochrome ? hctToRgb(0.0f, 0.0f, 15.0f) : hctToRgb(hue, secChroma, 10.0f);
 
-        p.tertiary = isMonochrome ? hctToRgb(hue, 0.0f, 40.0f) : hctToRgb(tertiaryHue, 24.0f, 40.0f);
+        p.tertiary = isMonochrome ? hctToRgb(0.0f, 0.0f, 25.0f) : hctToRgb(tertiaryHue, 24.0f, 40.0f);
 
         p.surface = hctToRgb(hue, surfChroma, 98.0f);
         p.surfaceContainerLow = hctToRgb(hue, surfChroma + 1.0f, 96.0f);
@@ -435,15 +444,15 @@ public:
 
     void run() override
     {
-        float bestHue = 280.0f;
-        float bestChroma = 48.0f;
+        float bestHue = 0.0f;
+        float bestChroma = 0.0f;
         bool foundColor = false;
 
         if (!m_img.isNull()) {
-            // Масштабируем до 64x64 для мгновенного анализа
+            // Масштабируем до 64x64 для быстрого анализа
             const QImage thumb = m_img.scaled(64, 64, Qt::IgnoreAspectRatio, Qt::FastTransformation).convertToFormat(QImage::Format_RGB32);
 
-            // 36 корзин по оттенку (0..360)
+            // 36 корзин по оттенку (0..360, по 10 градусов каждая)
             constexpr int kBins = 36;
             std::vector<float> binScores(kBins, 0.0f);
             std::vector<float> binHueSum(kBins, 0.0f);
@@ -463,8 +472,9 @@ public:
                     float h = 0.0f, c = 0.0f, t = 0.0f;
                     PaletteExtractor::rgbToHct(r, g, b, h, c, t);
 
-                    // Игнорируем почти серые, а также слишком тёмные и слишком светлые пиксели
-                    if (c < 10.0f || t < 15.0f || t > 90.0f) {
+                    // Игнорируем пиксели без выраженного цвета (хрома < 10),
+                    // а также экстремально тёмные (тон < 12) и пересвеченные (тон > 92)
+                    if (c < 8.0f || t < 8.0f || t > 94.0f) {
                         continue;
                     }
 
@@ -481,8 +491,8 @@ public:
                 }
             }
 
-            // Если красочных пикселей меньше 1% (черно-белая обложка) — нейтральная схема с акцентом по умолчанию
-            if (colorfulPixels > 30) {
+            // Если красочных пикселей достаточно много (не монохромная/чёрно-белая обложка)
+            if (colorfulPixels > 15) {
                 int bestBin = -1;
                 float maxScore = -1.0f;
                 for (int b = 0; b < kBins; ++b) {
@@ -491,15 +501,21 @@ public:
                         bestBin = b;
                     }
                 }
-                if (bestBin >= 0 && binScores[bestBin] > 0.0f) {
-                    bestHue = binHueSum[bestBin] / binScores[bestBin];
-                    bestChroma = binChromaSum[bestBin] / binScores[bestBin];
-                    foundColor = true;
+                if (bestBin >= 0 && binScores[bestBin] > 0.0f && binCounts[bestBin] >= 8) {
+                    const float candHue = binHueSum[bestBin] / binScores[bestBin];
+                    const float candChroma = binChromaSum[bestBin] / binScores[bestBin];
+                    if (candChroma >= 8.0f) {
+                        bestHue = candHue;
+                        bestChroma = candChroma;
+                        foundColor = true;
+                    }
                 }
             }
         }
 
-        // Обновляем состояние на главном потоке
+        // Обновляем состояние на главном потоке:
+        // Если обложка чёрная, монохромная или без выраженных цветов —
+        // bestChroma = 0.0f, foundColor = false -> активируется нейтральная монохромная палитра
         QMetaObject::invokeMethod(m_extractor, [extractor = m_extractor, key = m_key, bestHue, bestChroma, foundColor]() {
             if (extractor) {
                 extractor->applyExtractedSeed(bestHue, bestChroma, key, foundColor);
@@ -515,17 +531,21 @@ private:
 
 void PaletteExtractor::applyExtractedSeed(float hue, float chroma, const QString &key, bool foundColor)
 {
-    if (!key.isEmpty()) {
-        QMutexLocker locker(&m_cacheMutex);
-        m_seedCache.insert(key, qMakePair(hue, chroma));
-    }
-    if (foundColor) {
+    if (foundColor && chroma >= 8.0f) {
         m_hue = hue;
         m_chroma = chroma;
     } else {
-        m_hue = 280.0f;
-        m_chroma = 48.0f;
+        // На обложке нет выраженного цветового тона (чёрная обложка альбома Donda, ч/б фото и т.п.)
+        // Используем чистую монохромную палитру без добавления паразитных цветов
+        m_hue = 0.0f;
+        m_chroma = 0.0f;
     }
+
+    if (!key.isEmpty()) {
+        QMutexLocker locker(&m_cacheMutex);
+        m_seedCache.insert(key, qMakePair(m_hue, m_chroma));
+    }
+
     const M3Palette target = generatePalette(m_hue, m_chroma, m_effectiveIsDark);
     applyPaletteAnimated(target, false);
 }
@@ -571,36 +591,44 @@ void PaletteExtractor::extractFromUrl(const QString &urlOrPath)
         localPath = cleanId;
     }
 
-    // Если передан только хэш или имя файла без пути — ищем в папке кэша
+    // Если передан только хэш или имя файла без пути — ищем в папках кэша обложек
     if (!QFileInfo::exists(localPath) || QFileInfo(localPath).size() == 0) {
-        const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-        const QString coversDir = QDir(appData).filePath(QStringLiteral("covers"));
-        const QString fromCache = QDir(coversDir).filePath(localPath);
-        if (QFileInfo::exists(fromCache) && QFileInfo(fromCache).size() > 0) {
-            localPath = fromCache;
-        } else if (!localPath.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive)) {
-            const QString withJpg = fromCache + QStringLiteral(".jpg");
-            if (QFileInfo::exists(withJpg) && QFileInfo(withJpg).size() > 0) {
-                localPath = withJpg;
+        QStringList candidateDirs;
+        if (!m_customCoverCacheDir.isEmpty()) {
+            candidateDirs.append(m_customCoverCacheDir);
+        }
+        candidateDirs.append(QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("covers")));
+        candidateDirs.append(QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath(QStringLiteral("covers")));
+
+        for (const QString &dirPath : candidateDirs) {
+            const QString fromCache = QDir(dirPath).filePath(localPath);
+            if (QFileInfo::exists(fromCache) && QFileInfo(fromCache).size() > 0) {
+                localPath = fromCache;
+                break;
+            }
+            if (!localPath.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive)) {
+                const QString withJpg = fromCache + QStringLiteral(".jpg");
+                if (QFileInfo::exists(withJpg) && QFileInfo(withJpg).size() > 0) {
+                    localPath = withJpg;
+                    break;
+                }
             }
         }
     }
 
-    // Запасной fallback: стандартная папка AppData/covers
-    if (!QFileInfo::exists(localPath) || QFileInfo(localPath).size() == 0) {
-        const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-        const QString fromCache = QDir(appData).filePath(QStringLiteral("covers/") + localPath);
-        if (QFileInfo::exists(fromCache)) {
-            localPath = fromCache;
+    QImageReader reader(localPath);
+    if (reader.canRead()) {
+        const QSize sz = reader.size();
+        if (sz.isValid() && (sz.width() > 96 || sz.height() > 96)) {
+            reader.setScaledSize(sz.scaled(96, 96, Qt::KeepAspectRatio));
+        }
+        const QImage img = reader.read();
+        if (!img.isNull()) {
+            extractFromImage(img, cacheKey);
+            return;
         }
     }
-
-    QImage img(localPath);
-    if (!img.isNull()) {
-        extractFromImage(img, cacheKey);
-    } else {
-        resetToDefault();
-    }
+    resetToDefault();
 }
 
 void PaletteExtractor::extractFromData(const QByteArray &data)
@@ -623,12 +651,21 @@ void PaletteExtractor::extractFromData(const QByteArray &data)
         }
     }
 
-    QImage img;
-    if (img.loadFromData(data)) {
-        extractFromImage(img, cacheKey);
-    } else {
-        resetToDefault();
+    QBuffer buf(const_cast<QByteArray*>(&data));
+    buf.open(QIODevice::ReadOnly);
+    QImageReader reader(&buf);
+    if (reader.canRead()) {
+        const QSize sz = reader.size();
+        if (sz.isValid() && (sz.width() > 96 || sz.height() > 96)) {
+            reader.setScaledSize(sz.scaled(96, 96, Qt::KeepAspectRatio));
+        }
+        const QImage img = reader.read();
+        if (!img.isNull()) {
+            extractFromImage(img, cacheKey);
+            return;
+        }
     }
+    resetToDefault();
 }
 
 void PaletteExtractor::extractFromImage(const QImage &image, const QString &cacheKey)

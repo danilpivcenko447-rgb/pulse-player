@@ -137,6 +137,11 @@ public:
     Q_INVOKABLE void adjustSyncOffset(qint64 deltaMs);
 
     /**
+     * @brief Сброс сдвига синхронизации на 0 мс
+     */
+    Q_INVOKABLE void resetSyncOffset();
+
+    /**
      * @brief Отклонить текущий текст как неподходящий и открыть варианты выбора
      */
     Q_INVOKABLE void rejectCurrentLyrics();

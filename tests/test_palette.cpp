@@ -13,6 +13,7 @@ private slots:
     void testGreenImageExtraction();
     void testPurpleImageExtraction();
     void testMonochromeImageFallback();
+    void testBlackImageExtraction();
     void testDynamicColorsToggle();
     void cleanupTestCase();
 };
@@ -96,6 +97,7 @@ void TestPalette::testPurpleImageExtraction()
 void TestPalette::testMonochromeImageFallback()
 {
     PaletteExtractor extractor;
+    extractor.setThemeMode(QStringLiteral("dark"));
     extractor.setDynamicColors(true);
 
     // Чёрно-белое монохромное изображение
@@ -103,12 +105,39 @@ void TestPalette::testMonochromeImageFallback()
     grayImg.fill(QColor(128, 128, 128));
 
     extractor.extractFromImage(grayImg);
-    QTest::qWait(150);
+    // Ждём применения семян и завершения плавной анимации палитры
+    QTRY_VERIFY_WITH_TIMEOUT(extractor.dominantChroma() < 12.0f, 1000);
 
-    // Не должно падать, цвета палитры должны быть валидными, акцент по умолчанию
+    // Не должно падать, цвета палитры должны быть валидными и нейтральными
     QVERIFY(extractor.primary().isValid());
     QVERIFY(extractor.surface().isValid());
     QVERIFY(extractor.onSurface().isValid());
+
+    // Цвета монохромной палитры строго нейтральны (R == G == B)
+    QTRY_COMPARE_WITH_TIMEOUT(extractor.primary().red(), extractor.primary().green(), 1000);
+    QCOMPARE(extractor.primary().green(), extractor.primary().blue());
+}
+
+void TestPalette::testBlackImageExtraction()
+{
+    PaletteExtractor extractor;
+    extractor.setThemeMode(QStringLiteral("dark"));
+    extractor.setDynamicColors(true);
+
+    // Чисто чёрное изображение (как обложка альбома Donda)
+    QImage blackImg(100, 100, QImage::Format_RGB32);
+    blackImg.fill(QColor(0, 0, 0));
+
+    extractor.extractFromImage(blackImg);
+    // Ждём применения семян и завершения плавной анимации палитры
+    QTRY_VERIFY_WITH_TIMEOUT(extractor.dominantChroma() < 12.0f, 1000);
+
+    // В палитре не должно быть посторонних цветных оттенков (R == G == B)
+    QTRY_COMPARE_WITH_TIMEOUT(extractor.primary().red(), extractor.primary().green(), 1000);
+    QCOMPARE(extractor.primary().green(), extractor.primary().blue());
+
+    QTRY_COMPARE_WITH_TIMEOUT(extractor.surface().red(), extractor.surface().green(), 1000);
+    QCOMPARE(extractor.surface().green(), extractor.surface().blue());
 }
 
 void TestPalette::testDynamicColorsToggle()

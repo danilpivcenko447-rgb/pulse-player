@@ -16,8 +16,13 @@ Button {
     Accessible.name: tooltipText || text || iconName
     Accessible.description: tooltipText
     ExpressiveToolTip {
-        visible: control.hovered && control.tooltipText.length > 0
+        id: btnToolTip
+        visible: control.hovered && !control.pressed && !control.down && control.tooltipText.length > 0
         text: control.tooltipText
+    }
+
+    onClicked: {
+        if (btnToolTip) btnToolTip.hide();
     }
 
 

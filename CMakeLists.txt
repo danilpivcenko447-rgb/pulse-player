@@ -12,7 +12,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
 # Поиск необходимых компонентов Qt 6 (включая Multimedia для звука, Sql для БД и Network для онлайн-текстов)
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Sql Network)
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Multimedia SpatialAudio Sql Network)
 
 # Подавление предупреждения о структуре подпапок QML в Qt 6.8+
 if(COMMAND qt_policy)
@@ -133,10 +133,14 @@ qt_add_qml_module(MusicPlayer
         src/playlistmanager.cpp
         src/equalizermanager.h
         src/equalizermanager.cpp
+        src/spatialaudiomanager.h
+        src/spatialaudiomanager.cpp
         src/paletteextractor.h
         src/paletteextractor.cpp
         src/appearancesettings.h
         src/appearancesettings.cpp
+        src/whispergenerator.h
+        src/whispergenerator.cpp
     QML_FILES
         qml/Theme.qml
         qml/AppIcon.qml
@@ -157,12 +161,15 @@ qt_add_qml_module(MusicPlayer
         qml/components/RoundedImage.qml
         qml/components/WavySlider.qml
         qml/components/FormatChip.qml
+        qml/components/LyricsOffsetBar.qml
+        qml/components/AudioOutputPicker.qml
         qml/components/BottomPlayerBar.qml
         qml/components/NowPlayingView.qml
         qml/components/ExpressiveMenu.qml
         qml/components/ExpressiveToolTip.qml
         qml/components/GlassSurface.qml
         qml/components/AmbientBackdrop.qml
+        qml/components/MeshGradientBackdrop.qml
         qml/components/AppearancePanel.qml
         qml/components/InstrumentalBreakIndicator.qml
         qml/pages/HomePage.qml
@@ -195,6 +202,7 @@ qt_add_qml_module(MusicPlayer
         resources/icons/dark_mode.svg
         resources/icons/delete.svg
         resources/icons/devices.svg
+        resources/icons/dolby_atmos.svg
         resources/icons/download.svg
         resources/icons/drag_indicator.svg
         resources/icons/edit.svg
@@ -207,6 +215,7 @@ qt_add_qml_module(MusicPlayer
         resources/icons/home.svg
         resources/icons/info.svg
         resources/icons/light_mode.svg
+        resources/icons/lossless.svg
         resources/icons/lyrics.svg
         resources/icons/more_horiz.svg
         resources/icons/music_note.svg
@@ -214,6 +223,8 @@ qt_add_qml_module(MusicPlayer
         resources/icons/music_note_sixteenth.svg
         resources/icons/music_note_stem.svg
         resources/icons/music_off.svg
+        resources/icons/output_buds.svg
+        resources/icons/output_speaker.svg
         resources/icons/pause.svg
         resources/icons/person.svg
         resources/icons/person_off.svg
@@ -243,6 +254,7 @@ target_link_libraries(MusicPlayer PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Multimedia
+    Qt6::SpatialAudio
     Qt6::Sql
     Qt6::Network
     tag

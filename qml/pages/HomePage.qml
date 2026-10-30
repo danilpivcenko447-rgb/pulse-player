@@ -345,56 +345,6 @@ ScrollView {
                         }
                     }
                 }
-
-                // 4. Плейлист дня
-                Card {
-                    Layout.fillWidth: true
-                    implicitHeight: 74
-                    level: "container"
-                    interactive: true
-                    onClicked: root.openDailyPlaylist()
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 12
-
-                        Rectangle {
-                            implicitWidth: 46
-                            implicitHeight: 46
-                            radius: Theme.radiusMedium
-                            color: Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.20)
-
-                            Icon {
-                                anchors.centerIn: parent
-                                name: "auto_awesome"
-                                size: 24
-                                color: Theme.secondary
-                            }
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Text {
-                                text: qsTr("Микс дня")
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontBody
-                                font.bold: true
-                                color: Theme.textPrimary
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-                            Text {
-                                text: qsTr("Открыть подборку")
-                                font.pixelSize: Theme.fontCaption
-                                color: Theme.textSecondary
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-                }
             }
         }
 

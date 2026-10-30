@@ -156,6 +156,8 @@ int main(int argc, char *argv[])
     // Инициализация базы данных SQLite
     if (!DatabaseManager::instance().init()) {
         qWarning("Failed to initialize SQLite database!");
+    } else {
+        palette->setCoverCacheDirectory(DatabaseManager::instance().coverCacheDirectory());
     }
 
     // Устанавливаем базовый стиль элементов управления для единообразного рендеринга
