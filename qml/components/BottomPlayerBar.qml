@@ -26,6 +26,8 @@ GlassSurface {
 
     implicitHeight: 104
     radius: Theme.radiusCard
+    elevationShadow: true
+    dynamicTint: (root.player && root.player.hasTrack) ? Theme.primary : "transparent"
     // В темной теме держим поверхность глубокой и темной с тонким контуром
     surfaceColor: Theme.surfaceContainerLow
     border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.08)
@@ -206,6 +208,18 @@ GlassSurface {
             Item {
                 implicitWidth: 48
                 implicitHeight: 48
+
+                // Мягкое неоновое свечение за обложкой текущего трека
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width + 8
+                    height: parent.height + 8
+                    radius: Theme.radiusMedium + 2
+                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
+                    visible: root.player && root.player.isPlaying && root.player.hasCover
+                    opacity: visible ? 0.85 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+                }
 
                 Rectangle {
                     id: coverRect
@@ -399,8 +413,19 @@ GlassSurface {
 
                 background: Rectangle {
                     radius: 26
-                    color: playPauseBtn.hovered ? Qt.lighter(Theme.primary, 1.1) : Theme.primary
+                    color: playPauseBtn.hovered ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                    // Верхний оптический блик кнопки
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.topMargin: 1
+                        width: parent.width * 0.72
+                        height: 1.5
+                        radius: 1
+                        color: Qt.rgba(1, 1, 1, 0.40)
+                    }
                 }
             }
 

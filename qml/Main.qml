@@ -1709,17 +1709,29 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
 
-            // Поле живого поиска по библиотеке (по центру)
+            // Поле живого поиска по библиотеке (по центру) в стиле Frosted Glass
             Rectangle {
                 Layout.preferredWidth: 440
                 Layout.maximumWidth: 520
                 implicitHeight: 38
-                radius: Theme.radiusMedium
-                color: Theme.surfaceVariant
-                border.color: searchInput.activeFocus ? Theme.accent : Theme.borderLight
+                radius: Theme.radiusPill
+                color: Theme.liquidGlass ? Theme.alpha(Theme.surfaceContainerHigh, 0.72) : Theme.surfaceVariant
+                border.color: searchInput.activeFocus ? Theme.primary : Theme.glassBorder
                 border.width: 1
 
                 Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+
+                // Верхний оптический блик по краю поиска
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.topMargin: 1
+                    width: parent.width * 0.75
+                    height: 1
+                    radius: 0.5
+                    color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.16 : 0.40)
+                    visible: Theme.liquidGlass
+                }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1878,7 +1890,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
 
-            // БОКОВАЯ ПАНЕЛЬ НАВИГАЦИИ (M3 Expressive)
+            // БОКОВАЯ ПАНЕЛЬ НАВИГАЦИИ (M3 Expressive / Liquid Glass)
             GlassSurface {
                 id: sidebarRect
                 readonly property bool autoCompact: root.width < 900
@@ -1896,6 +1908,8 @@ ApplicationWindow {
                 Behavior on Layout.rightMargin { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
                 Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
+                elevationShadow: true
+                dynamicTint: (player && player.hasTrack) ? Theme.primary : "transparent"
                 radius: Theme.radiusCard
                 surfaceColor: Theme.surfaceContainerLow
 
@@ -1974,14 +1988,26 @@ ApplicationWindow {
                             border.color: Theme.primary
                             Layout.fillWidth: true
                             implicitHeight: 44
-                            radius: Theme.radiusMedium
+                            radius: Theme.radiusPill
                             color: root.currentSection === modelData.index
                                 ? Theme.primaryContainer
-                                : (navMouse.containsMouse ? Theme.surfaceContainerHighest : "transparent")
+                                : (navMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHighest, 0.65) : "transparent")
 
-                            scale: navMouse.pressed ? 0.98 : 1.0
+                            scale: navMouse.pressed ? 0.97 : (navMouse.containsMouse && root.currentSection !== modelData.index ? 1.01 : 1.0)
                             Behavior on scale { NumberAnimation { duration: Theme.duration(120); easing.type: Easing.OutQuad } }
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                            // Верхний оптический блик выбранного таба (Apple Music / BitChord floating pill)
+                            Rectangle {
+                                anchors.top: parent.top
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.topMargin: 1
+                                width: parent.width * 0.72
+                                height: 1
+                                radius: 0.5
+                                color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.22 : 0.45)
+                                visible: root.currentSection === modelData.index
+                            }
 
                             MouseArea {
                                 id: navMouse
@@ -2268,26 +2294,41 @@ ApplicationWindow {
         }
     }
 
-    // ================== КОМПАКТНЫЙ МИНИ-ПЛЕЕР ==================
-    Rectangle {
+    // ================== КОМПАКТНЫЙ МИНИ-ПЛЕЕР (LIQUID GLASS / BIT CHORD DOCK) ==================
+    GlassSurface {
         id: miniPlayerView
         anchors.fill: parent
         visible: root.isMiniPlayer
-        color: Theme.surface
+        surfaceColor: Theme.surfaceContainerLow
+        dynamicTint: (player && player.hasTrack) ? Theme.primary : "transparent"
+        elevationShadow: true
+        radius: 0
         z: 100
 
-        // Фоновый эмбиент-отблеск от цвета обложки
+        // Перетаскивание окна мини-плеера мышью за любую область фона
+        DragHandler {
+            target: null
+            grabPermissions: PointerHandler.CanTakeOverFromAnything
+            onActiveChanged: {
+                if (active) {
+                    root.startSystemMove();
+                }
+            }
+        }
+
+        // Фоновый эмбиент-отблеск от цвета текущей обложки
         Rectangle {
             anchors.fill: parent
+            z: -1
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop {
                     position: 0.0
-                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
+                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, Theme.isDark ? 0.22 : 0.15)
                 }
                 GradientStop {
-                    position: 0.8
-                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.03)
+                    position: 0.70
+                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.03)
                 }
                 GradientStop {
                     position: 1.0
@@ -2298,37 +2339,55 @@ ApplicationWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 8
+            anchors.margins: 10
+            spacing: 6
 
+            // Верхний ряд: Обложка + Инфо о треке + Кнопка разворачивания
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
 
-                // Обложка трека
-                Rectangle {
-                    Layout.preferredWidth: 48
-                    Layout.preferredHeight: 48
-                    radius: Theme.radiusSmall
-                    color: Theme.surfaceVariant
-                    clip: true
+                // Обложка трека с неоновым свечением
+                Item {
+                    Layout.preferredWidth: 46
+                    Layout.preferredHeight: 46
 
-                    Image {
-                        id: miniCoverImg
-                        anchors.fill: parent
-                        source: player.coverArtUrl
-                        fillMode: Image.PreserveAspectCrop
-                        smooth: true
-                        mipmap: true
-                        sourceSize.width: 96
-                        sourceSize.height: 96
-                        visible: player.hasCover && status === Image.Ready
-                    }
-                    Text {
+                    Rectangle {
                         anchors.centerIn: parent
-                        text: ""
-                        font.pixelSize: 22
-                        visible: !player.hasCover || !miniCoverImg.visible
+                        width: parent.width + 6
+                        height: parent.height + 6
+                        radius: Theme.radiusSmall + 2
+                        color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
+                        visible: player.isPlaying && player.hasCover
+                        opacity: visible ? 0.85 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Theme.radiusSmall
+                        color: Theme.surfaceContainerHigh
+                        clip: true
+
+                        Image {
+                            id: miniCoverImg
+                            anchors.fill: parent
+                            source: player.coverArtUrl
+                            fillMode: Image.PreserveAspectCrop
+                            smooth: true
+                            mipmap: true
+                            sourceSize.width: 92
+                            sourceSize.height: 92
+                            visible: player.hasCover && status === Image.Ready
+                        }
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "music_note"
+                            size: 22
+                            color: Theme.textTertiary
+                            visible: !player.hasCover || !miniCoverImg.visible
+                        }
                     }
                 }
 
@@ -2340,7 +2399,7 @@ ApplicationWindow {
                     Text {
                         text: player.hasTrack ? player.trackTitle : qsTr("Нет активного трека")
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 14
+                        font.pixelSize: 13
                         font.bold: true
                         color: Theme.textPrimary
                         elide: Text.ElideRight
@@ -2348,7 +2407,8 @@ ApplicationWindow {
                     }
 
                     Text {
-                        text: player.hasTrack ? player.artist : qsTr("Music Player")
+                        text: player.hasTrack ? (player.artist || qsTr("Неизвестный исполнитель")) : qsTr("Music Player")
+                        font.family: Theme.fontFamily
                         font.pixelSize: 11
                         color: Theme.textSecondary
                         elide: Text.ElideRight
@@ -2357,75 +2417,126 @@ ApplicationWindow {
                 }
 
                 // Кнопка разворачивания обратно в полноразмерное окно
-                Button {
-                    text: ""
+                IconButton {
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    iconSize: 18
+                    iconName: "expand"
+                    tooltipText: qsTr("Развернуть в полное окно")
                     onClicked: root.toggleMiniPlayer()
-                    contentItem: AppIcon {
-                        name: "expand"
-                        implicitWidth: 16
-                        implicitHeight: 16
-                        iconColor: parent.hovered ? Theme.accent : Theme.textSecondary
-                    }
-                    background: Rectangle {
-                        implicitWidth: 30
-                        implicitHeight: 30
-                        radius: 15
-                        color: parent.hovered ? Theme.surfaceHover : "transparent"
-                    }
                 }
             }
 
-            // Управление и тонкий прогресс-бар
+            // Нижний ряд: Управление воспроизведением и тонкий слайдер прогресса
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 6
 
-                Button {
-                    text: ""
+                IconButton {
+                    implicitWidth: 30
+                    implicitHeight: 30
+                    iconSize: 18
+                    iconName: "skip_previous"
+                    enabled: player.hasTrack
+                    tooltipText: qsTr("Предыдущий трек")
                     onClicked: player.playPrevious()
-                    contentItem: AppIcon { name: "skip_previous"; implicitWidth: 16; implicitHeight: 16; iconColor: Theme.textPrimary }
-                    background: Rectangle { implicitWidth: 28; implicitHeight: 28; radius: 14; color: parent.hovered ? Theme.surfaceHover : "transparent" }
                 }
 
+                // Центральная круглая кнопка Play/Pause с мягким масштабированием
                 Button {
-                    text: player.isPlaying ? "" : ""
+                    id: miniPlayBtn
+                    Accessible.name: player.isPlaying ? qsTr("Пауза") : qsTr("Воспроизвести")
+                    enabled: player.hasTrack || player.queueCount > 0
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    padding: 0
+                    scale: pressed ? 0.92 : (hovered ? 1.06 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     onClicked: player.togglePlayPause()
-                    contentItem: AppIcon { name: player.isPlaying ? "pause" : "play_arrow"; implicitWidth: 16; implicitHeight: 16; iconColor: Theme.textOnAccent }
-                    background: Rectangle { implicitWidth: 30; implicitHeight: 30; radius: 15; color: Theme.accent }
-                }
 
-                Button {
-                    text: ""
-                    onClicked: player.playNext()
-                    contentItem: AppIcon { name: "skip_next"; implicitWidth: 16; implicitHeight: 16; iconColor: Theme.textPrimary }
-                    background: Rectangle { implicitWidth: 28; implicitHeight: 28; radius: 14; color: parent.hovered ? Theme.surfaceHover : "transparent" }
-                }
-
-                ProgressBar {
-                    Layout.fillWidth: true
-                    from: 0
-                    to: player.duration > 0 ? player.duration : 1
-                    value: player.position
-                    background: Rectangle {
-                        implicitHeight: 4
-                        radius: 2
-                        color: Theme.sliderGroove
-                    }
                     contentItem: Item {
-                        implicitHeight: 4
+                        Icon {
+                            anchors.centerIn: parent
+                            name: player.isPlaying ? "pause" : "play_arrow"
+                            size: 18
+                            color: Theme.primaryText
+                        }
+                    }
+
+                    background: Rectangle {
+                        radius: 16
+                        color: miniPlayBtn.hovered ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
+                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
                         Rectangle {
-                            width: parent.parent.visualPosition * parent.parent.width
-                            height: 4
-                            radius: 2
-                            color: Theme.accent
+                            anchors.top: parent.top
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.topMargin: 1
+                            width: parent.width * 0.70
+                            height: 1
+                            radius: 0.5
+                            color: Qt.rgba(1, 1, 1, 0.40)
                         }
                     }
                 }
 
+                IconButton {
+                    implicitWidth: 30
+                    implicitHeight: 30
+                    iconSize: 18
+                    iconName: "skip_next"
+                    enabled: player.hasTrack
+                    tooltipText: qsTr("Следующий трек")
+                    onClicked: player.playNext()
+                }
+
+                // Интерактивный прогресс трека
+                Slider {
+                    id: miniProgressSlider
+                    Layout.fillWidth: true
+                    from: 0
+                    to: player.duration > 0 ? player.duration : 1
+                    enabled: player.hasTrack && player.duration > 0
+                    value: player.position
+
+                    onMoved: {
+                        if (player) {
+                            player.setPosition(value);
+                        }
+                    }
+
+                    background: Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.availableWidth
+                        height: (miniProgressSlider.hovered || miniProgressSlider.pressed) ? 6 : 4
+                        radius: height / 2
+                        color: Theme.sliderGroove
+                        Behavior on height { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            width: Math.min(parent.width, Math.max(0, miniProgressSlider.visualPosition * parent.width))
+                            height: parent.height
+                            radius: parent.radius
+                            color: Theme.primary
+                        }
+                    }
+
+                    handle: Rectangle {
+                        x: miniProgressSlider.leftPadding + miniProgressSlider.visualPosition * (miniProgressSlider.availableWidth - width)
+                        y: miniProgressSlider.topPadding + miniProgressSlider.availableHeight / 2 - height / 2
+                        width: miniProgressSlider.pressed ? 10 : (miniProgressSlider.hovered ? 8 : 0)
+                        height: width
+                        radius: width / 2
+                        color: Theme.primary
+                        visible: width > 0
+                    }
+                }
+
                 Text {
-                    text: player.formatTime(player.position) + " / " + player.formatTime(player.duration)
+                    text: player.positionText
                     font.pixelSize: 10
-                    color: Theme.textTertiary
+                    font.family: Theme.fontFamily
+                    color: Theme.textSecondary
                 }
             }
         }
