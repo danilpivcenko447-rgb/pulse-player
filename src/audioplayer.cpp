@@ -1,5 +1,6 @@
 #include "audioplayer.h"
 #include "databasemanager.h"
+#include "silencedetector.h"
 
 #include <QMediaPlayer>
 #include <QAudioOutput>
@@ -67,6 +68,14 @@ AudioPlayer::AudioPlayer(QObject *parent)
     m_crossfadeMs = settings.value(QStringLiteral("audio/crossfadeMs"), 0).toInt();
     m_replayGainEnabled = settings.value(QStringLiteral("audio/replayGainEnabled"), true).toBool();
     m_closeToTray = settings.value(QStringLiteral("window/closeToTray"), true).toBool();
+    m_playbackRate = qBound(0.5, settings.value(QStringLiteral("audio/playbackRate"), 1.0).toDouble(), 2.0);
+    m_skipSilence = settings.value(QStringLiteral("audio/skipSilence"), false).toBool();
+    m_player->setPlaybackRate(m_playbackRate);
+
+    // Модуль обнаружения начальной и конечной тишины в треках
+    m_silenceDetector = new SilenceDetector(this);
+    connect(m_silenceDetector, &SilenceDetector::silenceDetected, this, &AudioPlayer::onSilenceDetected);
+
     updateEffectiveVolume();
 
     // Плавный таймер обновления прогресса для караоке и индикаторов (~30 кадров/с)
@@ -119,6 +128,17 @@ AudioPlayer::AudioPlayer(QObject *parent)
             m_lastReportedPos = position;
         }
         m_posElapsedTimer.restart();
+
+        // Пропуск тишины в конце трека (Skip silence at lead-out)
+        if (m_skipSilence && m_currentEndTrimMs > 0 && position >= m_currentEndTrimMs) {
+            const qint64 trackDur = duration();
+            if (trackDur > 0 && (trackDur - m_currentEndTrimMs > 1000)) {
+                m_currentEndTrimMs = 0; // Предотвращаем повторный триггер
+                playNext();
+                return;
+            }
+        }
+
         emit positionChanged(position);
     });
 
@@ -204,6 +224,12 @@ AudioPlayer::AudioPlayer(QObject *parent)
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
         if (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::BufferedMedia) {
             applyPendingRestorePosition();
+            if (m_player) {
+                m_player->setPlaybackRate(m_playbackRate);
+            }
+            if (m_skipSilence) {
+                checkAndApplyStartSilenceTrim();
+            }
         } else if (status == QMediaPlayer::InvalidMedia) {
             qWarning() << "QMediaPlayer::InvalidMedia for:" << m_currentFilePath;
             m_pendingRestorePosition = 0;
@@ -527,8 +553,22 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
         m_lastReportedPos = startPosition;
     }
 
+    // Проверяем или запускаем анализ тишины для трека
+    m_currentStartTrimMs = 0;
+    m_currentEndTrimMs = 0;
+    if (m_silenceDetector) {
+        if (!m_silenceDetector->hasCached(localFilePath, m_currentStartTrimMs, m_currentEndTrimMs)) {
+            m_silenceDetector->analyzeFile(localFilePath, m_currentTrackDurationMs);
+        } else if (m_skipSilence && startPosition == 0 && m_currentStartTrimMs > 300) {
+            startPosition = m_currentStartTrimMs;
+            m_pendingRestorePosition = startPosition;
+            m_lastReportedPos = startPosition;
+        }
+    }
+
     // 3. Передаём источник плееру
     m_player->setSource(QUrl::fromLocalFile(localFilePath));
+    m_player->setPlaybackRate(m_playbackRate);
 
     if (startPosition > 0) {
         // При восстановлении сохраненной позиции сначала переводим декодер в режим паузы,
@@ -1892,4 +1932,87 @@ void AudioPlayer::selectDefaultAudioDevice()
 void AudioPlayer::refreshAudioDevices()
 {
     updateAudioDevicesList();
+}
+
+
+void AudioPlayer::setPlaybackRate(qreal rate)
+{
+    rate = qBound(0.5, rate, 2.0);
+    if (qAbs(m_playbackRate - rate) < 0.001) {
+        return;
+    }
+
+    m_playbackRate = rate;
+    if (m_player) {
+        m_player->setPlaybackRate(m_playbackRate);
+    }
+    QSettings s;
+    s.setValue(QStringLiteral("audio/playbackRate"), m_playbackRate);
+    emit playbackRateChanged();
+}
+
+void AudioPlayer::cyclePlaybackRate()
+{
+    // Циклическое переключение популярных скоростей: 1.0x -> 1.25x -> 1.5x -> 2.0x -> 0.75x -> 1.0x
+    static const std::vector<qreal> speeds = {1.0, 1.25, 1.5, 2.0, 0.75};
+    qreal nextSpeed = 1.0;
+    for (size_t i = 0; i < speeds.size(); ++i) {
+        if (qAbs(m_playbackRate - speeds[i]) < 0.05) {
+            nextSpeed = speeds[(i + 1) % speeds.size()];
+            break;
+        }
+    }
+    setPlaybackRate(nextSpeed);
+}
+
+void AudioPlayer::setSkipSilence(bool enabled)
+{
+    if (m_skipSilence == enabled) {
+        return;
+    }
+
+    m_skipSilence = enabled;
+    QSettings s;
+    s.setValue(QStringLiteral("audio/skipSilence"), m_skipSilence);
+    emit skipSilenceChanged();
+
+    if (m_skipSilence) {
+        if (m_currentStartTrimMs == 0 && m_silenceDetector && !m_currentFilePath.isEmpty()) {
+            if (!m_silenceDetector->hasCached(m_currentFilePath, m_currentStartTrimMs, m_currentEndTrimMs)) {
+                m_silenceDetector->analyzeFile(m_currentFilePath, duration());
+            }
+        }
+        checkAndApplyStartSilenceTrim();
+    }
+}
+
+void AudioPlayer::onSilenceDetected(const QString &filePath, qint64 startTrimMs, qint64 endTrimMs)
+{
+    if (filePath != m_currentFilePath) {
+        return;
+    }
+
+    m_currentStartTrimMs = startTrimMs;
+    m_currentEndTrimMs = endTrimMs;
+
+    if (m_skipSilence) {
+        checkAndApplyStartSilenceTrim();
+    }
+}
+
+void AudioPlayer::checkAndApplyStartSilenceTrim()
+{
+    if (!m_skipSilence || m_currentStartTrimMs <= 300) {
+        return;
+    }
+    if (!m_player) {
+        return;
+    }
+
+    // Если воспроизведение находится в начале трека до окончания тишины, перематываем к началу музыки
+    if (m_player->position() < m_currentStartTrimMs) {
+        m_player->setPosition(m_currentStartTrimMs);
+        m_lastReportedPos = m_currentStartTrimMs;
+        emit positionChanged(m_currentStartTrimMs);
+    }
 }

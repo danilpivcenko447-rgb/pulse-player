@@ -730,6 +730,20 @@ Item {
                         }
                     }
                 }
+
+                // Кнопка переключения скорости воспроизведения (0.5×–2.0×)
+                ExpressiveButton {
+                    implicitHeight: 38
+                    implicitWidth: 54
+                    text: Number(root.player ? root.player.playbackRate : 1.0).toFixed(2) + "×"
+                    variant: (root.player && Math.abs(root.player.playbackRate - 1.0) > 0.01) ? "filled" : "tonal"
+                    tooltipText: qsTr("Скорость воспроизведения (нажмите для переключения)")
+                    onClicked: {
+                        if (root.player) {
+                            root.player.cyclePlaybackRate();
+                        }
+                    }
+                }
             }
 
             // Ползунок громкости с мини-иконками колонок и поддержкой колеса мыши с шагом 3%

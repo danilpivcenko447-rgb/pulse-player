@@ -713,6 +713,112 @@ Item {
                                     onToggled: player.replayGainEnabled = checked
                                 }
                             }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Theme.divider
+                            }
+
+                            // Пропуск тишины (Skip silence) в стиле BitChord
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Пропуск тишины (Skip silence)")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Автоматически отсекает немую паузу в начале треков (>300 мс) и тишину в конце перед переходом к следующей композиции")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Пропуск тишины")
+                                    checked: player ? player.skipSilence : false
+                                    onToggled: if (player) player.skipSilence = checked
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Theme.divider
+                            }
+
+                            // Скорость воспроизведения (0.5×–2.0×) с сохранением тональности
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: qsTr("Скорость воспроизведения")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: Number(player ? player.playbackRate : 1.0).toFixed(2) + "×"
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: Theme.primary
+                                    }
+                                }
+
+                                Text {
+                                    text: qsTr("Регулировка темпа воспроизведения с сохранением тональности голоса и инструментов (Pitch preservation)")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+
+                                // Пресеты скорости
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { text: "0.5×", val: 0.5 },
+                                            { text: "0.75×", val: 0.75 },
+                                            { text: "1.0×", val: 1.0 },
+                                            { text: "1.25×", val: 1.25 },
+                                            { text: "1.5×", val: 1.5 },
+                                            { text: "2.0×", val: 2.0 }
+                                        ]
+
+                                        Chip {
+                                            text: modelData.text
+                                            checked: player && Math.abs(player.playbackRate - modelData.val) < 0.02
+                                            onClicked: if (player) player.playbackRate = modelData.val
+                                        }
+                                    }
+                                }
+
+                                Slider {
+                                    id: speedSlider
+                                    Layout.fillWidth: true
+                                    from: 0.5
+                                    to: 2.0
+                                    stepSize: 0.05
+                                    value: player ? player.playbackRate : 1.0
+                                    onMoved: if (player) player.playbackRate = Math.round(value * 100) / 100
+                                }
+                            }
                         }
                     }
                 }

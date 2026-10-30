@@ -630,6 +630,20 @@ GlassSurface {
                     }
 
                     MenuItem {
+                        text: qsTr("Скорость: %1×").arg(Number(root.player ? root.player.playbackRate : 1.0).toFixed(2))
+                        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/play_arrow.svg"
+                        onTriggered: if (root.player) root.player.cyclePlaybackRate()
+                    }
+
+                    MenuItem {
+                        text: (root.player && root.player.skipSilence)
+                            ? qsTr("Пропуск тишины: ВКЛ")
+                            : qsTr("Пропуск тишины: ВЫКЛ")
+                        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/check.svg"
+                        onTriggered: if (root.player) root.player.skipSilence = !root.player.skipSilence
+                    }
+
+                    MenuItem {
                         text: qsTr("Компактный мини-плеер")
                         icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/expand.svg"
                         onTriggered: root.toggleMiniPlayer()

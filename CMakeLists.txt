@@ -105,6 +105,8 @@ qt_add_qml_module(MusicPlayer
     SOURCES
         src/audioplayer.h
         src/audioplayer.cpp
+        src/silencedetector.h
+        src/silencedetector.cpp
         src/playbackqueue.h
         src/playbackqueue.cpp
         src/databasemanager.h

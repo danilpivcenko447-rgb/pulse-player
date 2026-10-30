@@ -15,6 +15,7 @@ class QMediaPlayer;
 class QAudioOutput;
 class QMediaDevices;
 class QAudioDevice;
+class SilenceDetector;
 
 /**
  * @brief Класс управления воспроизведением аудио через QtMultimedia
@@ -31,6 +32,8 @@ class AudioPlayer : public QObject
     Q_PROPERTY(qint64 position READ position WRITE setPosition NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(qreal playbackRate READ playbackRate WRITE setPlaybackRate NOTIFY playbackRateChanged)
+    Q_PROPERTY(bool skipSilence READ skipSilence WRITE setSkipSilence NOTIFY skipSilenceChanged)
     Q_PROPERTY(int crossfadeMs READ crossfadeMs WRITE setCrossfadeMs NOTIFY crossfadeMsChanged)
     Q_PROPERTY(QString positionText READ positionText NOTIFY positionChanged)
     Q_PROPERTY(QString durationText READ durationText NOTIFY durationChanged)
@@ -84,6 +87,11 @@ public:
     qint64 position() const;
     qint64 duration() const;
     float volume() const;
+    qreal playbackRate() const { return m_playbackRate; }
+    void setPlaybackRate(qreal rate);
+    Q_INVOKABLE void cyclePlaybackRate();
+    bool skipSilence() const { return m_skipSilence; }
+    void setSkipSilence(bool enabled);
     int crossfadeMs() const;
     void setCrossfadeMs(int ms);
     QString positionText() const;
@@ -201,6 +209,8 @@ signals:
     void positionChanged(qint64 position);
     void durationChanged(qint64 duration);
     void volumeChanged(float volume);
+    void playbackRateChanged();
+    void skipSilenceChanged();
     void crossfadeMsChanged();
     void hasTrackChanged();
     void shuffleChanged();
@@ -287,6 +297,16 @@ private:
     bool m_wasPlayingBeforeQuit{false};
     bool m_isFadingToPause{false};
     int m_consecutivePlaybackFailures{0};
+
+    // Автоматический пропуск тишины (Skip Silence)
+    void onSilenceDetected(const QString &filePath, qint64 startTrimMs, qint64 endTrimMs);
+    void checkAndApplyStartSilenceTrim();
+
+    SilenceDetector *m_silenceDetector{nullptr};
+    qreal m_playbackRate{1.0};
+    bool m_skipSilence{false};
+    qint64 m_currentStartTrimMs{0};
+    qint64 m_currentEndTrimMs{0};
 
     PlaybackQueue m_playbackQueue;
 
