@@ -2505,6 +2505,18 @@ ApplicationWindow {
                         }
                     }
 
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.NoButton
+                        onWheel: (wheel) => {
+                            if (!player || player.duration <= 0) return;
+                            const step = 5000;
+                            const delta = wheel.angleDelta.y > 0 ? step : -step;
+                            const newPos = Math.max(0, Math.min(player.duration, player.position + delta));
+                            player.setPosition(newPos);
+                        }
+                    }
+
                     background: Rectangle {
                         anchors.centerIn: parent
                         width: parent.availableWidth

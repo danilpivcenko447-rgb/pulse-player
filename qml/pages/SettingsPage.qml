@@ -519,7 +519,7 @@ Item {
                                     checked: !!(spatialManager && spatialManager.enabled)
                                     onToggled: {
                                         if (spatialManager) {
-                                            spatialManager.enabled = checked;
+                                            spatialManager.setEnabled(checked);
                                             root.showToastRequested(checked
                                                 ? qsTr("Пространственный звук включён: %1").arg(spatialManager.modeName)
                                                 : qsTr("Пространственный звук отключён"));
@@ -532,8 +532,7 @@ Item {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
-                                visible: !!(spatialManager && spatialManager.enabled)
-                                opacity: visible ? 1.0 : 0.0
+                                opacity: (spatialManager && spatialManager.enabled) ? 1.0 : 0.75
                                 Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 
                                 RowLayout {
@@ -547,11 +546,14 @@ Item {
 
                                         Chip {
                                             text: modelData.name
-                                            checked: !!(spatialManager && spatialManager.mode === modelData.mode)
+                                            checked: !!(spatialManager && spatialManager.enabled && spatialManager.mode === modelData.mode)
                                             onClicked: {
                                                 if (spatialManager) {
                                                     spatialManager.setMode(modelData.mode);
-                                                    root.showToastRequested(qsTr("Выбран режим: %1").arg(modelData.name));
+                                                    if (!spatialManager.enabled) {
+                                                        spatialManager.setEnabled(true);
+                                                    }
+                                                    root.showToastRequested(qsTr("Включён режим: %1").arg(modelData.name));
                                                 }
                                             }
                                         }
@@ -562,6 +564,7 @@ Item {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 12
+                                    enabled: !!(spatialManager && spatialManager.enabled)
 
                                     Text {
                                         text: qsTr("Интенсивность объёма:")
@@ -571,6 +574,7 @@ Item {
                                     }
 
                                     Slider {
+                                        id: spatialIntensitySlider
                                         Layout.fillWidth: true
                                         from: 0.1
                                         to: 1.0
@@ -579,6 +583,20 @@ Item {
                                         onMoved: {
                                             if (spatialManager) {
                                                 spatialManager.setIntensity(value);
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            acceptedButtons: Qt.NoButton
+                                            onWheel: (wheel) => {
+                                                const step = 0.05;
+                                                const delta = wheel.angleDelta.y > 0 ? step : -step;
+                                                const newVal = Math.round(Math.max(spatialIntensitySlider.from, Math.min(spatialIntensitySlider.to, spatialIntensitySlider.value + delta)) * 100) / 100;
+                                                spatialIntensitySlider.value = newVal;
+                                                if (spatialManager) {
+                                                    spatialManager.setIntensity(newVal);
+                                                }
                                             }
                                         }
                                     }
@@ -703,6 +721,20 @@ Item {
                                     stepSize: 1000
                                     value: player ? player.crossfadeMs : 0
                                     onMoved: if (player) player.crossfadeMs = Math.round(value / 1000) * 1000
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        acceptedButtons: Qt.NoButton
+                                        onWheel: (wheel) => {
+                                            const step = 1000;
+                                            const delta = wheel.angleDelta.y > 0 ? step : -step;
+                                            const newVal = Math.max(crossfadeSlider.from, Math.min(crossfadeSlider.to, crossfadeSlider.value + delta));
+                                            crossfadeSlider.value = newVal;
+                                            if (player) {
+                                                player.crossfadeMs = newVal;
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -844,6 +876,20 @@ Item {
                                     stepSize: 0.05
                                     value: player ? player.playbackRate : 1.0
                                     onMoved: if (player) player.playbackRate = Math.round(value * 100) / 100
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        acceptedButtons: Qt.NoButton
+                                        onWheel: (wheel) => {
+                                            const step = 0.05;
+                                            const delta = wheel.angleDelta.y > 0 ? step : -step;
+                                            const newVal = Math.round(Math.max(speedSlider.from, Math.min(speedSlider.to, speedSlider.value + delta)) * 100) / 100;
+                                            speedSlider.value = newVal;
+                                            if (player) {
+                                                player.playbackRate = newVal;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

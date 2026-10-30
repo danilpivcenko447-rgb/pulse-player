@@ -154,10 +154,23 @@ ColumnLayout {
         visible: Theme.liquidGlass
         Text { text: qsTr("Прозрачность стекла"); color: Theme.textPrimary; font.pixelSize: Theme.fontBody; Layout.fillWidth: true }
         Slider {
+            id: glassOpacitySlider
             Layout.preferredWidth: Math.min(210, root.width * 0.35)
             from: 0.55; to: 0.95; value: AppearanceSettings.glassOpacity; stepSize: 0.01
             Accessible.name: qsTr("Плотность стеклянных панелей")
-            onMoved: AppearanceSettings.glassOpacity = value
+            onMoved: AppearanceSettings.glassOpacity = Math.round(value * 100) / 100
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                onWheel: (wheel) => {
+                    const step = 0.02;
+                    const delta = wheel.angleDelta.y > 0 ? step : -step;
+                    const newVal = Math.round(Math.max(glassOpacitySlider.from, Math.min(glassOpacitySlider.to, glassOpacitySlider.value + delta)) * 100) / 100;
+                    glassOpacitySlider.value = newVal;
+                    AppearanceSettings.glassOpacity = newVal;
+                }
+            }
         }
     }
     RowLayout {
@@ -174,11 +187,24 @@ ColumnLayout {
         Layout.fillWidth: true
         Text { text: qsTr("Темп анимаций"); color: Theme.textPrimary; font.pixelSize: Theme.fontBody; Layout.fillWidth: true }
         Slider {
+            id: animSpeedSlider
             Layout.preferredWidth: Math.min(210, root.width * 0.35)
             from: 0.5; to: 1.5; value: AppearanceSettings.animationSpeed; stepSize: 0.1
             enabled: AppearanceSettings.animationsEnabled
             Accessible.name: qsTr("Темп анимаций")
-            onMoved: AppearanceSettings.animationSpeed = value
+            onMoved: AppearanceSettings.animationSpeed = Math.round(value * 10) / 10
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                onWheel: (wheel) => {
+                    const step = 0.1;
+                    const delta = wheel.angleDelta.y > 0 ? step : -step;
+                    const newVal = Math.round(Math.max(animSpeedSlider.from, Math.min(animSpeedSlider.to, animSpeedSlider.value + delta)) * 10) / 10;
+                    animSpeedSlider.value = newVal;
+                    AppearanceSettings.animationSpeed = newVal;
+                }
+            }
         }
     }
     ExpressiveButton {

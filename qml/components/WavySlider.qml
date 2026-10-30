@@ -167,5 +167,13 @@ Item {
             var finalVal = root.from + ratio * (root.to - root.from);
             root.seekRequested(finalVal);
         }
+
+        onWheel: (wheel) => {
+            const step = (root.to - root.from) > 10000 ? 5000 : (root.to - root.from) * 0.03;
+            const delta = wheel.angleDelta.y > 0 ? step : -step;
+            const finalVal = Math.max(root.from, Math.min(root.to, root.value + delta));
+            root.value = finalVal;
+            root.seekRequested(finalVal);
+        }
     }
 }

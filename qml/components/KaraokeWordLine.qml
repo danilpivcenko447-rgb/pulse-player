@@ -8,7 +8,7 @@ Item {
     id: root
 
     property var words: []
-    property qint64 currentPosition: 0
+    property real currentPosition: 0
     property color accentColor: Theme.primary
     property color primaryColor: Theme.textPrimary
     property color dimColor: Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 0.40)
@@ -35,8 +35,8 @@ Item {
                 id: wordDelegate
 
                 readonly property string wordText: (modelData && modelData.word) ? modelData.word : ""
-                readonly property qint64 wStart: (modelData && modelData.startTime !== undefined) ? modelData.startTime : 0
-                readonly property qint64 wEnd: (modelData && modelData.endTime !== undefined) ? modelData.endTime : (wStart + 350)
+                readonly property real wStart: (modelData && modelData.startTime !== undefined) ? modelData.startTime : 0
+                readonly property real wEnd: (modelData && modelData.endTime !== undefined) ? modelData.endTime : (wStart + 350)
                 readonly property bool isPast: root.currentPosition >= wEnd
                 readonly property bool isSinging: root.currentPosition >= wStart && root.currentPosition < wEnd
                 readonly property real wordProgress: isSinging

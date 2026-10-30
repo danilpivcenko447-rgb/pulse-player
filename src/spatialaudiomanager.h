@@ -44,17 +44,17 @@ public:
     ~SpatialAudioManager() override;
 
     bool isEnabled() const { return m_enabled; }
-    void setEnabled(bool enabled);
+    Q_INVOKABLE void setEnabled(bool enabled);
 
     int mode() const { return m_mode; }
-    void setMode(int mode);
+    Q_INVOKABLE void setMode(int mode);
 
     QString modeName() const;
     QString modeDescription() const;
     QStringList modes() const;
 
     double intensity() const { return m_intensity; }
-    void setIntensity(double val);
+    Q_INVOKABLE void setIntensity(double val);
 
     bool isHeadphoneMode() const { return m_mode == ModeBinauralCrossfeed; }
 

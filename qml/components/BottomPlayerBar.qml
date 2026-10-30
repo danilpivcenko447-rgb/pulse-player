@@ -138,6 +138,13 @@ GlassSurface {
                 hoverEnabled: true
                 acceptedButtons: Qt.NoButton
                 cursorShape: Qt.PointingHandCursor
+                onWheel: (wheel) => {
+                    if (!root.player || root.player.duration <= 0) return;
+                    const step = 5000;
+                    const delta = wheel.angleDelta.y > 0 ? step : -step;
+                    const newPos = Math.max(0, Math.min(root.player.duration, root.player.position + delta));
+                    root.player.setPosition(newPos);
+                }
             }
 
             background: Rectangle {
