@@ -17,6 +17,7 @@ Item {
     required property var fileDialog
     required property var clearStatsConfirmDialog
     property var spatialManager: null
+    property var integrationManager: null
 
     signal showToastRequested(string message)
 
@@ -67,7 +68,8 @@ Item {
                     { idx: 1, title: qsTr("Звук и плеер"), icon: "equalizer" },
                     { idx: 2, title: qsTr("Тексты"), icon: "lyrics" },
                     { idx: 3, title: qsTr("Система и кэш"), icon: "settings" },
-                    { idx: 4, title: qsTr("Горячие клавиши"), icon: "devices" }
+                    { idx: 4, title: qsTr("Интеграции"), icon: "devices" },
+                    { idx: 5, title: qsTr("Горячие клавиши"), icon: "drag_indicator" }
                 ]
 
                 Chip {
@@ -1296,12 +1298,395 @@ Item {
                     }
                 }
 
-                // ================== 5. КАТЕГОРИЯ: ГОРЯЧИЕ КЛАВИШИ ==================
-                ColumnLayout {
-                    id: shortcutsView
-                    width: parent.width
-                    spacing: 16
-                    visible: root.currentCategory === 4
+                                    // ================== КАТЕГОРИЯ 4: ИНТЕГРАЦИИ (DISCORD, LAST.FM, LISTENBRAINZ) ==================
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 16
+                        visible: root.currentCategory === 4
+                        opacity: visible ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+                        // КАРТОЧКА DISCORD RICH PRESENCE
+                        Card {
+                            Layout.fillWidth: true
+
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: 14
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    Rectangle {
+                                        width: 36
+                                        height: 36
+                                        radius: 10
+                                        color: Qt.rgba(0.35, 0.40, 0.95, 0.18)
+
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            name: "devices"
+                                            size: 20
+                                            color: Qt.rgba(0.45, 0.52, 1.0, 1.0)
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("Discord Rich Presence")
+                                            font.pixelSize: Theme.fontSizeBody
+                                            font.weight: Font.DemiBold
+                                            color: Theme.textPrimary
+                                        }
+
+                                        Text {
+                                            text: qsTr("Трансляция текущего трека, времени и плашки качества в статус профиля Discord")
+                                            font.pixelSize: Theme.fontSizeCaption
+                                            color: Theme.textSecondary
+                                        }
+                                    }
+
+                                    Switch {
+                                        checked: root.integrationManager ? root.integrationManager.discordEnabled : false
+                                        onToggled: {
+                                            if (root.integrationManager) {
+                                                root.integrationManager.discordEnabled = checked;
+                                                root.showToastRequested(checked ? qsTr("Discord Rich Presence включён") : qsTr("Discord RPC выключен"));
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: Theme.outlineVariant
+                                    opacity: 0.5
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    Text {
+                                        text: qsTr("Статус подключения:")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        color: Theme.textSecondary
+                                    }
+
+                                    Rectangle {
+                                        width: 8
+                                        height: 8
+                                        radius: 4
+                                        color: (root.integrationManager && root.integrationManager.discordConnected) ? "#4CAF50" : "#FF9800"
+                                    }
+
+                                    Text {
+                                        text: root.integrationManager ? root.integrationManager.discordStatus : qsTr("Не подключено")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        font.weight: Font.Medium
+                                        color: (root.integrationManager && root.integrationManager.discordConnected) ? "#4CAF50" : Theme.textPrimary
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    Button {
+                                        text: qsTr("Переподключить")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        onClicked: {
+                                            if (root.integrationManager) {
+                                                root.integrationManager.reconnectDiscord();
+                                                root.showToastRequested(qsTr("Поиск Discord..."));
+                                            }
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Отображать аудиоформат (Lossless / Hi-Res / битрейт)")
+                                        font.pixelSize: Theme.fontSizeBody
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Switch {
+                                        checked: root.integrationManager ? root.integrationManager.discordShowFormat : true
+                                        onToggled: {
+                                            if (root.integrationManager) {
+                                                root.integrationManager.discordShowFormat = checked;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // КАРТОЧКА СКРОББЛИНГА LAST.FM
+                        Card {
+                            Layout.fillWidth: true
+
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: 14
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    Rectangle {
+                                        width: 36
+                                        height: 36
+                                        radius: 10
+                                        color: Qt.rgba(0.85, 0.15, 0.15, 0.18)
+
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            name: "bar_chart"
+                                            size: 20
+                                            color: Qt.rgba(0.95, 0.25, 0.25, 1.0)
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("Скробблинг Last.fm")
+                                            font.pixelSize: Theme.fontSizeBody
+                                            font.weight: Font.DemiBold
+                                            color: Theme.textPrimary
+                                        }
+
+                                        Text {
+                                            text: qsTr("Автоматическая отправка истории прослушиваний по правилу 50% / 4 минут")
+                                            font.pixelSize: Theme.fontSizeCaption
+                                            color: Theme.textSecondary
+                                        }
+                                    }
+
+                                    Switch {
+                                        checked: root.integrationManager ? root.integrationManager.lastfmEnabled : false
+                                        onToggled: {
+                                            if (root.integrationManager) {
+                                                root.integrationManager.lastfmEnabled = checked;
+                                                root.showToastRequested(checked ? qsTr("Скробблинг Last.fm включён") : qsTr("Last.fm выключен"));
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: Theme.outlineVariant
+                                    opacity: 0.5
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    Text {
+                                        text: qsTr("Статус:")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        color: Theme.textSecondary
+                                    }
+
+                                    Text {
+                                        text: root.integrationManager ? root.integrationManager.lastfmStatus : qsTr("Не настроено")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        font.weight: Font.Medium
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    Button {
+                                        text: qsTr("Проверить связь")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        enabled: root.integrationManager && root.integrationManager.lastfmSessionKey !== ""
+                                        onClicked: {
+                                            if (root.integrationManager) {
+                                                root.integrationManager.testLastfmConnection();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    visible: root.integrationManager ? root.integrationManager.lastfmEnabled : false
+
+                                    Text {
+                                        text: qsTr("Параметры доступа (хранятся локально в реестре/QSettings):")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        color: Theme.textSecondary
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        TextField {
+                                            Layout.fillWidth: true
+                                            placeholderText: qsTr("API Key")
+                                            text: root.integrationManager ? root.integrationManager.lastfmApiKey : ""
+                                            onEditingFinished: {
+                                                if (root.integrationManager) root.integrationManager.lastfmApiKey = text;
+                                            }
+                                        }
+
+                                        TextField {
+                                            Layout.fillWidth: true
+                                            placeholderText: qsTr("Shared Secret")
+                                            echoMode: TextInput.Password
+                                            text: root.integrationManager ? root.integrationManager.lastfmSecret : ""
+                                            onEditingFinished: {
+                                                if (root.integrationManager) root.integrationManager.lastfmSecret = text;
+                                            }
+                                        }
+
+                                        TextField {
+                                            Layout.fillWidth: true
+                                            placeholderText: qsTr("Session Key (sk)")
+                                            echoMode: TextInput.Password
+                                            text: root.integrationManager ? root.integrationManager.lastfmSessionKey : ""
+                                            onEditingFinished: {
+                                                if (root.integrationManager) root.integrationManager.lastfmSessionKey = text;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // КАРТОЧКА СКРОББЛИНГА LISTENBRAINZ
+                        Card {
+                            Layout.fillWidth: true
+
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: 14
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    Rectangle {
+                                        width: 36
+                                        height: 36
+                                        radius: 10
+                                        color: Qt.rgba(0.95, 0.55, 0.15, 0.18)
+
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            name: "auto_awesome"
+                                            size: 20
+                                            color: Qt.rgba(1.0, 0.65, 0.25, 1.0)
+                                        }
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("Скробблинг ListenBrainz")
+                                            font.pixelSize: Theme.fontSizeBody
+                                            font.weight: Font.DemiBold
+                                            color: Theme.textPrimary
+                                        }
+
+                                        Text {
+                                            text: qsTr("Открытый сервис статистики прослушиваний от MetaBrainz / MusicBrainz")
+                                            font.pixelSize: Theme.fontSizeCaption
+                                            color: Theme.textSecondary
+                                        }
+                                    }
+
+                                    Switch {
+                                        checked: root.integrationManager ? root.integrationManager.listenbrainzEnabled : false
+                                        onToggled: {
+                                            if (root.integrationManager) {
+                                                root.integrationManager.listenbrainzEnabled = checked;
+                                                root.showToastRequested(checked ? qsTr("Скробблинг ListenBrainz включён") : qsTr("ListenBrainz выключен"));
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 1
+                                    color: Theme.outlineVariant
+                                    opacity: 0.5
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    Text {
+                                        text: qsTr("Статус:")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        color: Theme.textSecondary
+                                    }
+
+                                    Text {
+                                        text: root.integrationManager ? root.integrationManager.listenbrainzStatus : qsTr("Не настроено")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        font.weight: Font.Medium
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    Button {
+                                        text: qsTr("Проверить токен")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        enabled: root.integrationManager && root.integrationManager.listenbrainzToken !== ""
+                                        onClicked: {
+                                            if (root.integrationManager) {
+                                                root.integrationManager.testListenbrainzConnection();
+                                            }
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    visible: root.integrationManager ? root.integrationManager.listenbrainzEnabled : false
+
+                                    TextField {
+                                        Layout.fillWidth: true
+                                        placeholderText: qsTr("User Token (с сайта listenbrainz.org)")
+                                        echoMode: TextInput.Password
+                                        text: root.integrationManager ? root.integrationManager.listenbrainzToken : ""
+                                        onEditingFinished: {
+                                            if (root.integrationManager) root.integrationManager.listenbrainzToken = text;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ================== КАТЕГОРИЯ 5: ГОРЯЧИЕ КЛАВИШИ ==================
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 16
+                        visible: root.currentCategory === 5
                     opacity: visible ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 

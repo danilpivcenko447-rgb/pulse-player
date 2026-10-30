@@ -176,6 +176,11 @@ ApplicationWindow {
         id: player
     }
 
+    IntegrationManager {
+        id: integrationManager
+        player: player
+    }
+
     // Обработка событий аудиоплеера
     Connections {
         target: player
@@ -2103,6 +2108,7 @@ ApplicationWindow {
                         playlistManager: playlistManager
                         trackModel: trackModel
                         statsManager: statsManager
+                        integrationManager: integrationManager
                         visible: opacity > 0.01
                         opacity: root.currentSection === 9 ? 1.0 : 0.0
                         enabled: root.currentSection === 9

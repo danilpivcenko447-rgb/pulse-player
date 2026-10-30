@@ -143,6 +143,8 @@ qt_add_qml_module(MusicPlayer
         src/appearancesettings.cpp
         src/whispergenerator.h
         src/whispergenerator.cpp
+        src/integrationmanager.h
+        src/integrationmanager.cpp
     QML_FILES
         qml/Theme.qml
         qml/AppIcon.qml
