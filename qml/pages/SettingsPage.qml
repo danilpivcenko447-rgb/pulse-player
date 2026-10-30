@@ -1311,9 +1311,13 @@ Item {
                         // КАРТОЧКА DISCORD RICH PRESENCE
                         Card {
                             Layout.fillWidth: true
+                            implicitHeight: discordCol.implicitHeight + 32
+                            level: "high"
 
                             ColumnLayout {
-                                width: parent.width
+                                id: discordCol
+                                anchors.fill: parent
+                                anchors.margins: 16
                                 spacing: 14
 
                                 RowLayout {
@@ -1434,9 +1438,13 @@ Item {
                         // КАРТОЧКА СКРОББЛИНГА LAST.FM
                         Card {
                             Layout.fillWidth: true
+                            implicitHeight: lastfmCol.implicitHeight + 32
+                            level: "high"
 
                             ColumnLayout {
-                                width: parent.width
+                                id: lastfmCol
+                                anchors.fill: parent
+                                anchors.margins: 16
                                 spacing: 14
 
                                 RowLayout {
@@ -1575,9 +1583,13 @@ Item {
                         // КАРТОЧКА СКРОББЛИНГА LISTENBRAINZ
                         Card {
                             Layout.fillWidth: true
+                            implicitHeight: listenbrainzCol.implicitHeight + 32
+                            level: "high"
 
                             ColumnLayout {
-                                width: parent.width
+                                id: listenbrainzCol
+                                anchors.fill: parent
+                                anchors.margins: 16
                                 spacing: 14
 
                                 RowLayout {
