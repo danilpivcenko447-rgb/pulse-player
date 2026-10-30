@@ -103,6 +103,7 @@ Item {
                     if (root.currentCategory === 1) return audioView.implicitHeight;
                     if (root.currentCategory === 2) return lyricsView.implicitHeight;
                     if (root.currentCategory === 3) return systemView.implicitHeight;
+                    if (root.currentCategory === 4) return integrationsView.implicitHeight;
                     return shortcutsView.implicitHeight;
                 }
 
@@ -1302,6 +1303,7 @@ Item {
                     ColumnLayout {
                         width: parent.width
                         spacing: 16
+                        id: integrationsView
                         visible: root.currentCategory === 4
                         opacity: visible ? 1.0 : 0.0
                         Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
@@ -1686,8 +1688,9 @@ Item {
                     ColumnLayout {
                         width: parent.width
                         spacing: 16
+                        id: shortcutsView
                         visible: root.currentCategory === 5
-                    opacity: visible ? 1.0 : 0.0
+                        opacity: visible ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 
                     // Карточка: Управление воспроизведением
