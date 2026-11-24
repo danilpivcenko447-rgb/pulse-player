@@ -76,7 +76,8 @@ Item {
                     { idx: 2, title: qsTr("Тексты"), icon: "lyrics" },
                     { idx: 3, title: qsTr("Система и кэш"), icon: "settings" },
                     { idx: 4, title: qsTr("Интеграции"), icon: "devices" },
-                    { idx: 5, title: qsTr("Горячие клавиши"), icon: "drag_indicator" }
+                    { idx: 5, title: qsTr("Горячие клавиши"), icon: "drag_indicator" },
+                    { idx: 6, title: qsTr("Папки"), icon: "folder" }
                 ]
 
                 Chip {
@@ -111,7 +112,8 @@ Item {
                     if (root.currentCategory === 2) return lyricsView.implicitHeight;
                     if (root.currentCategory === 3) return systemView.implicitHeight;
                     if (root.currentCategory === 4) return integrationsView.implicitHeight;
-                    return shortcutsView.implicitHeight;
+                    if (root.currentCategory === 5) return shortcutsView.implicitHeight;
+                    return foldersView.implicitHeight;
                 }
 
                 // ================== 1. КАТЕГОРИЯ: ОФОРМЛЕНИЕ ==================
@@ -2310,6 +2312,195 @@ Item {
                                         color: Theme.divider
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // ================== 7. КАТЕГОРИЯ: ПАПКИ ==================
+                ColumnLayout {
+                    id: foldersView
+                    width: parent.width
+                    spacing: 16
+                    visible: root.currentCategory === 6
+                    opacity: visible ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+                    // Карточка добавления папки
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: foldersHeaderRow.implicitHeight + 32
+                        level: "high"
+
+                        RowLayout {
+                            id: foldersHeaderRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 14
+
+                            Rectangle {
+                                width: 40
+                                height: 40
+                                radius: 12
+                                color: Qt.rgba(1, 1, 1, 0.10)
+                                Icon {
+                                    anchors.centerIn: parent
+                                    name: "folder"
+                                    size: 22
+                                    color: Theme.primary
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: qsTr("Папки библиотеки")
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: 16
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                }
+                                Text {
+                                    text: qsTr("Музыка из этих папок сканируется в библиотеку. Исходные файлы никогда не удаляются.")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+
+                            ExpressiveButton {
+                                variant: "filled"
+                                iconName: "add"
+                                text: qsTr("Добавить папку")
+                                onClicked: root.folderDialog.open()
+                            }
+                        }
+                    }
+
+                    // Список добавленных папок
+                    Repeater {
+                        model: root.folderModel
+
+                        delegate: Card {
+                            Layout.fillWidth: true
+                            implicitHeight: 74
+                            level: "container"
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 16
+                                anchors.rightMargin: 12
+                                spacing: 12
+
+                                Icon {
+                                    name: "folder"
+                                    size: 24
+                                    color: Theme.primary
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+
+                                    Text {
+                                        text: model.path
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        color: setFolderHover.containsMouse ? Theme.primary : Theme.textPrimary
+                                        elide: Text.ElideMiddle
+                                        Layout.fillWidth: true
+                                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                                    }
+
+                                    Text {
+                                        text: (model.available ? qsTr("Доступна") : qsTr("Папка недоступна")) + " · " + Theme.tracks(model.trackCount)
+                                        color: model.available ? Theme.textSecondary : Theme.primary
+                                        font.pixelSize: Theme.fontCaption
+                                    }
+
+                                    MouseArea {
+                                        id: setFolderHover
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: model.available ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: {
+                                            if (!model.available || !model.path) return;
+                                            var p = model.path.replace(/\\/g, "/");
+                                            if (!p.startsWith("file:///")) p = "file:///" + p;
+                                            Qt.openUrlExternally(p);
+                                        }
+                                    }
+                                }
+
+                                IconButton {
+                                    iconName: "folder_open"
+                                    iconSize: 20
+                                    tooltipText: qsTr("Открыть папку в проводнике")
+                                    enabled: model.available
+                                    onClicked: {
+                                        if (!model.path) return;
+                                        var p = model.path.replace(/\\/g, "/");
+                                        if (!p.startsWith("file:///")) p = "file:///" + p;
+                                        Qt.openUrlExternally(p);
+                                    }
+                                }
+
+                                IconButton {
+                                    iconName: "refresh"
+                                    iconSize: 20
+                                    tooltipText: qsTr("Пересканировать эту папку")
+                                    enabled: model.available && (!root.scanner || !root.scanner.scanning)
+                                    onClicked: {
+                                        if (root.scanner) {
+                                            root.scanner.scanDirectory(model.path);
+                                            root.showToastRequested(qsTr("Запущено сканирование папки..."));
+                                        }
+                                    }
+                                }
+
+                                IconButton {
+                                    iconName: "delete"
+                                    iconSize: 20
+                                    tooltipText: qsTr("Удалить папку из библиотеки")
+                                    onClicked: {
+                                        if (root.folderModel) {
+                                            root.folderModel.removeFolder(model.path);
+                                            root.showToastRequested(qsTr("Папка удалена из библиотеки"));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Если папок пока нет
+                    Card {
+                        visible: !root.folderModel || root.folderModel.count === 0
+                        Layout.fillWidth: true
+                        implicitHeight: 120
+                        level: "container"
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            spacing: 8
+
+                            Icon {
+                                Layout.alignment: Qt.AlignHCenter
+                                name: "folder_open"
+                                size: 36
+                                color: Theme.textTertiary
+                            }
+
+                            Text {
+                                text: qsTr("Нет добавленных папок. Нажмите «Добавить папку», чтобы просканировать музыку.")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontBody
+                                color: Theme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
                             }
                         }
                     }

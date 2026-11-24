@@ -90,13 +90,6 @@ Item {
                 width: statsFlickable.width - (statsFlickable.ScrollBar.vertical.visible ? 14 : 0)
                 spacing: 16
 
-                Text {
-                    Layout.fillWidth: true
-                    text: qsTr("Прослушивания и время учитываются отдельно. Завершённым считается трек, прослушанный не менее половины длительности или 30 секунд. Тепловая карта: чем ярче ячейка, тем больше время прослушивания.")
-                    wrapMode: Text.WordWrap
-                    color: Theme.textSecondary
-                    font.pixelSize: Theme.fontCaption
-                }
                 // 1. Сводные карточки
                 GridLayout {
                     Layout.fillWidth: true

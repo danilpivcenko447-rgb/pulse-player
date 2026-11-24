@@ -3673,22 +3673,22 @@ ApplicationWindow {
                 anchors.margins: 8
                 spacing: 4
 
-                // Папки (секция 3)
+                // 1. Плейлист дня (секция 7) — самый частый ежедневный сценарий
                 Rectangle {
                     Layout.fillWidth: true
                     height: 38
                     radius: 12
-                    color: folderMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : (root.currentSection === 3 ? Qt.rgba(1, 1, 1, 0.18) : "transparent")
-                    border.width: root.currentSection === 3 ? 1 : 0
+                    color: dailyMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : (root.currentSection === 7 ? Qt.rgba(1, 1, 1, 0.18) : "transparent")
+                    border.width: root.currentSection === 7 ? 1 : 0
                     border.color: Qt.rgba(1, 1, 1, 0.25)
 
                     MouseArea {
-                        id: folderMouse
+                        id: dailyMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            root.currentSection = 3;
+                            root.currentSection = 7;
                             root.moreMenuPopupOpen = false;
                         }
                     }
@@ -3700,22 +3700,22 @@ ApplicationWindow {
                         spacing: 10
 
                         Icon {
-                            name: "folder"
+                            name: "auto_awesome"
                             size: 18
-                            color: root.currentSection === 3 ? "#FFFFFF" : (folderMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
+                            color: root.currentSection === 7 ? "#FFFFFF" : (dailyMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
                         }
                         Text {
-                            text: qsTr("Папки")
+                            text: qsTr("Плейлист дня")
                             font.family: Theme.fontFamily
                             font.pixelSize: 13
-                            font.bold: root.currentSection === 3
-                            color: root.currentSection === 3 ? "#FFFFFF" : (folderMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
+                            font.bold: root.currentSection === 7
+                            color: root.currentSection === 7 ? "#FFFFFF" : (dailyMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
                             Layout.fillWidth: true
                         }
                     }
                 }
 
-                // Статистика (секция 5)
+                // 2. Статистика (секция 5)
                 Rectangle {
                     Layout.fillWidth: true
                     height: 38
@@ -3757,23 +3757,21 @@ ApplicationWindow {
                     }
                 }
 
-                // Плейлист дня (секция 7)
+                // 3. Pulse Wrapped (Итоги историй)
                 Rectangle {
                     Layout.fillWidth: true
                     height: 38
                     radius: 12
-                    color: dailyMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : (root.currentSection === 7 ? Qt.rgba(1, 1, 1, 0.18) : "transparent")
-                    border.width: root.currentSection === 7 ? 1 : 0
-                    border.color: Qt.rgba(1, 1, 1, 0.25)
+                    color: wrappedMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
 
                     MouseArea {
-                        id: dailyMouse
+                        id: wrappedMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            root.currentSection = 7;
                             root.moreMenuPopupOpen = false;
+                            root.openPulseWrapped();
                         }
                     }
 
@@ -3784,16 +3782,15 @@ ApplicationWindow {
                         spacing: 10
 
                         Icon {
-                            name: "auto_awesome"
+                            name: "diamond"
                             size: 18
-                            color: root.currentSection === 7 ? "#FFFFFF" : (dailyMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
+                            color: wrappedMouse.containsMouse ? Theme.primary : Qt.rgba(1, 1, 1, 0.75)
                         }
                         Text {
-                            text: qsTr("Плейлист дня")
+                            text: qsTr("Pulse Wrapped")
                             font.family: Theme.fontFamily
                             font.pixelSize: 13
-                            font.bold: root.currentSection === 7
-                            color: root.currentSection === 7 ? "#FFFFFF" : (dailyMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
+                            color: wrappedMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75)
                             Layout.fillWidth: true
                         }
                     }
