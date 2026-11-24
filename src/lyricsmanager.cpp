@@ -3384,6 +3384,8 @@ bool LyricsManager::saveLyricsToTrackTags()
     const char *fileName = audioInfo.absoluteFilePath().toUtf8().constData();
 #endif
 
+    const TagLib::String tagContent(content.toUtf8().constData(), TagLib::String::UTF8);
+
     // 1. MP3: ID3v2 USLT (Unsynchronized lyrics frame)
     if (ext == QStringLiteral("mp3")) {
         TagLib::MPEG::File mpegFile(fileName);
@@ -3394,7 +3396,7 @@ bool LyricsManager::saveLyricsToTrackTags()
                 auto *frame = new TagLib::ID3v2::UnsynchronizedLyricsFrame(TagLib::String::UTF8);
                 frame->setDescription("Lyrics");
                 frame->setLanguage("eng");
-                frame->setText(TagLib::String(content.toStdWString()));
+                frame->setText(tagContent);
                 tag->addFrame(frame);
                 saved = mpegFile.save();
                 tagFormatName = QStringLiteral("ID3v2 (USLT)");
@@ -3407,8 +3409,8 @@ bool LyricsManager::saveLyricsToTrackTags()
         if (flacFile.isValid()) {
             TagLib::Ogg::XiphComment *comment = flacFile.xiphComment(true);
             if (comment) {
-                comment->addField("LYRICS", TagLib::String(content.toStdWString()), true);
-                comment->addField("UNSYNCEDLYRICS", TagLib::String(content.toStdWString()), true);
+                comment->addField("LYRICS", tagContent, true);
+                comment->addField("UNSYNCEDLYRICS", tagContent, true);
                 saved = flacFile.save();
                 tagFormatName = QStringLiteral("FLAC (LYRICS)");
             }
@@ -3419,7 +3421,7 @@ bool LyricsManager::saveLyricsToTrackTags()
         TagLib::Ogg::Vorbis::File oggFile(fileName);
         if (oggFile.isValid() && oggFile.tag()) {
             TagLib::Ogg::XiphComment *comment = oggFile.tag();
-            comment->addField("LYRICS", TagLib::String(content.toStdWString()), true);
+            comment->addField("LYRICS", tagContent, true);
             saved = oggFile.save();
             tagFormatName = QStringLiteral("Vorbis (LYRICS)");
         }
@@ -3429,7 +3431,7 @@ bool LyricsManager::saveLyricsToTrackTags()
         TagLib::MP4::File mp4File(fileName);
         if (mp4File.isValid() && mp4File.tag()) {
             TagLib::StringList list;
-            list.append(TagLib::String(content.toStdWString()));
+            list.append(tagContent);
             mp4File.tag()->setItem("\xa9lyr", TagLib::MP4::Item(list));
             saved = mp4File.save();
             tagFormatName = QStringLiteral("MP4 (©lyr)");

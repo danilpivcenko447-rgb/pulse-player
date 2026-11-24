@@ -216,6 +216,15 @@ Item {
         onSelectFileRequested: root.openLrcFileDialogRequested()
     }
 
+    Connections {
+        target: root.lyricsManager
+        function onSaveNotificationChanged() {
+            if (root.lyricsManager && root.lyricsManager.saveNotification && root.lyricsManager.saveNotification.length > 0) {
+                root.showToast(root.lyricsManager.saveNotification);
+            }
+        }
+    }
+
     // Вспомогательная функция разделения нескольких авторов
     function splitArtists(artistStr) {
         if (!artistStr) return [];
@@ -515,6 +524,9 @@ Item {
                     onClicked: {
                         if (root.lyricsManager) {
                             root.lyricsManager.saveLyricsToTrackTags();
+                            if (root.lyricsManager.saveNotification) {
+                                root.showToast(root.lyricsManager.saveNotification);
+                            }
                         }
                     }
                 }
@@ -1709,11 +1721,11 @@ Item {
                     return 0; // Текст песни
                 }
 
-                // Полупрозрачная акцентная капсула под активным пунктом (нейтральное жидкое стекло)
+                // Полупрозрачная акцентная капсула под активным пунктом (нейтральное жидкое стекло — в едином стиле с таб-баром)
                 Rectangle {
                     id: slidingDockPill
                     z: 0
-                    width: 54
+                    width: 68
                     height: 42
                     radius: height / 2
                     anchors.verticalCenter: parent.verticalCenter
@@ -1752,26 +1764,42 @@ Item {
                 RowLayout {
                     id: pillDockRow
                     anchors.centerIn: parent
-                    spacing: 6
+                    spacing: 4
                     z: 1
 
-                    // 1. Кнопка «Текст песни»
+                    // 1. Вкладка «Текст» / «Инструм.»
                     Button {
                         id: lyricsPillBtn
-                        implicitWidth: 54
-                        implicitHeight: 42
+                        implicitWidth: 68
+                        implicitHeight: 44
                         padding: 0
-                        scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
+                        focusPolicy: Qt.NoFocus
+                        scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
 
                         readonly property bool isInstrumental: !!(root.lyricsManager && root.lyricsManager.isInstrumental)
                         readonly property bool isActive: pillDockSurface.activeDockIndex === 0
 
-                        contentItem: Item {
+                        contentItem: ColumnLayout {
+                            spacing: 2
+                            anchors.centerIn: parent
+
                             Icon {
-                                anchors.centerIn: parent
+                                Layout.alignment: Qt.AlignHCenter
                                 name: lyricsPillBtn.isInstrumental ? "music_note" : "lyrics"
-                                size: 20
+                                size: 19
+                                color: lyricsPillBtn.isActive ? "#FFFFFF" : (lyricsPillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: lyricsPillBtn.isInstrumental ? qsTr("Инструм.") : qsTr("Текст")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: lyricsPillBtn.isActive
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: lyricsPillBtn.isActive ? "#FFFFFF" : (lyricsPillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
@@ -1800,22 +1828,38 @@ Item {
                         }
                     }
 
-                    // 2. Кнопка «Винил на весь экран»
+                    // 2. Вкладка «Винил»
                     Button {
                         id: vinylPillBtn
-                        implicitWidth: 54
-                        implicitHeight: 42
+                        implicitWidth: 68
+                        implicitHeight: 44
                         padding: 0
-                        scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
+                        focusPolicy: Qt.NoFocus
+                        scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
 
                         readonly property bool isActive: pillDockSurface.activeDockIndex === 1
 
-                        contentItem: Item {
+                        contentItem: ColumnLayout {
+                            spacing: 2
+                            anchors.centerIn: parent
+
                             Icon {
-                                anchors.centerIn: parent
+                                Layout.alignment: Qt.AlignHCenter
                                 name: "album"
-                                size: 20
+                                size: 19
+                                color: vinylPillBtn.isActive ? "#FFFFFF" : (vinylPillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Винил")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: vinylPillBtn.isActive
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: vinylPillBtn.isActive ? "#FFFFFF" : (vinylPillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
@@ -1834,22 +1878,38 @@ Item {
                         onClicked: root.showLyrics = false
                     }
 
-                    // 3. Кнопка «Очередь воспроизведения»
+                    // 3. Вкладка «Очередь»
                     Button {
                         id: queuePillBtn
-                        implicitWidth: 54
-                        implicitHeight: 42
+                        implicitWidth: 68
+                        implicitHeight: 44
                         padding: 0
-                        scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
+                        focusPolicy: Qt.NoFocus
+                        scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
 
                         readonly property bool isActive: pillDockSurface.activeDockIndex === 2
 
-                        contentItem: Item {
+                        contentItem: ColumnLayout {
+                            spacing: 2
+                            anchors.centerIn: parent
+
                             Icon {
-                                anchors.centerIn: parent
+                                Layout.alignment: Qt.AlignHCenter
                                 name: "queue"
-                                size: 20
+                                size: 19
+                                color: queuePillBtn.isActive ? "#FFFFFF" : (queuePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Очередь")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: queuePillBtn.isActive
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: queuePillBtn.isActive ? "#FFFFFF" : (queuePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
@@ -1868,22 +1928,38 @@ Item {
                         onClicked: root.openQueueRequested()
                     }
 
-                    // 4. Кнопка «Устройство вывода»
+                    // 4. Вкладка «Вывод»
                     Button {
                         id: devicePillBtn
-                        implicitWidth: 54
-                        implicitHeight: 42
+                        implicitWidth: 68
+                        implicitHeight: 44
                         padding: 0
-                        scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
+                        focusPolicy: Qt.NoFocus
+                        scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
 
                         readonly property bool isActive: pillDockSurface.activeDockIndex === 3
 
-                        contentItem: Item {
+                        contentItem: ColumnLayout {
+                            spacing: 2
+                            anchors.centerIn: parent
+
                             Icon {
-                                anchors.centerIn: parent
-                                name: "devices"
-                                size: 18
+                                Layout.alignment: Qt.AlignHCenter
+                                name: (root.player && root.player.currentAudioDeviceIcon) ? root.player.currentAudioDeviceIcon : "devices"
+                                size: 19
+                                color: devicePillBtn.isActive ? "#FFFFFF" : (devicePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Вывод")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: devicePillBtn.isActive
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: devicePillBtn.isActive ? "#FFFFFF" : (devicePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
@@ -1902,22 +1978,38 @@ Item {
                         onClicked: npOutputPicker.open()
                     }
 
-                    // 5. Кнопка «Профиль исполнителя»
+                    // 5. Вкладка «Артист»
                     Button {
                         id: profilePillBtn
-                        implicitWidth: 54
-                        implicitHeight: 42
+                        implicitWidth: 68
+                        implicitHeight: 44
                         padding: 0
-                        scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
+                        focusPolicy: Qt.NoFocus
+                        scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
 
                         readonly property bool isActive: pillDockSurface.activeDockIndex === 4
 
-                        contentItem: Item {
+                        contentItem: ColumnLayout {
+                            spacing: 2
+                            anchors.centerIn: parent
+
                             Icon {
-                                anchors.centerIn: parent
+                                Layout.alignment: Qt.AlignHCenter
                                 name: "person"
-                                size: 18
+                                size: 19
+                                color: profilePillBtn.isActive ? "#FFFFFF" : (profilePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Артист")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                font.bold: profilePillBtn.isActive
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: profilePillBtn.isActive ? "#FFFFFF" : (profilePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }

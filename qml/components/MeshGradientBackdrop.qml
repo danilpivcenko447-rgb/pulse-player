@@ -214,7 +214,7 @@ Item {
             }
             GradientStop {
                 position: 1.0
-                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.88) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.90)
+                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.48) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.50)
             }
         }
     }
