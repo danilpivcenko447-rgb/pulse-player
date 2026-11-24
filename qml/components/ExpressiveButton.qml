@@ -76,20 +76,7 @@ Button {
     background: Item {
         id: bgContainer
 
-        // Тень под кнопкой
-        Rectangle {
-            anchors.fill: parent
-            anchors.topMargin: 2
-            anchors.bottomMargin: -2
-            radius: control.cornerRadius
-            z: -2
-            color: Qt.rgba(0, 0, 0, control.hovered ? 0.28 : 0.16)
-            opacity: control.pressed ? 0.3 : 1.0
-            visible: control.enabled
-            Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
-        }
-
-        // Прозрачное тело кнопки (без окрашивания в цвет обложки и без белых полос)
+        // Прозрачное тело кнопки без обводок и лишних теней
         Rectangle {
             id: mainGlassBody
             anchors.fill: parent
@@ -98,33 +85,26 @@ Button {
             color: {
                 if (!control.enabled) return Qt.rgba(255, 255, 255, 0.04);
                 if (control.variant === "filled") {
-                    // Чистая белая кнопка (как в Apple Music)
+                    // Основная кнопка белая
                     return control.pressed
                         ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
                         : (control.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF");
                 }
                 if (control.variant === "tonal") {
-                    // Прозрачное тёмное стекло
+                    // Полупрозрачная белая вуаль без обводки
                     return control.pressed
-                        ? Qt.rgba(255, 255, 255, 0.05)
-                        : (control.hovered ? Qt.rgba(255, 255, 255, 0.15) : Qt.rgba(255, 255, 255, 0.08));
+                        ? Qt.rgba(255, 255, 255, 0.06)
+                        : (control.hovered ? Qt.rgba(255, 255, 255, 0.18) : Qt.rgba(255, 255, 255, 0.10));
                 }
                 if (control.variant === "outlined") {
-                    return control.hovered ? Qt.rgba(255, 255, 255, 0.10) : "transparent";
+                    return control.hovered ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.08);
                 }
                 return control.hovered ? Qt.rgba(255, 255, 255, 0.08) : "transparent";
             }
 
-            // Тонкий аккуратный контур (подсвечивается Theme.primary только при клавиатурном фокусе Tab)
-            border.width: control.visualFocus ? 2 : 1
-            border.color: {
-                if (control.visualFocus) return Theme.primary;
-                if (!control.enabled) return Qt.rgba(255, 255, 255, 0.04);
-                if (control.variant === "filled") return "transparent";
-                if (control.variant === "tonal") return Qt.rgba(255, 255, 255, control.hovered ? 0.22 : 0.12);
-                if (control.variant === "outlined") return control.hovered ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.22);
-                return "transparent";
-            }
+            // Контур только при клавиатурном фокусе Tab
+            border.width: control.visualFocus ? 2 : 0
+            border.color: control.visualFocus ? Theme.primary : "transparent"
 
             Behavior on color { ColorAnimation { duration: Theme.animFast } }
             Behavior on border.color { ColorAnimation { duration: Theme.animFast } }

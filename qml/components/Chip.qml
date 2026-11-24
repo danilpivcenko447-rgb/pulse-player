@@ -76,15 +76,12 @@ Control {
     background: Rectangle {
         radius: Theme.radiusSmall
         color: control.checked
-            ? (Theme.isDark ? Qt.rgba(255, 255, 255, 0.20) : Theme.primaryContainer)
-            : (chipMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
-        border.color: control.checked
-            ? (Theme.isDark ? Qt.rgba(255, 255, 255, 0.38) : Theme.primary)
-            : (chipMouse.containsMouse ? Theme.outline : Theme.outlineVariant)
-        border.width: 1
+            ? Qt.rgba(1, 1, 1, 0.16)
+            : (chipMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.08))
+        border.width: 0
+        border.color: "transparent"
 
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
-        Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
     }
 
     MouseArea {

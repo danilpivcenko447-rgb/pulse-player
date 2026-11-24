@@ -59,7 +59,7 @@ Item {
 
                             Rectangle {
                                 anchors.fill: parent
-                                color: Theme.surfaceContainerHighest
+                                color: Qt.rgba(1, 1, 1, 0.08)
                             }
 
                             Grid {
@@ -72,7 +72,7 @@ Item {
                                     delegate: Rectangle {
                                         width: 42
                                         height: 42
-                                        color: Theme.surfaceContainer
+                                        color: Qt.rgba(1, 1, 1, 0.04)
                                         clip: true
 
                                         Image {

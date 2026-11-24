@@ -500,7 +500,7 @@ Item {
                     Layout.preferredWidth: 108
                     Layout.preferredHeight: 108
                     radius: Theme.radiusLarge
-                    color: Theme.surfaceContainerHighest
+                    color: Qt.rgba(1, 1, 1, 0.10)
 
                     Icon {
                         anchors.centerIn: parent

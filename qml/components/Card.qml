@@ -1,7 +1,7 @@
 import QtQuick
 import MusicPlayer
 
-GlassSurface {
+Rectangle {
     id: root
 
     property string level: "container" // "low", "container", "high", "highest"
@@ -12,26 +12,18 @@ GlassSurface {
     activeFocusOnTab: interactive
     Accessible.role: interactive ? Accessible.Button : Accessible.Grouping
     Keys.onReturnPressed: { if (interactive) clicked(); }
-    // При наведении НЕ увеличиваем карточку: масштаб >1 визуально выходит
-    // за рамку контейнера и окна. Реакция на наведение — рамка и фон выше.
     scale: 1
 
-    radius: Theme.radiusCard
+    radius: 22
     clip: true
-    surfaceColor: {
-        if (level === "low") return Theme.surfaceContainerLow;
-        if (level === "high") return Theme.surfaceContainerHigh;
-        if (level === "highest") return Theme.surfaceContainerHighest;
-        return Theme.isDark ? Theme.surfaceContainerHigh : Theme.surfaceContainer;
-    }
+    color: interactive && pressed
+        ? Qt.rgba(1, 1, 1, 0.14)
+        : (interactive && hovered ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(1, 1, 1, 0.07))
 
-    border.color: interactive && hovered
-        ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.20))
-        : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.08))
-    border.width: 1
+    border.width: 0
+    border.color: "transparent"
 
     Behavior on color { ColorAnimation { duration: Theme.animFast } }
-    Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
 
     MouseArea {
         id: cardMouse

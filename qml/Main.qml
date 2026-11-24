@@ -222,8 +222,17 @@ ApplicationWindow {
     }
 
     // 0: Треки, 1: Альбомы, 2: Исполнители, 3: Папки
-    property int currentSection: 0
+    property int currentSection: 9
     onCurrentSectionChanged: Qt.callLater(root.recordNavState)
+
+    Shortcut { sequence: "Ctrl+1"; onActivated: root.currentSection = 9 }
+    Shortcut { sequence: "Ctrl+2"; onActivated: root.currentSection = 0 }
+    Shortcut { sequence: "Ctrl+3"; onActivated: root.currentSection = 1 }
+    Shortcut { sequence: "Ctrl+4"; onActivated: root.currentSection = 2 }
+    Shortcut { sequence: "Ctrl+5"; onActivated: root.currentSection = 8 }
+    Shortcut { sequence: "Ctrl+6"; onActivated: root.currentSection = 10 }
+    Shortcut { sequence: "Ctrl+7"; onActivated: root.currentSection = 11 }
+    Shortcut { sequence: "Ctrl+8"; onActivated: root.currentSection = 6 }
 
     // История навигации для поддержки кнопок Назад / Вперёд (включая боковые кнопки мыши)
     property var navHistory: []
@@ -2388,6 +2397,13 @@ ApplicationWindow {
             }
         }
 
+        // Общий затемняющий слой для превосходной читаемости белого текста поверх обложки (вместо тёмного контейнера)
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.25)
+            z: -1
+        }
+
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 14
@@ -2440,8 +2456,8 @@ ApplicationWindow {
                 Layout.maximumWidth: 520
                 implicitHeight: 38
                 radius: Theme.radiusPill
-                color: Theme.liquidGlass ? Theme.alpha(Theme.surfaceContainerHigh, 0.72) : Theme.surfaceVariant
-                border.color: searchInput.activeFocus ? Theme.primary : Theme.glassBorder
+                color: Qt.rgba(1, 1, 1, 0.08)
+                border.color: searchInput.activeFocus ? Theme.primary : Qt.rgba(1, 1, 1, 0.12)
                 border.width: 1
 
                 Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
@@ -2971,14 +2987,10 @@ ApplicationWindow {
             }
 
             // ОСНОВНАЯ ОБЛАСТЬ КОНТЕНТА (Разделы)
-            GlassSurface {
+            Item {
                 id: mainContentArea
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: Theme.radiusCard
-                surfaceColor: Theme.surfaceContainer
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
-                border.width: 1
                 clip: true
 
                 // Страницы приложения с плавной сменой
@@ -3849,6 +3861,8 @@ ApplicationWindow {
                         id: tabItem
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: modelData.name
 
                         readonly property bool isActive: floatingTabBar.activeTab === index
                         readonly property bool isHovered: tabMouse.containsMouse
@@ -3858,6 +3872,8 @@ ApplicationWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
+                            Accessible.role: Accessible.Button
+                            Accessible.name: modelData.name
                             onClicked: {
                                 if (modelData.isMore) {
                                     root.moreMenuPopupOpen = !root.moreMenuPopupOpen;

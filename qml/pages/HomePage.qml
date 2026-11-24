@@ -88,7 +88,7 @@ ScrollView {
 
                         Rectangle {
                             anchors.fill: parent
-                            color: Theme.surfaceContainerHighest
+                            color: Qt.rgba(1, 1, 1, 0.08)
                         }
 
                         Grid {
@@ -101,7 +101,7 @@ ScrollView {
                                 delegate: Rectangle {
                                     width: 44
                                     height: 44
-                                    color: Theme.surfaceContainer
+                                    color: Qt.rgba(1, 1, 1, 0.04)
 
                                     Image {
                                         id: cellImage
@@ -220,13 +220,11 @@ ScrollView {
                 spacing: 16
 
                 Rectangle {
-                    Layout.preferredWidth: 56
-                    Layout.preferredHeight: 56
+                    Layout.preferredWidth: 52
+                    Layout.preferredHeight: 52
                     Layout.alignment: Qt.AlignVCenter
-                    radius: Theme.radiusMedium
-                    color: Theme.alpha(Theme.primary, 0.18)
-                    border.color: Theme.alpha(Theme.primary, 0.40)
-                    border.width: 1
+                    radius: 16
+                    color: Qt.rgba(1, 1, 1, 0.10)
 
                     Icon {
                         anchors.centerIn: parent
@@ -331,14 +329,14 @@ ScrollView {
                         Rectangle {
                             implicitWidth: 46
                             implicitHeight: 46
-                            radius: Theme.radiusMedium
-                            color: Theme.primaryContainer
+                            radius: 14
+                            color: Qt.rgba(1, 1, 1, 0.10)
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "music_note"
                                 size: 24
-                                color: Theme.primaryContainerText
+                                color: Theme.textPrimary
                             }
                         }
 
@@ -387,14 +385,14 @@ ScrollView {
                         Rectangle {
                             implicitWidth: 46
                             implicitHeight: 46
-                            radius: Theme.radiusMedium
-                            color: Theme.secondaryContainer
+                            radius: 14
+                            color: Qt.rgba(1, 1, 1, 0.10)
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "shuffle"
                                 size: 24
-                                color: Theme.secondaryContainerText
+                                color: Theme.textPrimary
                             }
                         }
 
@@ -437,8 +435,8 @@ ScrollView {
                         Rectangle {
                             implicitWidth: 46
                             implicitHeight: 46
-                            radius: Theme.radiusMedium
-                            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
+                            radius: 14
+                            color: Qt.rgba(1, 1, 1, 0.10)
 
                             Icon {
                                 anchors.centerIn: parent
@@ -503,12 +501,12 @@ ScrollView {
                     Rectangle {
                         Layout.preferredWidth: 52
                         Layout.preferredHeight: 52
-                        radius: Theme.radiusMedium
-                        color: Theme.surfaceContainerHighest
+                        radius: 14
+                        color: Qt.rgba(1, 1, 1, 0.10)
 
                         RoundedImage {
                             anchors.fill: parent
-                            radius: Theme.radiusMedium
+                            radius: 14
                             source: (player && player.coverArtUrl) ? player.coverArtUrl : ""
                             sourceSize: Qt.size(104, 104)
                             visible: player && player.hasCover
@@ -549,18 +547,18 @@ ScrollView {
                         }
                     }
 
-                    // Кнопка Play/Pause
+                    // Кнопка Play/Pause (белый круг с тёмной иконкой)
                     Rectangle {
                         implicitWidth: 44
                         implicitHeight: 44
                         radius: 22
-                        color: Theme.primary
+                        color: "#FFFFFF"
 
                         Icon {
                             anchors.centerIn: parent
                             name: (player && player.isPlaying) ? "pause" : "play_arrow"
                             size: 24
-                            color: Theme.primaryText
+                            color: "#111114"
                         }
                     }
                 }

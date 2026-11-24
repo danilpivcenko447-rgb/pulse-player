@@ -530,7 +530,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: width
                             radius: Theme.radiusLarge
-                            color: Theme.surfaceContainerHighest
+                            color: Qt.rgba(1, 1, 1, 0.10)
                             clip: true
 
                             // Если обложек нет -> аккуратная иконка плейлиста
@@ -557,7 +557,7 @@ Item {
                                     delegate: Rectangle {
                                         width: plCardGrid.cellW
                                         height: plCardGrid.cellH
-                                        color: Theme.surfaceContainer
+                                        color: Qt.rgba(1, 1, 1, 0.04)
                                         clip: true
 
                                         Image {
@@ -711,7 +711,7 @@ Item {
                             Layout.preferredWidth: 84
                             Layout.preferredHeight: 84
                             radius: Theme.radiusMedium
-                            color: Theme.surfaceContainerHighest
+                            color: Qt.rgba(1, 1, 1, 0.10)
                             clip: true
 
                             // Иконка-заглушка по умолчанию (всегда видна, пока обложки не загрузились)
@@ -734,7 +734,7 @@ Item {
                                     delegate: Rectangle {
                                         width: 42
                                         height: 42
-                                        color: Theme.surfaceContainer
+                                        color: Qt.rgba(1, 1, 1, 0.04)
                                         clip: true
 
                                         Image {
