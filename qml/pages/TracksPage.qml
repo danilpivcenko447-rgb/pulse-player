@@ -61,7 +61,10 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        anchors.topMargin: 24
+        anchors.bottomMargin: 16
         spacing: 12
 
         // Заголовок раздела и кнопка перемешивания

@@ -3399,7 +3399,7 @@ ApplicationWindow {
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 10
-            anchors.rightMargin: 16
+            anchors.rightMargin: 18
             spacing: 12
 
             // Левая часть: обложка альбома + инфо о треке (кликабельно для открытия NowPlayingView)
@@ -3415,7 +3415,7 @@ ApplicationWindow {
 
                 RowLayout {
                     anchors.fill: parent
-                    spacing: 10
+                    spacing: 12
 
                     // Скруглённая обложка альбома
                     Item {
@@ -3456,6 +3456,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                         spacing: 2
+                        clip: true
 
                         Text {
                             text: (player && player.hasTrack) ? player.trackTitle : qsTr("Pulse")
@@ -3464,12 +3465,14 @@ ApplicationWindow {
                             font.bold: true
                             color: "#FFFFFF"
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                             Layout.fillWidth: true
                         }
 
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
+                            clip: true
 
                             Text {
                                 text: (player && player.hasTrack) ? (player.artist || qsTr("Неизвестный исполнитель")) : qsTr("Выберите трек")
@@ -3477,6 +3480,7 @@ ApplicationWindow {
                                 font.pixelSize: 12
                                 color: Qt.rgba(1, 1, 1, 0.70)
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
 
@@ -3490,12 +3494,12 @@ ApplicationWindow {
                 }
             }
 
-            // Правая часть: кнопки Like, Previous, Play/Pause, Next
-            Row {
-                spacing: 4
+            // Правая часть: кнопки Like, Previous, Play/Pause, Next в RowLayout с одинаковым шагом
+            RowLayout {
+                spacing: 6
                 Layout.alignment: Qt.AlignVCenter
 
-                // Кнопка «В любимые»
+                // Кнопка «В любимые» (touch target >= 36x36)
                 Button {
                     id: miniLikeButton
                     implicitWidth: 38
@@ -3513,12 +3517,19 @@ ApplicationWindow {
                             SpotifyManager.isSpotifyTrackLiked("", player.artist, player.trackTitle)
                         ));
                     }
+                    property bool isSpotifyTrack: {
+                        if (!player || !player.hasTrack) return false;
+                        if (player.isOnline) return true;
+                        var fp = player.currentFilePath || "";
+                        if (fp.indexOf("spotify:") === 0 || fp.indexOf("online:") === 0 || fp.indexOf("http://") === 0 || fp.indexOf("https://") === 0) return true;
+                        return typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.isSpotifyTrackLiked("", player.artist, player.trackTitle);
+                    }
                     contentItem: Item {
                         Icon {
                             anchors.centerIn: parent
                             name: miniLikeButton.isFavorite ? "favorite" : "favorite_border"
                             size: 20
-                            color: miniLikeButton.isFavorite ? "#1DB954" : Qt.rgba(1, 1, 1, 0.70)
+                            color: miniLikeButton.isFavorite ? (miniLikeButton.isSpotifyTrack ? Theme.spotifyGreen : "#FFFFFF") : Qt.rgba(1, 1, 1, 0.70)
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
@@ -3546,7 +3557,7 @@ ApplicationWindow {
                         Icon {
                             anchors.centerIn: parent
                             name: "skip_previous"
-                            size: 24
+                            size: 22
                             color: "#FFFFFF"
                         }
                     }
@@ -3571,7 +3582,7 @@ ApplicationWindow {
                         Icon {
                             anchors.centerIn: parent
                             name: (player && player.isPlaying) ? "pause" : "play_arrow"
-                            size: 26
+                            size: 24
                             color: "#FFFFFF"
                         }
                     }
@@ -3596,7 +3607,7 @@ ApplicationWindow {
                         Icon {
                             anchors.centerIn: parent
                             name: "skip_next"
-                            size: 24
+                            size: 22
                             color: "#FFFFFF"
                         }
                     }
@@ -3633,7 +3644,7 @@ ApplicationWindow {
             anchors.bottom: floatingTabBar.top
             anchors.bottomMargin: 10
             anchors.horizontalCenter: floatingTabBar.left
-            anchors.horizontalCenterOffset: Math.round(7.5 * (floatingTabBar.width / 9))
+            anchors.horizontalCenterOffset: Math.round(16 + 7.5 * ((floatingTabBar.width - 32) / 9))
             width: 200
             height: moreMenuColumn.implicitHeight + 16
             cornerRadius: 18
@@ -3826,13 +3837,18 @@ ApplicationWindow {
                 color: Qt.rgba(1, 1, 1, 0.18)
                 border.color: Qt.rgba(1, 1, 1, 0.32)
                 border.width: 1
-                width: Math.min(74, floatingTabBar.width / 9 - 6)
+                width: {
+                    var availW = floatingTabBar.width - 32;
+                    var tabW = availW / 9;
+                    return Math.min(Math.round(tabW - 6), 72);
+                }
                 visible: floatingTabBar.activeTab >= 0
 
                 x: {
                     if (floatingTabBar.activeTab < 0) return -100;
-                    var tabW = floatingTabBar.width / 9;
-                    return Math.round(floatingTabBar.activeTab * tabW + (tabW - width) / 2);
+                    var availW = floatingTabBar.width - 32;
+                    var tabW = availW / 9;
+                    return Math.round(16 + floatingTabBar.activeTab * tabW + (tabW - width) / 2);
                 }
 
                 Behavior on x {
@@ -3842,6 +3858,8 @@ ApplicationWindow {
 
             RowLayout {
                 anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
                 spacing: 0
 
                 Repeater {
@@ -3860,7 +3878,9 @@ ApplicationWindow {
                     delegate: Item {
                         id: tabItem
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 1
                         Layout.fillHeight: true
+                        clip: true
                         Accessible.role: Accessible.Button
                         Accessible.name: modelData.name
 
@@ -3879,7 +3899,12 @@ ApplicationWindow {
                                     root.moreMenuPopupOpen = !root.moreMenuPopupOpen;
                                 } else {
                                     root.moreMenuPopupOpen = false;
-                                    root.currentSection = modelData.section;
+                                    // Если нажимаем на уже активную вкладку (или кликаем дважды) — возвращаемся на Главную
+                                    if (root.currentSection === modelData.section) {
+                                        root.currentSection = 9;
+                                    } else {
+                                        root.currentSection = modelData.section;
+                                    }
                                 }
                             }
                         }
@@ -3887,14 +3912,15 @@ ApplicationWindow {
                         ColumnLayout {
                             anchors.centerIn: parent
                             spacing: 2
+                            width: Math.min(parent.width - 4, 68)
 
                             Icon {
                                 Layout.alignment: Qt.AlignHCenter
                                 name: modelData.icon
-                                size: 20
+                                size: 19
                                 color: {
                                     if (tabItem.isActive) {
-                                        return modelData.isSpotify ? "#1DB954" : "#FFFFFF";
+                                        return modelData.isSpotify ? Theme.spotifyGreen : "#FFFFFF";
                                     }
                                     if (tabItem.isHovered) {
                                         return "#FFFFFF";
@@ -3906,13 +3932,17 @@ ApplicationWindow {
 
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
                                 text: modelData.name
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 font.bold: tabItem.isActive
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: {
                                     if (tabItem.isActive) {
-                                        return modelData.isSpotify ? "#1DB954" : "#FFFFFF";
+                                        return modelData.isSpotify ? Theme.spotifyGreen : "#FFFFFF";
                                     }
                                     if (tabItem.isHovered) {
                                         return "#FFFFFF";

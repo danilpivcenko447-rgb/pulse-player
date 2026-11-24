@@ -1444,6 +1444,13 @@ Item {
                         return !!(root.player && root.player.hasTrack
                                   && (root.player.currentTrackRating === 1 || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)));
                     }
+                    readonly property bool isSpotifyTrack: {
+                        if (!root.player || !root.player.hasTrack) return false;
+                        if (root.player.isOnline) return true;
+                        var fp = root.player.currentFilePath || "";
+                        if (fp.indexOf("spotify:") === 0 || fp.indexOf("online:") === 0 || fp.indexOf("http://") === 0 || fp.indexOf("https://") === 0) return true;
+                        return typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
+                    }
                     property bool _lastLiked: liked
 
                     onLikedChanged: {
@@ -1463,7 +1470,7 @@ Item {
                         height: 42
                         radius: 21
                         color: "transparent"
-                        border.color: Theme.primary
+                        border.color: transportLikeContainer.isSpotifyTrack ? Theme.spotifyGreen : Theme.primary
                         border.width: 2.5
                         opacity: 0.0
                         scale: 0.3
@@ -1481,7 +1488,10 @@ Item {
                             width: 3.5
                             height: 3.5
                             radius: 1.75
-                            color: (index % 2 === 0) ? Theme.primary : Qt.lighter(Theme.primary, 1.35)
+                            color: {
+                                var baseCol = transportLikeContainer.isSpotifyTrack ? Theme.spotifyGreen : Theme.primary;
+                                return (index % 2 === 0) ? baseCol : Qt.lighter(baseCol, 1.35);
+                            }
                             opacity: transportBurstRing.opacity
                             z: 2
 
@@ -1500,6 +1510,8 @@ Item {
                         iconName: transportLikeContainer.liked ? "favorite" : "favorite_border"
                         checked: transportLikeContainer.liked
                         variant: transportLikeContainer.liked ? "filled" : "tonal"
+                        customColor: (transportLikeContainer.liked && transportLikeContainer.isSpotifyTrack) ? Theme.spotifyGreen : "transparent"
+                        iconColor: (transportLikeContainer.liked && transportLikeContainer.isSpotifyTrack) ? "#FFFFFF" : "transparent"
                         enabled: !!(root.player && root.player.hasTrack)
                         tooltipText: transportLikeContainer.liked ? qsTr("Убрать из избранного") : qsTr("Добавить в избранное")
                         z: 3

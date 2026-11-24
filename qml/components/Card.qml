@@ -14,7 +14,7 @@ Rectangle {
     Keys.onReturnPressed: { if (interactive) clicked(); }
     scale: 1
 
-    radius: 22
+    radius: Theme.cardRadius
     clip: true
     color: interactive && pressed
         ? Qt.rgba(1, 1, 1, 0.14)

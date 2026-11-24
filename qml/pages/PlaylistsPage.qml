@@ -440,7 +440,10 @@ Item {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 16
+            anchors.leftMargin: Theme.pagePadding
+            anchors.rightMargin: Theme.pagePadding
+            anchors.topMargin: 24
+            anchors.bottomMargin: 16
             spacing: 16
 
             // Верхняя панель заголовка раздела
@@ -659,7 +662,10 @@ Item {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 16
+            anchors.leftMargin: Theme.pagePadding
+            anchors.rightMargin: Theme.pagePadding
+            anchors.topMargin: 24
+            anchors.bottomMargin: 16
             spacing: 12
 
             // Кнопка возврата к списку плейлистов

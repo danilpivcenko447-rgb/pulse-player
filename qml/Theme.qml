@@ -96,4 +96,17 @@ QtObject {
     readonly property int fontSizeSubtitle: fontSubtitle
     readonly property int fontSizeTitle: fontTitle
     readonly property int fontSizeHeader: fontHeader
+
+    // ================== КОНСТАНТЫ РАЗМЕРОВ И ОТСТУПОВ ==================
+    readonly property real pagePadding: 28
+    readonly property real cardRadius: 22
+    readonly property real cardPadding: 16
+    readonly property real cardPaddingHorizontal: 16
+    readonly property real cardPaddingVertical: 12
+    readonly property real buttonHeight: 40
+    readonly property real buttonRadius: 20
+    readonly property real iconSize: 18
+    readonly property real spacingBetweenBlocks: 24
+    readonly property real spacingItems: 12
+    readonly property color spotifyGreen: Qt.color("#1DB954")
 }

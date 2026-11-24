@@ -75,6 +75,11 @@ Button {
 
             color: {
                 if (!control.enabled) return "transparent";
+                if (control.customColor !== "transparent" && control.customColor.a > 0) {
+                    return control.pressed
+                        ? Qt.darker(control.customColor, 1.15)
+                        : (control.hovered ? Qt.lighter(control.customColor, 1.15) : control.customColor);
+                }
                 if (control.variant === "filled") {
                     return control.pressed
                         ? Qt.rgba(215/255, 215/255, 220/255, 1.0)

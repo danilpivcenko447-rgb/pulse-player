@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import MusicPlayer
 
 Button {
@@ -21,8 +22,8 @@ Button {
 
     focusPolicy: Qt.TabFocus
     activeFocusOnTab: true
-    implicitHeight: 40
-    implicitWidth: Math.max(92, buttonRow.width + 36)
+    implicitHeight: Theme.buttonHeight
+    implicitWidth: Math.max(96, buttonRow.implicitWidth + 36)
     padding: 0
     topPadding: 0
     bottomPadding: 0
@@ -38,13 +39,13 @@ Button {
     }
 
     contentItem: Item {
-        Row {
+        RowLayout {
             id: buttonRow
             anchors.centerIn: parent
             spacing: 8
 
             Icon {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignVCenter
                 name: control.iconName
                 size: control.iconSize
                 visible: control.iconName !== ""
@@ -52,7 +53,7 @@ Button {
             }
 
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignVCenter
                 text: control.text
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody

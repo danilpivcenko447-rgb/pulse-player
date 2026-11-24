@@ -179,7 +179,10 @@ Item {
     // 2А: Список исполнителей
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        anchors.topMargin: 24
+        anchors.bottomMargin: 16
         spacing: 12
         visible: root.selectedArtistId === -1
 
@@ -255,7 +258,10 @@ Item {
     // 2Б: Детальная страница исполнителя
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        anchors.topMargin: 24
+        anchors.bottomMargin: 16
         spacing: 16
         visible: root.selectedArtistId !== -1
 

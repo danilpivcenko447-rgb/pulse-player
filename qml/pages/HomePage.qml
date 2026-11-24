@@ -20,14 +20,14 @@ ScrollView {
 
     contentWidth: availableWidth
     clip: true
-    topPadding: 16
-    bottomPadding: 16
-    leftPadding: 16
-    rightPadding: 16
+    topPadding: 24
+    bottomPadding: 140
+    leftPadding: Theme.pagePadding
+    rightPadding: Theme.pagePadding
 
     ColumnLayout {
         width: root.availableWidth
-        spacing: 24
+        spacing: Theme.spacingBetweenBlocks
 
         // Приветствие по времени суток
         ColumnLayout {
@@ -66,7 +66,10 @@ ScrollView {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 16
+                anchors.leftMargin: Theme.cardPaddingHorizontal
+                anchors.rightMargin: Theme.cardPaddingHorizontal
+                anchors.topMargin: Theme.cardPaddingVertical
+                anchors.bottomMargin: Theme.cardPaddingVertical
                 spacing: 16
 
                 // 2x2 коллаж обложек
@@ -145,10 +148,14 @@ ScrollView {
                 // Инфо плейлиста
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
                     spacing: 4
+                    clip: true
 
                     RowLayout {
                         spacing: 8
+                        Layout.alignment: Qt.AlignVCenter
+
                         Chip {
                             text: qsTr("МИКС ДНЯ")
                             iconName: "auto_awesome"
@@ -158,6 +165,7 @@ ScrollView {
                             text: "•  " + playlistManager.dailyDateFormatted
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textTertiary
+                            elide: Text.ElideRight
                         }
                     }
 
@@ -167,6 +175,9 @@ ScrollView {
                         font.pixelSize: 20
                         font.bold: true
                         color: Theme.textPrimary
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        Layout.fillWidth: true
                     }
 
                     Text {
@@ -174,6 +185,8 @@ ScrollView {
                         font.pixelSize: Theme.fontCaption
                         color: Theme.textSecondary
                         elide: Text.ElideRight
+                        maximumLineCount: 1
+                        Layout.fillWidth: true
                     }
                 }
 
@@ -216,20 +229,23 @@ ScrollView {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 16
+                anchors.leftMargin: Theme.cardPaddingHorizontal
+                anchors.rightMargin: Theme.cardPaddingHorizontal
+                anchors.topMargin: Theme.cardPaddingVertical
+                anchors.bottomMargin: Theme.cardPaddingVertical
                 spacing: 16
 
                 Rectangle {
-                    Layout.preferredWidth: 52
-                    Layout.preferredHeight: 52
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
                     Layout.alignment: Qt.AlignVCenter
-                    radius: 16
+                    radius: 14
                     color: Qt.rgba(1, 1, 1, 0.10)
 
                     Icon {
                         anchors.centerIn: parent
                         name: "auto_awesome"
-                        size: 26
+                        size: 24
                         color: Theme.primary
                     }
                 }
@@ -238,6 +254,7 @@ ScrollView {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignVCenter
                     spacing: 4
+                    clip: true
 
                     RowLayout {
                         spacing: 8
@@ -249,6 +266,8 @@ ScrollView {
                             font.pixelSize: 18
                             font.bold: true
                             color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
                             Layout.alignment: Qt.AlignVCenter
                         }
 
@@ -276,6 +295,7 @@ ScrollView {
                         font.pixelSize: Theme.fontCaption
                         color: Theme.textSecondary
                         elide: Text.ElideRight
+                        maximumLineCount: 2
                         Layout.fillWidth: true
                     }
                 }
@@ -294,7 +314,7 @@ ScrollView {
             }
         }
 
-        // Секция: Быстрый старт (карточки с четкой окантовкой)
+        // Секция: Быстрый старт (3 одинаковые карточки в ряд)
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 12
@@ -307,15 +327,14 @@ ScrollView {
                 color: Theme.textPrimary
             }
 
-            GridLayout {
+            RowLayout {
                 Layout.fillWidth: true
-                columns: root.availableWidth > 800 ? 4 : 2
-                rowSpacing: 12
-                columnSpacing: 12
+                spacing: Theme.spacingItems
 
                 // 1. Вся музыка
                 Card {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1
                     implicitHeight: 74
                     level: "container"
                     interactive: true
@@ -323,26 +342,33 @@ ScrollView {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.leftMargin: Theme.cardPaddingHorizontal
+                        anchors.rightMargin: Theme.cardPaddingHorizontal
+                        anchors.topMargin: Theme.cardPaddingVertical
+                        anchors.bottomMargin: Theme.cardPaddingVertical
                         spacing: 12
 
                         Rectangle {
-                            implicitWidth: 46
-                            implicitHeight: 46
-                            radius: 14
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 44
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 12
                             color: Qt.rgba(1, 1, 1, 0.10)
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "music_note"
-                                size: 24
+                                size: 22
                                 color: Theme.textPrimary
                             }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
                             spacing: 2
+                            clip: true
+
                             Text {
                                 text: qsTr("Вся музыка")
                                 font.family: Theme.fontFamily
@@ -350,6 +376,7 @@ ScrollView {
                                 font.bold: true
                                 color: Theme.textPrimary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
                             Text {
@@ -357,6 +384,7 @@ ScrollView {
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
                         }
@@ -366,6 +394,7 @@ ScrollView {
                 // 2. Случайный трек
                 Card {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1
                     implicitHeight: 74
                     level: "container"
                     interactive: true
@@ -379,26 +408,33 @@ ScrollView {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.leftMargin: Theme.cardPaddingHorizontal
+                        anchors.rightMargin: Theme.cardPaddingHorizontal
+                        anchors.topMargin: Theme.cardPaddingVertical
+                        anchors.bottomMargin: Theme.cardPaddingVertical
                         spacing: 12
 
                         Rectangle {
-                            implicitWidth: 46
-                            implicitHeight: 46
-                            radius: 14
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 44
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 12
                             color: Qt.rgba(1, 1, 1, 0.10)
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "shuffle"
-                                size: 24
+                                size: 22
                                 color: Theme.textPrimary
                             }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
                             spacing: 2
+                            clip: true
+
                             Text {
                                 text: qsTr("Случайный трек")
                                 font.family: Theme.fontFamily
@@ -406,6 +442,7 @@ ScrollView {
                                 font.bold: true
                                 color: Theme.textPrimary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
                             Text {
@@ -413,6 +450,7 @@ ScrollView {
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
                         }
@@ -422,6 +460,7 @@ ScrollView {
                 // 3. Любимые треки
                 Card {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1
                     implicitHeight: 74
                     level: "container"
                     interactive: true
@@ -429,26 +468,33 @@ ScrollView {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.leftMargin: Theme.cardPaddingHorizontal
+                        anchors.rightMargin: Theme.cardPaddingHorizontal
+                        anchors.topMargin: Theme.cardPaddingVertical
+                        anchors.bottomMargin: Theme.cardPaddingVertical
                         spacing: 12
 
                         Rectangle {
-                            implicitWidth: 46
-                            implicitHeight: 46
-                            radius: 14
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 44
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 12
                             color: Qt.rgba(1, 1, 1, 0.10)
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "favorite"
-                                size: 24
+                                size: 22
                                 color: Theme.primary
                             }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
                             spacing: 2
+                            clip: true
+
                             Text {
                                 text: qsTr("Избранное")
                                 font.family: Theme.fontFamily
@@ -456,6 +502,7 @@ ScrollView {
                                 font.bold: true
                                 color: Theme.textPrimary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
                             Text {
@@ -463,6 +510,7 @@ ScrollView {
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
                         }
@@ -494,21 +542,25 @@ ScrollView {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 14
+                    anchors.leftMargin: Theme.cardPaddingHorizontal
+                    anchors.rightMargin: Theme.cardPaddingHorizontal
+                    anchors.topMargin: Theme.cardPaddingVertical
+                    anchors.bottomMargin: Theme.cardPaddingVertical
                     spacing: 14
 
                     // Обложка трека
                     Rectangle {
-                        Layout.preferredWidth: 52
-                        Layout.preferredHeight: 52
-                        radius: 14
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 48
+                        Layout.alignment: Qt.AlignVCenter
+                        radius: 12
                         color: Qt.rgba(1, 1, 1, 0.10)
 
                         RoundedImage {
                             anchors.fill: parent
-                            radius: 14
+                            radius: 12
                             source: (player && player.coverArtUrl) ? player.coverArtUrl : ""
-                            sourceSize: Qt.size(104, 104)
+                            sourceSize: Qt.size(96, 96)
                             visible: player && player.hasCover
                             fillMode: Image.PreserveAspectCrop
                             cache: true
@@ -517,7 +569,7 @@ ScrollView {
                         Icon {
                             anchors.centerIn: parent
                             name: "music_note"
-                            size: 26
+                            size: 24
                             color: Theme.textTertiary
                             visible: !player || !player.hasCover
                         }
@@ -525,7 +577,9 @@ ScrollView {
 
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
                         spacing: 2
+                        clip: true
 
                         Text {
                             text: (player && player.hasTrack) ? player.trackTitle : ""
@@ -534,6 +588,7 @@ ScrollView {
                             font.bold: true
                             color: Theme.textPrimary
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                             Layout.fillWidth: true
                         }
 
@@ -543,12 +598,14 @@ ScrollView {
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textSecondary
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                             Layout.fillWidth: true
                         }
                     }
 
                     // Кнопка Play/Pause (белый круг с тёмной иконкой)
                     Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
                         implicitWidth: 44
                         implicitHeight: 44
                         radius: 22
