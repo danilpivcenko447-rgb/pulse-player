@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Effects
 import MusicPlayer
 import "../components"
 
@@ -15,6 +16,7 @@ ScrollView {
     signal openDailyPlaylist()
     signal openTracks()
     signal openFavorites()
+    signal openPulseWrapped()
 
     contentWidth: availableWidth
     clip: true
@@ -68,42 +70,75 @@ ScrollView {
                 spacing: 16
 
                 // 2x2 коллаж обложек
-                Rectangle {
+                Item {
+                    id: dailyCollageBox
+                    width: 88
+                    height: 88
+                    implicitWidth: 88
+                    implicitHeight: 88
                     Layout.preferredWidth: 88
                     Layout.preferredHeight: 88
-                    radius: Theme.radiusMedium
-                    color: Theme.surfaceContainerHighest
-                    clip: true
+                    Layout.alignment: Qt.AlignVCenter
 
-                    Grid {
+                    Item {
+                        id: dailyCollageContent
                         anchors.fill: parent
-                        columns: 2
-                        rows: 2
+                        visible: false
+                        layer.enabled: true
 
-                        Repeater {
-                            model: 4
-                            delegate: Rectangle {
-                                width: 44
-                                height: 44
-                                color: Theme.surfaceContainer
-                                clip: true
+                        Rectangle {
+                            anchors.fill: parent
+                            color: Theme.surfaceContainerHighest
+                        }
 
-                                Image {
-                                    anchors.fill: parent
-                                    source: (index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
-                                    visible: source !== ""
-                                    fillMode: Image.PreserveAspectCrop
-                                }
+                        Grid {
+                            anchors.fill: parent
+                            columns: 2
+                            rows: 2
 
-                                Icon {
-                                    anchors.centerIn: parent
-                                    name: index === 0 ? "auto_awesome" : (index === 1 ? "music_note" : (index === 2 ? "favorite" : "album"))
-                                    size: 18
-                                    visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
-                                    color: Theme.textTertiary
+                            Repeater {
+                                model: 4
+                                delegate: Rectangle {
+                                    width: 44
+                                    height: 44
+                                    color: Theme.surfaceContainer
+
+                                    Image {
+                                        id: cellImage
+                                        anchors.fill: parent
+                                        source: (playlistManager && playlistManager.dailyCovers && index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
+                                        sourceSize: Qt.size(88, 88)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                    }
+
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: index === 0 ? "auto_awesome" : (index === 1 ? "music_note" : (index === 2 ? "favorite" : "album"))
+                                        size: 18
+                                        visible: cellImage.status !== Image.Ready
+                                        color: Theme.textTertiary
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    Rectangle {
+                        id: dailyCollageMask
+                        anchors.fill: parent
+                        radius: Theme.radiusMedium
+                        color: "black"
+                        visible: false
+                        layer.enabled: true
+                    }
+
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: dailyCollageContent
+                        maskEnabled: true
+                        maskSource: dailyCollageMask
                     }
                 }
 
@@ -167,6 +202,96 @@ ScrollView {
                         enabled: playlistManager.dailyTrackCount > 0
                         onClicked: playlistManager.shuffleDailyPlaylist(player)
                     }
+                }
+            }
+        }
+
+        // Карточка Pulse Wrapped (Итоги прослушиваний)
+        Card {
+            Layout.fillWidth: true
+            implicitHeight: 92
+            level: "high"
+            interactive: true
+            onClicked: root.openPulseWrapped()
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 16
+
+                Rectangle {
+                    Layout.preferredWidth: 56
+                    Layout.preferredHeight: 56
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: Theme.radiusMedium
+                    color: Theme.alpha(Theme.primary, 0.18)
+                    border.color: Theme.alpha(Theme.primary, 0.40)
+                    border.width: 1
+
+                    Icon {
+                        anchors.centerIn: parent
+                        name: "auto_awesome"
+                        size: 26
+                        color: Theme.primary
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 4
+
+                    RowLayout {
+                        spacing: 8
+                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+
+                        Text {
+                            text: qsTr("Pulse Wrapped")
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 18
+                            font.bold: true
+                            color: Theme.textPrimary
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitHeight: 20
+                            implicitWidth: badgeText.implicitWidth + 14
+                            radius: 10
+                            color: Theme.primary
+
+                            Text {
+                                id: badgeText
+                                anchors.centerIn: parent
+                                text: qsTr("ИТОГИ")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 9
+                                font.bold: true
+                                color: Theme.primaryText
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: qsTr("Ваши музыкальные итоги: главный артист, топ-5 треков и время в наушниках")
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                ExpressiveButton {
+                    variant: "tonal"
+                    iconName: "play_arrow"
+                    text: qsTr("Смотреть")
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                    onClicked: root.openPulseWrapped()
                 }
             }
         }
@@ -376,17 +501,19 @@ ScrollView {
 
                     // Обложка трека
                     Rectangle {
-                        implicitWidth: 52
-                        implicitHeight: 52
+                        Layout.preferredWidth: 52
+                        Layout.preferredHeight: 52
                         radius: Theme.radiusMedium
                         color: Theme.surfaceContainerHighest
-                        clip: true
 
-                        Image {
+                        RoundedImage {
                             anchors.fill: parent
+                            radius: Theme.radiusMedium
                             source: (player && player.coverArtUrl) ? player.coverArtUrl : ""
-                            visible: player && player.hasCover && status === Image.Ready
+                            sourceSize: Qt.size(104, 104)
+                            visible: player && player.hasCover
                             fillMode: Image.PreserveAspectCrop
+                            cache: true
                         }
 
                         Icon {

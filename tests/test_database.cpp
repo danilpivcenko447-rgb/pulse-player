@@ -30,6 +30,7 @@ private slots:
     void testConsolidateLibrary();
     void testThreadSafetyBasic();
     void testArtistPhotoManagement();
+    void testPlaylistManagement();
 
 private:
     QTemporaryDir m_tempDir;
@@ -320,6 +321,76 @@ void TestDatabase::testArtistPhotoManagement()
     // Артист больше не значится в списке без фото
     QList<ArtistRecord> withoutPhotosAfter = DatabaseManager::instance().getArtistsWithoutPhotos();
     QCOMPARE(withoutPhotosAfter.size(), 0);
+}
+
+void TestDatabase::testPlaylistManagement()
+{
+    // 1. Создание тестовых треков
+    TrackRecord t1, t2, t3;
+    t1.filePath = QStringLiteral("C:/Music/t1.mp3");
+    t1.title = QStringLiteral("Track One");
+    t1.durationMs = 120000;
+    t1.coverCachePath = QStringLiteral("C:/Covers/c1.jpg");
+    int id1 = DatabaseManager::instance().insertOrUpdateTrack(t1);
+
+    t2.filePath = QStringLiteral("C:/Music/t2.mp3");
+    t2.title = QStringLiteral("Track Two");
+    t2.durationMs = 180000;
+    t2.coverCachePath = QStringLiteral("C:/Covers/c2.jpg");
+    int id2 = DatabaseManager::instance().insertOrUpdateTrack(t2);
+
+    t3.filePath = QStringLiteral("C:/Music/t3.mp3");
+    t3.title = QStringLiteral("Track Three");
+    t3.durationMs = 240000;
+    int id3 = DatabaseManager::instance().insertOrUpdateTrack(t3);
+
+    // 2. Создание плейлиста
+    int plId = DatabaseManager::instance().createPlaylist(QStringLiteral("My Favorites"));
+    QVERIFY(plId > 0);
+
+    // 3. Переименование
+    QVERIFY(DatabaseManager::instance().renamePlaylist(plId, QStringLiteral("Chill Beats")));
+    PlaylistRecord pl = DatabaseManager::instance().getPlaylist(plId);
+    QCOMPARE(pl.name, QStringLiteral("Chill Beats"));
+
+    // 4. Добавление треков
+    QVERIFY(DatabaseManager::instance().addTrackToPlaylist(plId, id1));
+    QVERIFY(DatabaseManager::instance().addTrackToPlaylist(plId, id2));
+    QVERIFY(DatabaseManager::instance().addTrackToPlaylist(plId, id3));
+
+    auto tracks = DatabaseManager::instance().getPlaylistTracks(plId);
+    QCOMPARE(tracks.size(), 3);
+    QCOMPARE(tracks[0].trackId, id1);
+    QCOMPARE(tracks[1].trackId, id2);
+    QCOMPARE(tracks[2].trackId, id3);
+
+    // 5. Проверка обложек
+    auto covers = DatabaseManager::instance().getPlaylistCovers(plId, 4);
+    QCOMPARE(covers.size(), 2); // t1 и t2 имеют обложки
+
+    // 6. Перемещение треков: перемещаем трек 0 на позицию 2
+    QVERIFY(DatabaseManager::instance().reorderPlaylistTracks(plId, 0, 2));
+    tracks = DatabaseManager::instance().getPlaylistTracks(plId);
+    QCOMPARE(tracks[0].trackId, id2);
+    QCOMPARE(tracks[1].trackId, id3);
+    QCOMPARE(tracks[2].trackId, id1);
+
+    // 7. Перетасовка плейлиста
+    QVERIFY(DatabaseManager::instance().shufflePlaylistTracks(plId));
+    tracks = DatabaseManager::instance().getPlaylistTracks(plId);
+    QCOMPARE(tracks.size(), 3);
+
+    // 8. Удаление трека из плейлиста
+    QVERIFY(DatabaseManager::instance().removeTrackFromPlaylist(plId, id3));
+    tracks = DatabaseManager::instance().getPlaylistTracks(plId);
+    QCOMPARE(tracks.size(), 2);
+    QCOMPARE(tracks[0].position, 0);
+    QCOMPARE(tracks[1].position, 1);
+
+    // 9. Удаление плейлиста
+    QVERIFY(DatabaseManager::instance().deletePlaylist(plId));
+    pl = DatabaseManager::instance().getPlaylist(plId);
+    QCOMPARE(pl.id, 0);
 }
 
 QTEST_MAIN(TestDatabase)

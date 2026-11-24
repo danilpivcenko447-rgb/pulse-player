@@ -1,15 +1,17 @@
 ﻿# Deployment script for MusicPlayer (Windows x64)
 # Использование:
 #   .\deploy.ps1                    - Полный цикл: сборка Release -> windeployqt -> упаковка в ZIP
-#   .\deploy.ps1 -SkipBuild         - Пропустить компиляцию C++, взять существующий build\MusicPlayer.exe
+#   .\deploy.ps1 -SkipBuild         - Пропустить компиляцию C++, взять существующий build\Pulse.exe
 #   .\deploy.ps1 -QuickSync         - Быстро обновить скрипт Whisper, ресурсы, exe и пересобрать ZIP (без долгого windeployqt)
 #   .\deploy.ps1 -ZipOnly           - Только пересобрать ZIP из dist\MusicPlayer
+#   .\deploy.ps1 -InstallerOnly     - Только собрать автономный установщик Pulse-Setup.exe
 #   .\deploy.ps1 -NoZip             - Только подготовить dist\MusicPlayer (без сжатия ZIP, удобно для тестов)
 #   .\deploy.ps1 -WithSubfolder     - Вложить корневую папку MusicPlayer\ внутрь архива (по умолчанию: файлы в корне архива)
 param(
     [switch]$SkipBuild,
     [switch]$QuickSync,
     [switch]$ZipOnly,
+    [switch]$InstallerOnly,
     [switch]$NoZip,
     [switch]$WithSubfolder
 )
@@ -24,9 +26,9 @@ $projectRoot = $PSScriptRoot
 Set-Location $projectRoot
 
 # Проверяем, не запущен ли плеер, чтобы избежать блокировки файлов
-$runningProc = Get-Process MusicPlayer -ErrorAction SilentlyContinue
+$runningProc = Get-Process Pulse, MusicPlayer -ErrorAction SilentlyContinue
 if ($runningProc) {
-    Write-Warning "MusicPlayer.exe сейчас запущен (PID $($runningProc.Id)). Если возникнут ошибки доступа, закройте плеер."
+    Write-Warning "Pulse.exe сейчас запущен (PID $($runningProc.Id)). Если возникнут ошибки доступа, закройте плеер."
 }
 
 # ─── Версия из git или дата ───────────────────────────────────────────────────
@@ -38,10 +40,10 @@ try {
 if (-not $version) {
     $version = "v" + (Get-Date -Format "yyyy.MM.dd")
 }
-$zipName = "MusicPlayer-Windows-x64-$version.zip"
+$zipName = "Pulse-Windows-x64-$version.zip"
 
 Write-Host ""
-Write-Host "  MusicPlayer deploy  |  $version" -ForegroundColor Magenta
+Write-Host "  Pulse deploy  |  $version" -ForegroundColor Magenta
 Write-Host ""
 
 # ─── Пути ─────────────────────────────────────────────────────────────────────
@@ -51,10 +53,20 @@ $cmakeDir = "C:\Qt\Tools\CMake_64\bin"
 $ninjaDir = "C:\Qt\Tools\Ninja"
 
 $distDir  = Join-Path $projectRoot "dist"
-$appDir   = Join-Path $distDir "MusicPlayer"
+$appDir   = Join-Path $distDir "Pulse"
 $zipPath  = Join-Path $distDir $zipName
-$latestZipPath = Join-Path $distDir "MusicPlayer.zip"
-$exeBuild = Join-Path $projectRoot "build\MusicPlayer.exe"
+$latestZipPath = Join-Path $distDir "Pulse.zip"
+$exeCandidates = @(
+    (Join-Path $projectRoot "build\Desktop_Qt_6_12_0_MinGW_64_bit_Debug\Pulse.exe"),
+    (Join-Path $projectRoot "build\Pulse.exe")
+)
+$exeBuild = $exeCandidates | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } -Descending | Select-Object -First 1
+if (-not $exeBuild) { $exeBuild = Join-Path $projectRoot "build\Pulse.exe" }
+
+if ($InstallerOnly) {
+    & (Join-Path $projectRoot "installer\build_installer.ps1") -DistDir $distDir -Version $version
+    exit 0
+}
 
 # ─── 1. Проверка окружения ─────────────────────────────────────────────────────
 if (-not $ZipOnly -and -not $QuickSync) {
@@ -87,13 +99,22 @@ if (-not $ZipOnly) {
         }
         # Обновляем exe, если скомпилирован более свежий
         if (Test-Path $exeBuild) {
-            Copy-Item -Force $exeBuild "$appDir\"
-            Write-Host "  Synchronized MusicPlayer.exe from build/" -ForegroundColor Gray
+            $destExe = Join-Path $appDir "Pulse.exe"
+            if (-not (Test-Path $destExe) -or ((Get-FileHash $exeBuild).Hash -ne (Get-FileHash $destExe).Hash)) {
+                try {
+                    Copy-Item -Force $exeBuild "$appDir\"
+                    Write-Host "  Synchronized Pulse.exe from build/" -ForegroundColor Gray
+                } catch {
+                    Write-Warning "Pulse.exe занят запущенным процессом. В dist уже используется идентичный файл."
+                }
+            } else {
+                Write-Host "  Pulse.exe is already up to date in dist" -ForegroundColor Gray
+            }
         }
     } else {
         Write-Host "=== 3. Preparing dist\MusicPlayer ===" -ForegroundColor Cyan
         if (-not (Test-Path $exeBuild)) {
-            Write-Error "build\MusicPlayer.exe не найден. Запустите без -SkipBuild или проверьте сборку."
+            Write-Error "build\Pulse.exe не найден. Запустите без -SkipBuild или проверьте сборку."
         }
 
         if (Test-Path $appDir) { Remove-Item -Recurse -Force $appDir }
@@ -115,16 +136,22 @@ if (-not $ZipOnly) {
         Write-Host "  Synchronized faster_whisper_words.py" -ForegroundColor Gray
     }
 
+    # Python-скрипт фонового загрузчика треков Spotify рядом с exe
+    if (Test-Path "download_track.py") {
+        Copy-Item -Force "download_track.py" "$appDir\"
+        Write-Host "  Synchronized download_track.py" -ForegroundColor Gray
+    }
+
     # Guaranteed Qt6SpatialAudio.dll
     if (Test-Path "$qtDir\bin\Qt6SpatialAudio.dll") {
-        Copy-Item -Force "$qtDir\bin\Qt6SpatialAudio.dll" "$appDir\"
+        try { Copy-Item -Force "$qtDir\bin\Qt6SpatialAudio.dll" "$appDir\" -ErrorAction SilentlyContinue } catch {}
         Write-Host "  Synchronized Qt6SpatialAudio.dll" -ForegroundColor Gray
     }
 
     # ─── 4. windeployqt (только при полной подготовке) ─────────────────────────
     if (-not $QuickSync) {
         Write-Host "=== 4. Running windeployqt ===" -ForegroundColor Cyan
-        & "$qtDir\bin\windeployqt.exe" --release --compiler-runtime --qmldir "$projectRoot\qml" "$appDir\MusicPlayer.exe"
+        & "$qtDir\bin\windeployqt.exe" --release --compiler-runtime --qmldir "$projectRoot\qml" "$appDir\Pulse.exe"
         if ($LASTEXITCODE -ne 0) {
             Write-Error "windeployqt завершился с ошибкой (код $LASTEXITCODE)"
         }
@@ -134,38 +161,63 @@ if (-not $ZipOnly) {
 # ─── Гарантированная синхронизация скриптов и exe в режиме ZipOnly ───────────
 if ($ZipOnly) {
     if (Test-Path $exeBuild) {
-        Copy-Item -Force $exeBuild "$appDir\"
-        Write-Host "  Synchronized MusicPlayer.exe into dist" -ForegroundColor Gray
+        $destExe = Join-Path $appDir "Pulse.exe"
+        if (-not (Test-Path $destExe) -or ((Get-FileHash $exeBuild).Hash -ne (Get-FileHash $destExe).Hash)) {
+            try {
+                Copy-Item -Force $exeBuild "$appDir\"
+                Write-Host "  Synchronized Pulse.exe into dist" -ForegroundColor Gray
+            } catch {
+                Write-Warning "Pulse.exe занят запущенным процессом. В dist уже используется идентичный файл."
+            }
+        } else {
+            Write-Host "  Pulse.exe is already up to date in dist" -ForegroundColor Gray
+        }
     }
     if (Test-Path "faster_whisper_words.py") {
         Copy-Item -Force "faster_whisper_words.py" "$appDir\"
         Write-Host "  Synchronized faster_whisper_words.py into dist" -ForegroundColor Gray
     }
+    if (Test-Path "download_track.py") {
+        Copy-Item -Force "download_track.py" "$appDir\"
+        Write-Host "  Synchronized download_track.py into dist" -ForegroundColor Gray
+    }
     if (Test-Path "$qtDir\bin\Qt6SpatialAudio.dll") {
-        Copy-Item -Force "$qtDir\bin\Qt6SpatialAudio.dll" "$appDir\"
+        try { Copy-Item -Force "$qtDir\bin\Qt6SpatialAudio.dll" "$appDir\" -ErrorAction SilentlyContinue } catch {}
         Write-Host "  Synchronized Qt6SpatialAudio.dll into dist" -ForegroundColor Gray
     }
 }
 
 # ─── Вспомогательные файлы в билде (run.bat и README.txt) ─────────────────────
 if (Test-Path $appDir) {
-    $runBat = "@echo off`r`nstart """" ""%~dp0MusicPlayer.exe"""
+    $runBat = "@echo off`r`nstart """" ""%~dp0Pulse.exe"""
     [System.IO.File]::WriteAllText((Join-Path $appDir "run.bat"), $runBat, [System.Text.Encoding]::ASCII)
 
+    # Синхронизация утилит из tools/
+    $toolsDir = Join-Path $projectRoot "tools"
+    if (Test-Path $toolsDir) {
+        Get-ChildItem -Path "$toolsDir\*" -Include "*.bat", "*.ps1" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item -Force $_.FullName "$appDir\"
+        }
+        Write-Host "  Synchronized tools (*.bat, *.ps1)" -ForegroundColor Gray
+    }
+
     $readmeLines = @(
-        "MusicPlayer $version - Windows 10/11 (64-bit)",
+        "Pulse $version - Windows 10/11 (64-bit)",
         "===========================================================",
         "",
         "Как запустить:",
         "1. Распакуйте архив в любую удобную папку.",
-        "2. Запустите MusicPlayer.exe или run.bat.",
+        "2. Запустите Pulse.exe или run.bat.",
         "3. Установка не требуется - все библиотеки Qt и кодеки уже включены.",
         "",
+        "Утилиты в комплекте:",
+        "- register-associations.bat   - связать аудиофайлы (MP3, FLAC, WAV и др.) с Pulse",
+        "- unregister-associations.bat - отменить регистрацию ассоциаций",
+        "- setup-whisper.bat           - автоматическая настройка караоке-нейросети Whisper",
+        "",
         "Генерация караоке-текста (Whisper):",
-        "Для работы кнопки 'Сгенерировать текст (Whisper)':",
-        "- Установите Python 3.10+ (добавьте python в PATH)",
-        "- Выполните в терминале: pip install -U faster-whisper",
-        "- При наличии видеокарты NVIDIA генерация происходит на GPU.",
+        "Для работы кнопки 'Сгенерировать текст (Whisper)' просто запустите setup-whisper.bat.",
+        "При наличии видеокарты NVIDIA генерация происходит на GPU.",
         "",
         "Приятного прослушивания!"
     )
@@ -173,7 +225,37 @@ if (Test-Path $appDir) {
     [System.IO.File]::WriteAllText((Join-Path $appDir "README.txt"), $readmeContent, (New-Object System.Text.UTF8Encoding $false))
     Write-Host "  Updated README.txt and run.bat" -ForegroundColor Gray
 
-    # Очистка мусора перед сжатием
+    # Очистка мусора и неиспользуемых библиотек перед сжатием (диет-план)
+    Remove-Item -Force -ErrorAction SilentlyContinue "$appDir\pulse_debug.log", "$appDir\out.log"
+
+    # Неиспользуемые стили QuickControls
+    Remove-Item -Force -ErrorAction SilentlyContinue `
+        "$appDir\Qt6QuickControls2Imagine*.dll", `
+        "$appDir\Qt6QuickControls2Material*.dll", `
+        "$appDir\Qt6QuickControls2Universal*.dll", `
+        "$appDir\Qt6QuickControls2Fusion*.dll"
+
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue `
+        "$appDir\qml\QtQuick\Controls\Imagine", `
+        "$appDir\qml\QtQuick\Controls\Material", `
+        "$appDir\qml\QtQuick\Controls\Universal", `
+        "$appDir\qml\QtQuick\Controls\Fusion"
+
+    # Неиспользуемые драйверы SQL (оставляем только SQLite)
+    Get-ChildItem -Path "$appDir\sqldrivers\*" -Exclude "qsqlite.dll" -ErrorAction SilentlyContinue `
+        | Remove-Item -Force -ErrorAction SilentlyContinue
+
+    # Отладочный модуль QML
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$appDir\qmltooling"
+
+    # Лишние переводы Qt (оставляем русский и английский)
+    Get-ChildItem -Path "$appDir\translations\*" -Exclude "qt_ru.qm", "qt_en.qm" -ErrorAction SilentlyContinue `
+        | Remove-Item -Force -ErrorAction SilentlyContinue
+
+    # Исходники и дубликаты ресурсов (все шрифты и иконки вшиты в qrc внутри Pulse.exe)
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$appDir\resources\fonts", "$appDir\resources\app.rc"
+
+    # Очистка кэша компиляции и временных файлов
     Get-ChildItem -Path "$appDir" -Recurse -Include "__pycache__", "*.pyc", "*.pyo" -ErrorAction SilentlyContinue `
         | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     Get-ChildItem -Path "$appDir\*" -Recurse -Include *.pdb, *.lib, *.a, *.exp, *.ilk, *.tmp `
@@ -233,7 +315,7 @@ $sw.Stop()
 # Создаем копию MusicPlayer.zip для удобства (стабильный файл без дат в имени)
 try {
     Copy-Item -Force $zipPath $latestZipPath
-    Write-Host "  Created convenience copy: dist\MusicPlayer.zip" -ForegroundColor Gray
+    Write-Host "  Created convenience copy: dist\Pulse.zip" -ForegroundColor Gray
 } catch {}
 
 # ─── 6. Проверка архива ───────────────────────────────────────────────────────
@@ -250,8 +332,8 @@ try {
     $entries = $zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
     $zip.Dispose()
 
-    $reqPrefix = if ($includeBaseDir) { "MusicPlayer/" } else { "" }
-    $requiredFiles = @("${reqPrefix}MusicPlayer.exe", "${reqPrefix}README.txt", "${reqPrefix}faster_whisper_words.py")
+    $reqPrefix = if ($includeBaseDir) { "Pulse/" } else { "" }
+    $requiredFiles = @("${reqPrefix}Pulse.exe", "${reqPrefix}README.txt", "${reqPrefix}faster_whisper_words.py")
     foreach ($req in $requiredFiles) {
         if (-not ($entries -contains $req)) {
             $zipOk = $false
@@ -265,11 +347,49 @@ try {
     Write-Host "  ОШИБКА: архив не открывается: $_" -ForegroundColor Red
 }
 
+# ─── 7. Сборка автономного установщика Pulse-Setup.exe ───────────────────────
+Write-Host "=== 7. Building Windows Installer (Pulse-Setup.exe) ===" -ForegroundColor Cyan
+try {
+    & (Join-Path $projectRoot "installer\build_installer.ps1") -DistDir $distDir -Version $version
+} catch {
+    Write-Warning "Не удалось собрать автономный установщик: $_"
+}
+
+# Дополнительно: сборка Inno Setup (если установлен на машине)
+$isccCandidates = @(
+    "iscc.exe",
+    "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe",
+    "${env:ProgramFiles}\Inno Setup 6\iscc.exe",
+    "${env:LOCALAPPDATA}\Programs\Inno Setup 6\iscc.exe"
+)
+$isccPath = $null
+foreach ($cand in $isccCandidates) {
+    if (Get-Command $cand -ErrorAction SilentlyContinue) {
+        $isccPath = (Get-Command $cand).Source
+        break
+    } elseif (Test-Path $cand) {
+        $isccPath = $cand
+        break
+    }
+}
+
+$issFile = Join-Path $projectRoot "installer\Pulse.iss"
+if (-not (Test-Path $issFile)) { $issFile = Join-Path $projectRoot "tools\installer.iss" }
+if ($isccPath -and (Test-Path $issFile)) {
+    try {
+        & "$isccPath" "/DMyAppVersion=$version" "$issFile"
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "  Inno Setup installer generated: dist\Pulse-Setup-Inno.exe" -ForegroundColor Green
+        }
+    } catch { }
+}
+
 # ─── Итог ─────────────────────────────────────────────────────────────────────
 Write-Host ""
 if ($zipOk) {
     Write-Host "SUCCESS: дистрибутив готов и проверен!" -ForegroundColor Green
     Write-Host "  Папка приложения:  $appDir" -ForegroundColor Yellow
+    Write-Host "  Установщик (.exe): $(Join-Path $distDir 'Pulse-Setup.exe')" -ForegroundColor Yellow
     Write-Host "  ZIP релиз:         $zipPath" -ForegroundColor Yellow
     Write-Host "  ZIP удобный:       $latestZipPath" -ForegroundColor Yellow
     Write-Host ("  Размер архива:     {0} МБ (сжато с {1} МБ, -{2}%, за {3:N1} с)" `

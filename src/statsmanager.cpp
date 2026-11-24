@@ -1,11 +1,22 @@
 #include "statsmanager.h"
+#include <QTimer>
 
 StatsManager::StatsManager(QObject *parent)
     : QObject(parent)
 {
-    // Автоматическое обновление статистики при появлении новых прослушиваний или обновлении БД
-    connect(&DatabaseManager::instance(), &DatabaseManager::playRecorded, this, &StatsManager::refresh);
-    connect(&DatabaseManager::instance(), &DatabaseManager::databaseUpdated, this, &StatsManager::refresh);
+    m_refreshThrottle = new QTimer(this);
+    m_refreshThrottle->setSingleShot(true);
+    m_refreshThrottle->setInterval(1500);
+    connect(m_refreshThrottle, &QTimer::timeout, this, &StatsManager::refresh);
+
+    // Автоматическое обновление статистики не блокирует переключение треков,
+    // а откладывается через дебаунс-таймер
+    connect(&DatabaseManager::instance(), &DatabaseManager::playRecorded, this, [this]() {
+        if (m_refreshThrottle) m_refreshThrottle->start();
+    });
+    connect(&DatabaseManager::instance(), &DatabaseManager::databaseUpdated, this, [this]() {
+        if (m_refreshThrottle) m_refreshThrottle->start();
+    });
 
     refresh();
 }
@@ -99,6 +110,60 @@ QVariantList StatsManager::genreShares() const
     return m_genreShares;
 }
 
+QVariantMap StatsManager::audiophileStats() const
+{
+    return m_audiophileStats;
+}
+
+QVariantMap StatsManager::peakDay() const
+{
+    return m_peakDay;
+}
+
+QVariantMap StatsManager::eraStats() const
+{
+    return m_eraStats;
+}
+
+QVariantMap StatsManager::obsessionTrack() const
+{
+    return m_obsessionTrack;
+}
+
+QString StatsManager::peakHour() const
+{
+    return m_peakHour.isEmpty() ? QStringLiteral("22:00") : m_peakHour;
+}
+
+int StatsManager::patienceIndex() const
+{
+    const int total = m_summary.completedPlays + m_summary.skippedPlays;
+    if (total <= 0) return 100;
+    return std::clamp(static_cast<int>(std::round(m_summary.completedPlays * 100.0 / total)), 0, 100);
+}
+
+QString StatsManager::patienceTitle() const
+{
+    const int idx = patienceIndex();
+    if (idx >= 75) {
+        return tr("Дзен-слушатель");
+    } else if (idx >= 50) {
+        return tr("Сбалансированный ритм");
+    }
+    return tr("Быстрый палец");
+}
+
+QString StatsManager::patienceDescription() const
+{
+    const int idx = patienceIndex();
+    if (idx >= 75) {
+        return tr("Вы смакуете треки от интро до аутро и дослушиваете почти всё до конца (%1% завершено).").arg(idx);
+    } else if (idx >= 50) {
+        return tr("Вы цените музыку, но не боитесь переключить трек, если он не попал в настроение (%1% завершено).").arg(idx);
+    }
+    return tr("Вы постоянно в поиске свежих дропов и не терпите скучных моментов (%1% завершено).").arg(idx);
+}
+
 bool StatsManager::isLoading() const
 {
     return m_isLoading;
@@ -116,6 +181,11 @@ void StatsManager::refresh()
     m_topArtists = DatabaseManager::instance().getTopArtists(m_period, 10);
     m_topAlbums = DatabaseManager::instance().getTopAlbums(m_period, 10);
     m_genreShares = DatabaseManager::instance().getGenreShares(m_period, 8);
+    m_audiophileStats = DatabaseManager::instance().getAudiophileStats(m_period);
+    m_peakDay = DatabaseManager::instance().getPeakListeningDay(m_period);
+    m_eraStats = DatabaseManager::instance().getMusicEraStats(m_period);
+    m_obsessionTrack = DatabaseManager::instance().getObsessionTrack(m_period);
+    m_peakHour = DatabaseManager::instance().getPeakHourFormatted(m_period);
 
     m_isLoading = false;
     emit isLoadingChanged();

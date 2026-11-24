@@ -13,25 +13,23 @@ Card {
 
     interactive: true
     level: "container"
-    implicitHeight: 210
-    implicitWidth: 160
+    implicitHeight: 220
+    implicitWidth: 170
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 10
+        anchors.margins: 10
+        spacing: 8
 
-        // Круглое фото исполнителя
+        // Фото исполнителя со скруглением как во вкладке Альбомы
         Rectangle {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: Math.min(parent.width - 16, 120)
-            Layout.preferredHeight: Layout.preferredWidth
-            radius: width / 2
+            Layout.fillWidth: true
+            Layout.preferredHeight: width
+            radius: Theme.radiusLarge
             color: Theme.surfaceContainerHighest
-            // скругление через RoundedImage
 
             RoundedImage {
-                radius: parent.radius
+                radius: Theme.radiusLarge
                 anchors.fill: parent
                 source: root.photoUrl
                 fillMode: Image.PreserveAspectCrop
@@ -42,15 +40,28 @@ Card {
             Icon {
                 anchors.centerIn: parent
                 name: "person"
-                size: 52
+                size: 48
                 color: Theme.textTertiary
                 visible: root.photoUrl === ""
+            }
+
+            // Кнопка быстрого воспроизведения всех треков исполнителя при ховере
+            IconButton {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 8
+                variant: "filled"
+                iconName: "play_arrow"
+                iconSize: 22
+                implicitWidth: 38
+                implicitHeight: 38
+                visible: root.hovered
+                onClicked: root.playClicked()
             }
         }
 
         Text {
             Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
             text: root.name
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
@@ -61,7 +72,6 @@ Card {
 
         Text {
             Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
             text: Theme.tracks(root.trackCount)
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontCaption

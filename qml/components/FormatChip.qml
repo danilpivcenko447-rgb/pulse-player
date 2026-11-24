@@ -56,28 +56,15 @@ Rectangle {
     implicitWidth: chipRow.implicitWidth + (compact ? 16 : 24)
     radius: Theme.radiusPill
 
-    // Подложка: деликатный акцентный оттенок для Hi-Res и Lossless
-    color: {
-        if (chipMouse.containsMouse) {
-            return isHiRes
-                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24)
-                : (isLossless ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16) : Theme.surfaceContainerHighest);
-        }
-        if (isHiRes) {
-            return Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.14);
-        }
-        if (isLossless) {
-            return Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.09);
-        }
-        return Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06);
-    }
+    // Подложка: нейтральное матовое стекло Liquid Glass (без окрашивания в цвет обложки)
+    color: chipMouse.containsMouse
+        ? Qt.rgba(255, 255, 255, 0.16)
+        : Qt.rgba(255, 255, 255, 0.08)
 
     border.width: 1
-    border.color: {
-        if (isHiRes) return Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45);
-        if (isLossless) return Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.28);
-        return Theme.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08);
-    }
+    border.color: chipMouse.containsMouse
+        ? Qt.rgba(255, 255, 255, 0.28)
+        : Qt.rgba(255, 255, 255, 0.14)
 
     scale: chipMouse.pressed ? 0.95 : (chipMouse.containsMouse ? 1.03 : 1.0)
     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
@@ -96,7 +83,7 @@ Rectangle {
             width: (name === "lossless" || name === "dolby_atmos") ? (root.compact ? 18 : 23) : (root.compact ? 12 : 14)
             height: (name === "lossless" || name === "dolby_atmos") ? (root.compact ? 10 : 13) : (root.compact ? 12 : 14)
             size: root.compact ? 12 : 14
-            color: (root.isHiRes || root.isLossless || root.isSpatial) ? Theme.primary : Theme.textSecondary
+            color: "#FFFFFF"
         }
 
         Text {
@@ -106,7 +93,7 @@ Rectangle {
             font.pixelSize: root.compact ? 10 : Theme.fontCaption
             font.bold: true
             font.letterSpacing: root.compact ? 0.3 : 0
-            color: root.isHiRes ? Theme.primary : (root.isLossless ? Theme.textPrimary : Theme.textSecondary)
+            color: chipMouse.containsMouse ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.88)
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }

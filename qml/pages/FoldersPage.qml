@@ -59,21 +59,50 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 4
-                    Text {
-                        text: model.path
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.textPrimary
-                        elide: Text.ElideMiddle
-                        Layout.fillWidth: true
+
+                        Text {
+                            text: model.path
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontBody
+                            color: pathHover.containsMouse ? Theme.primary : Theme.textPrimary
+                            elide: Text.ElideMiddle
+                            Layout.fillWidth: true
+                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                        }
+
+                        Text {
+                            text: (model.available ? qsTr("Доступна") : qsTr("Папка недоступна")) + " · " + Theme.tracks(model.trackCount)
+                            color: model.available ? Theme.textSecondary : Theme.primary
+                            font.pixelSize: Theme.fontCaption
+                        }
+
+                        MouseArea {
+                            id: pathHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: model.available ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                if (!model.available || !model.path) return;
+                                var p = model.path.replace(/\\/g, "/");
+                                if (!p.startsWith("file:///")) p = "file:///" + p;
+                                Qt.openUrlExternally(p);
+                            }
+                        }
                     }
 
-                    Text {
-                        text: (model.available ? qsTr("Доступна") : qsTr("Папка недоступна")) + " · " + Theme.tracks(model.trackCount)
-                        color: model.available ? Theme.textSecondary : Theme.primary
-                        font.pixelSize: Theme.fontCaption
+                    IconButton {
+                        iconName: "folder_open"
+                        iconSize: 20
+                        tooltipText: qsTr("Открыть папку в проводнике")
+                        enabled: model.available
+                        onClicked: {
+                            if (!model.path) return;
+                            var p = model.path.replace(/\\/g, "/");
+                            if (!p.startsWith("file:///")) p = "file:///" + p;
+                            Qt.openUrlExternally(p);
+                        }
                     }
-                    }
+
                     IconButton {
                         iconName: "refresh"
                         enabled: !scanner.isScanning && model.available

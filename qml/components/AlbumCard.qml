@@ -11,11 +11,25 @@ Card {
     property int trackCount: 0
     property int year: 0
     signal playClicked()
+    signal menuClicked(var sourceItem)
+    signal contextMenuRequested(real mouseX, real mouseY)
 
     interactive: true
     level: "container"
     implicitHeight: 220
     implicitWidth: 170
+
+    // Перехват правого клика мыши для вызова контекстного меню
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton) {
+                root.contextMenuRequested(mouse.x, mouse.y);
+            }
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -27,12 +41,12 @@ Card {
             Layout.preferredHeight: width
             radius: Theme.radiusLarge
             color: Theme.surfaceContainerHighest
-            // скругление через RoundedImage
 
             RoundedImage {
                 radius: Theme.radiusLarge
                 anchors.fill: parent
                 source: root.coverUrl
+                sourceSize: Qt.size(360, 360)
                 fillMode: Image.PreserveAspectCrop
                 visible: root.coverUrl !== ""
                 cache: true
@@ -44,6 +58,22 @@ Card {
                 size: 48
                 color: Theme.textTertiary
                 visible: root.coverUrl === ""
+            }
+
+            // Кнопка меню действий с альбомом на обложке при ховере
+            IconButton {
+                id: cardMenuBtn
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                variant: "tonal"
+                iconName: "more_horiz"
+                iconSize: 18
+                implicitWidth: 34
+                implicitHeight: 34
+                visible: root.hovered || cardMenuBtn.hovered
+                tooltipText: qsTr("Действия с альбомом")
+                onClicked: root.menuClicked(cardMenuBtn)
             }
 
             // Кнопка быстрого воспроизведения на обложке при ховере

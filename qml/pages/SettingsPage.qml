@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import MusicPlayer
 import "../components"
 
@@ -18,12 +19,18 @@ Item {
     required property var clearStatsConfirmDialog
     property var spatialManager: null
     property var integrationManager: null
+    property var taskbarManager: null
+    property var wasapiManager: null
+    property var vinylArtManager: null
 
     signal showToastRequested(string message)
+    signal recordNavStateRequested()
+    signal openSpotifyRequested()
 
     // Текущая выбранная категория настроек:
-    // 0: Оформление, 1: Звук и плеер, 2: Тексты, 3: Система и кэш, 4: Горячие клавиши
+    // 0: Оформление, 1: Звук и плеер, 2: Тексты, 3: Система и кэш, 4: Интеграции, 5: Горячие клавиши
     property int currentCategory: 0
+    onCurrentCategoryChanged: Qt.callLater(root.recordNavStateRequested)
 
     // Локальное свойство для отображения размера кэша обложек
     property string cacheSizeText: player ? player.getCoverCacheSizeFormatted() : "0 МБ"
@@ -290,6 +297,202 @@ Item {
                             id: personalAppearance
                             anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                             anchors.margins: 20
+                        }
+                    }
+
+                    // Карточка: Оформление винила и дисков (MusicBrainz / Cover Art Archive)
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: vinylCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: vinylCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 14
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                Rectangle {
+                                    width: 36
+                                    height: 36
+                                    radius: 10
+                                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "album"
+                                        size: 20
+                                        color: Theme.accent
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Оформление винила и дисков")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Автоматически находить и загружать сканы оригинальных наклеек винила (MusicBrainz / Cover Art Archive)")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Автозагрузка оформления винила и дисков")
+                                    checked: root.player ? root.player.autoDownloadVinylArt : true
+                                    onToggled: {
+                                        if (root.player) {
+                                            root.player.autoDownloadVinylArt = checked;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Theme.alpha(Theme.outlineVariant, 0.3)
+                            }
+
+                            // Блок управления сканом винила для текущего трека
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        text: qsTr("Скан винила для текущего трека:")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Rectangle {
+                                        radius: 4
+                                        color: (root.player && root.player.hasVinylLabel) ? Qt.rgba(0.2, 0.8, 0.4, 0.2) : Qt.rgba(Theme.textTertiary.r, Theme.textTertiary.g, Theme.textTertiary.b, 0.15)
+                                        implicitHeight: 22
+                                        implicitWidth: vinylStatusText.implicitWidth + 12
+
+                                        Text {
+                                            id: vinylStatusText
+                                            anchors.centerIn: parent
+                                            text: (root.player && root.player.hasVinylLabel) ? qsTr("Скан найден") : qsTr("Не найден (используется обложка)")
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: (root.player && root.player.hasVinylLabel) ? "#4CAF50" : Theme.textSecondary
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: (root.player && root.player.hasTrack)
+                                        ? ((root.player.artist ? root.player.artist + " — " : "") + (root.player.title || root.player.trackTitle || ""))
+                                        : qsTr("Трек не воспроизводится")
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    ExpressiveButton {
+                                        variant: "filled"
+                                        iconName: "add_photo_alternate"
+                                        text: qsTr("Выбрать скан вручную...")
+                                        enabled: !!(root.player && root.player.hasTrack)
+                                        onClicked: settingsVinylDialog.open()
+                                    }
+
+                                    ExpressiveButton {
+                                        variant: "tonal"
+                                        iconName: "search"
+                                        text: qsTr("Искать онлайн")
+                                        enabled: !!(root.player && root.player.hasTrack)
+                                        onClicked: {
+                                            if (root.player) {
+                                                root.player.searchVinylArt();
+                                                root.showToastRequested(qsTr("Запущен поиск скана винила онлайн..."));
+                                            }
+                                        }
+                                    }
+
+                                    ExpressiveButton {
+                                        variant: "tonal"
+                                        iconName: "delete"
+                                        text: qsTr("Сбросить скан")
+                                        visible: !!(root.player && root.player.hasVinylLabel)
+                                        onClicked: {
+                                            if (root.player) {
+                                                root.player.resetVinylArt();
+                                                root.showToastRequested(qsTr("Скан винила сброшен"));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Theme.alpha(Theme.outlineVariant, 0.3)
+                            }
+
+                            // Очистка кэша и подсказка
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Локальные файлы винила:")
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: Theme.textSecondary
+                                    }
+                                    Text {
+                                        text: qsTr("Плеер автоматически подхватывает файлы vinyl.png, label.png, disc.png или [имя_файла].vinyl.png, положенные в папку с аудиофайлом.")
+                                        font.pixelSize: 11
+                                        color: Theme.textTertiary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    text: qsTr("Очистить кэш винила")
+                                    onClicked: {
+                                        if (root.vinylArtManager) {
+                                            root.vinylArtManager.clearVinylCache();
+                                        } else if (root.player) {
+                                            root.player.clearVinylCache();
+                                        }
+                                        root.showToastRequested(qsTr("Кэш сканов винила очищен"));
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -576,7 +779,7 @@ Item {
                                         color: Theme.textSecondary
                                     }
 
-                                    Slider {
+                                    ExpressiveSlider {
                                         id: spatialIntensitySlider
                                         Layout.fillWidth: true
                                         from: 0.1
@@ -586,20 +789,6 @@ Item {
                                         onMoved: {
                                             if (spatialManager) {
                                                 spatialManager.setIntensity(value);
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            acceptedButtons: Qt.NoButton
-                                            onWheel: (wheel) => {
-                                                const step = 0.05;
-                                                const delta = wheel.angleDelta.y > 0 ? step : -step;
-                                                const newVal = Math.round(Math.max(spatialIntensitySlider.from, Math.min(spatialIntensitySlider.to, spatialIntensitySlider.value + delta)) * 100) / 100;
-                                                spatialIntensitySlider.value = newVal;
-                                                if (spatialManager) {
-                                                    spatialManager.setIntensity(newVal);
-                                                }
                                             }
                                         }
                                     }
@@ -716,7 +905,7 @@ Item {
                                     }
                                 }
 
-                                Slider {
+                                ExpressiveSlider {
                                     id: crossfadeSlider
                                     Layout.fillWidth: true
                                     from: 0
@@ -724,20 +913,6 @@ Item {
                                     stepSize: 1000
                                     value: player ? player.crossfadeMs : 0
                                     onMoved: if (player) player.crossfadeMs = Math.round(value / 1000) * 1000
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        acceptedButtons: Qt.NoButton
-                                        onWheel: (wheel) => {
-                                            const step = 1000;
-                                            const delta = wheel.angleDelta.y > 0 ? step : -step;
-                                            const newVal = Math.max(crossfadeSlider.from, Math.min(crossfadeSlider.to, crossfadeSlider.value + delta));
-                                            crossfadeSlider.value = newVal;
-                                            if (player) {
-                                                player.crossfadeMs = newVal;
-                                            }
-                                        }
-                                    }
                                 }
                             }
 
@@ -871,7 +1046,7 @@ Item {
                                     }
                                 }
 
-                                Slider {
+                                ExpressiveSlider {
                                     id: speedSlider
                                     Layout.fillWidth: true
                                     from: 0.5
@@ -879,20 +1054,6 @@ Item {
                                     stepSize: 0.05
                                     value: player ? player.playbackRate : 1.0
                                     onMoved: if (player) player.playbackRate = Math.round(value * 100) / 100
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        acceptedButtons: Qt.NoButton
-                                        onWheel: (wheel) => {
-                                            const step = 0.05;
-                                            const delta = wheel.angleDelta.y > 0 ? step : -step;
-                                            const newVal = Math.round(Math.max(speedSlider.from, Math.min(speedSlider.to, speedSlider.value + delta)) * 100) / 100;
-                                            speedSlider.value = newVal;
-                                            if (player) {
-                                                player.playbackRate = newVal;
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1100,18 +1261,24 @@ Item {
                                     spacing: 2
 
                                     Text {
-                                        text: qsTr("Локальная генерация Whisper")
+                                        text: qsTr("Автогенерация караоке через Whisper")
                                         font.pixelSize: Theme.fontBody
                                         font.bold: true
                                         color: Theme.textPrimary
                                     }
                                     Text {
-                                        text: qsTr("Для треков без текстов доступно локальное распознавание слов через встроенную нейросеть Whisper на вашем ПК")
+                                        text: qsTr("Автоматически создавать караоке с пословной синхронизацией (.lrc), если оно не найдено в сети")
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.textSecondary
                                         wrapMode: Text.WordWrap
                                         Layout.fillWidth: true
                                     }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Автогенерация караоке через Whisper")
+                                    checked: lyricsManager.autoGenerateLyrics
+                                    onToggled: lyricsManager.autoGenerateLyrics = checked
                                 }
                             }
                         }
@@ -1200,6 +1367,36 @@ Item {
                                     Accessible.name: qsTr("Сворачивать в трей при закрытии")
                                     checked: player ? player.closeToTray : true
                                     onToggled: if (player) player.closeToTray = checked
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Кнопки управления в панели задач Windows")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        text: qsTr("Стрелки перемотки, воспроизведение/пауза и индикатор прогресса в миниатюре превью на панели задач")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                Switch {
+                                    Accessible.name: qsTr("Кнопки управления в панели задач Windows")
+                                    checked: taskbarManager ? taskbarManager.enabled : true
+                                    onToggled: if (taskbarManager) taskbarManager.enabled = checked
                                 }
                             }
                         }
@@ -1373,6 +1570,82 @@ Item {
                         visible: root.currentCategory === 4
                         opacity: visible ? 1.0 : 0.0
                         Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+                        // ИНФОРМАЦИЯ О SPOTIFY
+                        Card {
+                            Layout.fillWidth: true
+                            implicitHeight: spotifyInfoRow.implicitHeight + 32
+                            level: "high"
+
+                            RowLayout {
+                                id: spotifyInfoRow
+                                anchors.fill: parent
+                                anchors.margins: 16
+                                spacing: 14
+
+                                Rectangle {
+                                    width: 40
+                                    height: 40
+                                    radius: 12
+                                    color: Qt.rgba(29/255, 185/255, 84/255, 0.18)
+
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: "spotify"
+                                        size: 22
+                                        color: "#1DB954"
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 3
+
+                                    RowLayout {
+                                        spacing: 8
+                                        Text {
+                                            text: qsTr("Spotify")
+                                            font.pixelSize: Theme.fontSizeBody
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+
+                                        Rectangle {
+                                            radius: 6
+                                            color: SpotifyManager.isConnected
+                                                ? Qt.rgba(29/255, 185/255, 84/255, 0.2)
+                                                : Qt.rgba(1, 1, 1, 0.08)
+                                            implicitWidth: spotStatusLabel.implicitWidth + 12
+                                            implicitHeight: 22
+
+                                            Text {
+                                                id: spotStatusLabel
+                                                anchors.centerIn: parent
+                                                text: SpotifyManager.isConnected ? qsTr("Подключено") : qsTr("Не подключено")
+                                                font.pixelSize: 11
+                                                font.weight: Font.Medium
+                                                color: SpotifyManager.isConnected ? "#1DB954" : Theme.textTertiary
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: qsTr("Spotify вынесен в отдельный раздел в главном боковом меню. Поиск музыки, любимые треки, рекомендации и настройки аккаунта находятся во вкладке «Spotify».")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                ExpressiveButton {
+                                    text: qsTr("Открыть раздел")
+                                    iconName: "arrow_forward"
+                                    variant: "tonal"
+                                    onClicked: root.openSpotifyRequested()
+                                }
+                            }
+                        }
 
                         // КАРТОЧКА DISCORD RICH PRESENCE
                         Card {
@@ -2048,7 +2321,25 @@ Item {
     AudioOutputPicker {
         id: settingsOutputPicker
         player: root.player
+        wasapiManager: root.wasapiManager
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
+    }
+
+    FileDialog {
+        id: settingsVinylDialog
+        title: qsTr("Выберите скан наклейки или диска")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Файлы изображений (*.png *.jpg *.jpeg *.webp)"), qsTr("Все файлы (*.*)")]
+        onAccepted: {
+            if (root.player && selectedFile) {
+                const ok = root.player.setCustomVinylArt(selectedFile);
+                if (ok) {
+                    root.showToastRequested(qsTr("Скан винила успешно сохранён и применён"));
+                } else {
+                    root.showToastRequested(qsTr("Не удалось загрузить выбранное изображение"));
+                }
+            }
+        }
     }
 }

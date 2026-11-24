@@ -9,6 +9,7 @@ GlassSurface {
     property var player
     property var eqManager
     property var spatialManager: null
+    property var wasapiManager: null
     property bool queueDrawerOpen: false
     property bool isAlwaysOnTop: false
     property bool focusMode: false
@@ -23,39 +24,64 @@ GlassSurface {
     signal toggleAlwaysOnTop()
     signal openTrackProperties()
     signal openTagEditor()
+    signal addCurrentTrackToPlaylist()
+    signal toggleFloatingLyrics()
+    property bool floatingLyricsActive: false
+    property bool coverHidden: false
 
-    implicitHeight: 104
+    implicitHeight: 96
     radius: Theme.radiusCard
-    elevationShadow: true
-    dynamicTint: (root.player && root.player.hasTrack) ? Theme.primary : "transparent"
-    // В темной теме держим поверхность глубокой и темной с тонким контуром
+    elevationShadow: false
+    dynamicTint: "transparent"
     surfaceColor: Theme.surfaceContainerLow
-    border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.08)
+    border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.10)
     border.width: 1
-    clip: false
+    clip: true
 
-    // Тонкая линия прогресса сверху панели
+    function getCoverGlobalRect(targetItem) {
+        if (!targetItem || !bottomBarCoverItem) return Qt.rect(36, height - 70, 46, 46);
+        var p = bottomBarCoverItem.mapToItem(targetItem, 0, 0);
+        var w = bottomBarCoverItem.width > 0 ? bottomBarCoverItem.width : 46;
+        var h = bottomBarCoverItem.height > 0 ? bottomBarCoverItem.height : 46;
+        return Qt.rect(p.x, p.y, w, h);
+    }
+
+
+
+    // Тонкая линия прогресса сверху панели с таймкодами по краям (как в PixelPlayer)
     Item {
         id: progressBarContainer
         anchors.top: parent.top
+        anchors.topMargin: 8
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: 16
-        anchors.rightMargin: 16
-        height: 22
+        anchors.leftMargin: 20
+        anchors.rightMargin: 20
+        height: 18
         z: 10
 
         Text {
-            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+            id: positionTextItem
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
             text: root.player ? root.player.positionText : "00:00"
-            color: Theme.textSecondary; font.pixelSize: 10; font.family: Theme.fontFamily
+            color: Qt.rgba(255, 255, 255, 0.72)
+            font.pixelSize: 11
+            font.family: Theme.fontFamily
+            font.weight: Font.Medium
         }
+
         Text {
-            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            id: durationTextItem
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
             text: root.player ? root.player.durationText : "00:00"
-            color: Theme.textSecondary; font.pixelSize: 10; font.family: Theme.fontFamily
+            color: Qt.rgba(255, 255, 255, 0.72)
+            font.pixelSize: 11
+            font.family: Theme.fontFamily
+            font.weight: Font.Medium
         }
-        // Таймер троттлинга перемотки
+
         Timer {
             id: seekThrottleTimer
             interval: 70
@@ -70,7 +96,7 @@ GlassSurface {
         // Всплывающая подсказка с временем при наведении
         Rectangle {
             id: hoverTooltip
-            visible: progressMouseArea.containsMouse && !positionSlider.pressed && root.player && root.player.hasTrack && root.player.duration > 0
+            visible: progressHoverHandler.hovered && !positionSlider.pressed && root.player && root.player.hasTrack && root.player.duration > 0
             z: 30
             width: hoverTimeText.implicitWidth + 12
             height: 22
@@ -82,7 +108,7 @@ GlassSurface {
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
 
             x: {
-                var rawX = progressMouseArea.mouseX - width / 2;
+                var rawX = positionSlider.x + progressHoverHandler.point.position.x - width / 2;
                 return Math.max(0, Math.min(progressBarContainer.width - width, rawX));
             }
             y: -24
@@ -91,8 +117,8 @@ GlassSurface {
                 id: hoverTimeText
                 anchors.centerIn: parent
                 text: {
-                    if (!root.player || root.player.duration <= 0 || progressBarContainer.width <= 0) return "";
-                    var ratio = Math.max(0, Math.min(1.0, progressMouseArea.mouseX / progressBarContainer.width));
+                    if (!root.player || root.player.duration <= 0 || positionSlider.availableWidth <= 0) return "";
+                    var ratio = Math.max(0, Math.min(1.0, (progressHoverHandler.point.position.x - positionSlider.leftPadding) / positionSlider.availableWidth));
                     return root.player.formatTime(ratio * root.player.duration);
                 }
                 font.family: Theme.fontFamily
@@ -108,7 +134,6 @@ GlassSurface {
             anchors.fill: parent
             anchors.leftMargin: 46
             anchors.rightMargin: 46
-            anchors.topMargin: 4
             from: 0
             to: (root.player && root.player.duration > 0) ? root.player.duration : 1
             enabled: root.player && root.player.hasTrack && root.player.duration > 0
@@ -132,12 +157,13 @@ GlassSurface {
                 }
             }
 
-            MouseArea {
-                id: progressMouseArea
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.NoButton
+            HoverHandler {
+                id: progressHoverHandler
                 cursorShape: Qt.PointingHandCursor
+            }
+
+            WheelHandler {
+                target: positionSlider
                 onWheel: (wheel) => {
                     if (!root.player || root.player.duration <= 0) return;
                     const step = 5000;
@@ -151,25 +177,29 @@ GlassSurface {
                 id: progressTrackBg
                 anchors.centerIn: parent
                 width: parent.availableWidth
-                height: (positionSlider.hovered || positionSlider.pressed) ? 6 : 3
+                height: (positionSlider.hovered || positionSlider.pressed) ? 6 : 4
                 radius: height / 2
-                color: Theme.surfaceContainerHighest
+                color: Qt.rgba(255, 255, 255, 0.13)
+                border.color: Qt.rgba(255, 255, 255, 0.10)
+                border.width: 1
+                clip: false
 
                 Behavior on height { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-                // Подсветка прогресса при наведении
+                // Подсветка прогресса при наведении (hover preview)
                 Rectangle {
-                    visible: positionSlider.hovered && !positionSlider.pressed && progressMouseArea.mouseX > 0
+                    visible: positionSlider.hovered && !positionSlider.pressed && progressHoverHandler.point.position.x > 0
                     x: 0
                     y: 0
-                    width: Math.min(progressTrackBg.width, Math.max(0, progressMouseArea.mouseX))
+                    width: Math.min(progressTrackBg.width, Math.max(0, progressHoverHandler.point.position.x))
                     height: parent.height
                     radius: parent.radius
-                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
+                    color: Qt.rgba(255, 255, 255, 0.20)
                 }
 
-                // Сыгранное время
+                // Заполненная часть (нейтральный прозрачный / белый стиль, без цвета обложки и без полос)
                 Rectangle {
+                    id: playedBar
                     readonly property real safeDur: (root.player && root.player.duration > 0) ? root.player.duration : 0
                     readonly property real safeRatio: (safeDur > 0 && root.player)
                         ? Math.max(0.0, Math.min(1.0, root.player.position / safeDur))
@@ -178,7 +208,7 @@ GlassSurface {
                     width: Math.min(parent.width, Math.max(0, (positionSlider.pressed ? positionSlider.visualPosition : safeRatio) * parent.width))
                     height: parent.height
                     radius: parent.radius
-                    color: Theme.primary
+                    color: Qt.rgba(255, 255, 255, 0.92)
 
                     Behavior on width {
                         enabled: !positionSlider.pressed && root.player && root.player.isPlaying
@@ -187,6 +217,7 @@ GlassSurface {
                 }
             }
 
+            // Бегунок (чистый белый, без цвета обложки и без полос-бликов)
             handle: Rectangle {
                 readonly property real safeDur: (root.player && root.player.duration > 0) ? root.player.duration : 0
                 readonly property real safeRatio: (safeDur > 0 && root.player)
@@ -196,10 +227,10 @@ GlassSurface {
 
                 x: positionSlider.leftPadding + ratio * (positionSlider.availableWidth - width)
                 y: positionSlider.topPadding + positionSlider.availableHeight / 2 - height / 2
-                width: positionSlider.pressed ? 14 : (positionSlider.hovered ? 12 : 0)
+                width: positionSlider.pressed ? 13 : (positionSlider.hovered ? 11 : 0)
                 height: width
                 radius: width / 2
-                color: Theme.primary
+                color: "#FFFFFF"
                 visible: width > 0
 
                 Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
@@ -210,28 +241,35 @@ GlassSurface {
     // Содержимое нижней панели: 3 зоны
     RowLayout {
         anchors.fill: parent
-        anchors.topMargin: 24
-        anchors.leftMargin: 16
-        anchors.rightMargin: 16
+        anchors.topMargin: 26
+        anchors.leftMargin: 20
+        anchors.rightMargin: 20
         anchors.bottomMargin: 8
         spacing: 12
 
         // ================== ЛЕВАЯ ЗОНА: Обложка + Название + Лайк ==================
         RowLayout {
-            Layout.preferredWidth: 330
+            Layout.preferredWidth: 320
             Layout.fillWidth: false
             spacing: 12
 
             // Кликабельная обложка с индикатором
             Item {
-                implicitWidth: 48
-                implicitHeight: 48
+                id: bottomBarCoverItem
+                implicitWidth: 46
+                implicitHeight: 46
+                Layout.preferredWidth: 46
+                Layout.preferredHeight: 46
+
+                // Во время переходов и раскрытия «Сейчас играет» обложка скрывается,
+                // уступая место плавной летящей hero-обложке, и появляется только при посадке на место
+                opacity: root.coverHidden ? 0.0 : 1.0
 
                 // Мягкое неоновое свечение за обложкой текущего трека
                 Rectangle {
                     anchors.centerIn: parent
-                    width: parent.width + 8
-                    height: parent.height + 8
+                    width: parent.width + 6
+                    height: parent.height + 6
                     radius: Theme.radiusMedium + 2
                     color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
                     visible: root.player && root.player.isPlaying && root.player.hasCover
@@ -244,12 +282,13 @@ GlassSurface {
                     anchors.fill: parent
                     radius: Theme.radiusMedium
                     color: Theme.surfaceContainerHigh
-                    clip: true
 
-                    Image {
+                    RoundedImage {
                         anchors.fill: parent
+                        radius: Theme.radiusMedium
                         source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
-                        visible: root.player && root.player.hasCover && status === Image.Ready
+                        sourceSize: Qt.size(120, 120)
+                        visible: !!(root.player && (root.player.hasCover || (root.player.coverArtUrl && root.player.coverArtUrl.length > 0)))
                         fillMode: Image.PreserveAspectCrop
                         smooth: true
                         mipmap: true
@@ -260,12 +299,12 @@ GlassSurface {
                         name: "music_note"
                         size: 24
                         color: Theme.textTertiary
-                        visible: !root.player || !root.player.hasCover
+                        visible: !root.player || (!root.player.hasCover && (!root.player.coverArtUrl || root.player.coverArtUrl.length === 0))
                     }
 
-                    // Оверлей стрелки при наведении
                     Rectangle {
                         anchors.fill: parent
+                        radius: Theme.radiusMedium
                         color: Qt.rgba(0, 0, 0, 0.45)
                         opacity: coverMouse.containsMouse ? 1.0 : 0.0
                         Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
@@ -284,6 +323,9 @@ GlassSurface {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Открыть экран Сейчас играет")
+                    Accessible.onPressAction: root.openNowPlaying()
                     onClicked: root.openNowPlaying()
                 }
             }
@@ -291,7 +333,7 @@ GlassSurface {
             // Название и исполнитель + плашка качества (клик открывает Now Playing)
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 3
+                spacing: 2
 
                 Text {
                     id: titleText
@@ -299,7 +341,7 @@ GlassSurface {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontBody
                     font.bold: true
-                    color: titleMouse.containsMouse ? Theme.primary : Theme.textPrimary
+                    color: titleMouse.containsMouse ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.90)
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -335,7 +377,7 @@ GlassSurface {
                         }
                     }
 
-                    // Информационная плашка формата/качества аудио (Audio Specs Chip)
+                    // Информационная плашка формата/качества аудио
                     FormatChip {
                         id: audioSpecsChip
                         compact: true
@@ -348,65 +390,73 @@ GlassSurface {
                 }
             }
 
-            // Кнопка Лайк
-            IconButton {
+            // Кнопка Лайк с тактильной анимацией Heart Burst
+            HeartBurstButton {
                 id: likeBtn
                 visible: root.player && root.player.hasTrack
-                implicitWidth: 36
-                implicitHeight: 36
+                buttonSize: 36
                 iconSize: 20
-                iconName: (root.player && root.player.currentTrackRating === 1) ? "favorite" : "favorite_border"
-                iconColor: (root.player && root.player.currentTrackRating === 1) ? Theme.primary : Theme.textSecondary
-                tooltipText: (root.player && root.player.currentTrackRating === 1) ? qsTr("Удалить из избранного (Ctrl+F)") : qsTr("В избранное (Ctrl+F)")
-                onClicked: if (root.player) root.player.toggleLike()
+                isFavorite: {
+                    var _sync = SpotifyManager.likedTracks;
+                    return !!(root.player && (
+                        root.player.currentTrackRating === 1 ||
+                        SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)
+                    ));
+                }
+                activeColor: Theme.primary
+                onClicked: {
+                    if (!root.player) return;
+                    var wasLiked = (root.player.currentTrackRating === 1) ||
+                                   SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
+                    root.player.setRating(wasLiked ? 0 : 1);
+                    SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+                }
             }
         }
 
-        // Распорка
+        // Левая распорка для центрирования
         Item { Layout.fillWidth: true }
 
         // ================== ЦЕНТРАЛЬНАЯ ЗОНА: Элементы управления ==================
         RowLayout {
-            spacing: 10
+            spacing: 12
             Layout.alignment: Qt.AlignHCenter
 
-            // Случайный порядок
+            // Shuffle — круглая кнопка (акцентная при вкл, темная при выкл)
             IconButton {
                 id: shuffleBtn
                 implicitWidth: 38
                 implicitHeight: 38
-                iconSize: 20
+                iconSize: 18
                 iconName: "shuffle"
+                variant: "circle"
                 checked: root.player && root.player.shuffle
                 tooltipText: (root.player && root.player.shuffle) ? qsTr("Случайный порядок: ВКЛ (Ctrl+S)") : qsTr("Случайный порядок: ВЫКЛ (Ctrl+S)")
                 onClicked: if (root.player) root.player.toggleShuffle()
             }
 
-            // Предыдущий трек
+            // Предыдущий трек — плоская чистая иконка без круглого фона
             IconButton {
                 id: prevBtn
                 enabled: root.player && root.player.hasTrack
-                implicitWidth: 38
-                implicitHeight: 38
+                implicitWidth: 34
+                implicitHeight: 34
                 iconSize: 22
                 iconName: "skip_previous"
+                variant: "standard"
                 tooltipText: qsTr("Предыдущий трек (Ctrl+Left)")
                 onClicked: if (root.player) root.player.playPrevious()
             }
 
-            // Большая центральная кнопка Play / Pause
+            // Большая центральная кнопка Play / Pause — чистая белая круглая кнопка (Apple / Spotify)
             Button {
                 id: playPauseBtn
                 Accessible.name: root.player && root.player.isPlaying ? qsTr("Пауза") : qsTr("Воспроизвести")
                 enabled: root.player && (root.player.hasTrack || root.player.queueCount > 0)
-                implicitWidth: 52
-                implicitHeight: 52
+                implicitWidth: 54
+                implicitHeight: 54
                 padding: 0
-                topPadding: 0
-                bottomPadding: 0
-                leftPadding: 0
-                rightPadding: 0
-                scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
+                scale: pressed ? 0.93 : (hovered ? 1.05 : 1.0)
                 Behavior on scale {
                     NumberAnimation {
                         duration: Theme.animFast
@@ -424,48 +474,41 @@ GlassSurface {
                     Icon {
                         anchors.centerIn: parent
                         name: (root.player && root.player.isPlaying) ? "pause" : "play_arrow"
-                        size: 28
-                        color: Theme.primaryText
+                        size: 26
+                        color: "#111114"
                     }
                 }
 
                 background: Rectangle {
-                    radius: 26
-                    color: playPauseBtn.hovered ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
+                    radius: width / 2
+                    color: playPauseBtn.pressed
+                        ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
+                        : (playPauseBtn.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF")
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-                    // Верхний оптический блик кнопки
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.topMargin: 1
-                        width: parent.width * 0.72
-                        height: 1.5
-                        radius: 1
-                        color: Qt.rgba(1, 1, 1, 0.40)
-                    }
                 }
             }
 
-            // Следующий трек
+            // Следующий трек — плоская чистая иконка без круглого фона
             IconButton {
                 id: nextBtn
                 enabled: root.player && root.player.hasTrack
-                implicitWidth: 38
-                implicitHeight: 38
+                implicitWidth: 34
+                implicitHeight: 34
                 iconSize: 22
                 iconName: "skip_next"
+                variant: "standard"
                 tooltipText: qsTr("Следующий трек (Ctrl+Right)")
                 onClicked: if (root.player) root.player.playNext()
             }
 
-            // Повтор
+            // Repeat — круглая кнопка
             IconButton {
                 id: repeatBtn
                 implicitWidth: 38
                 implicitHeight: 38
-                iconSize: 20
+                iconSize: 18
                 iconName: (root.player && root.player.repeatMode === 2) ? "repeat_one" : "repeat"
+                variant: "circle"
                 checked: root.player && root.player.repeatMode > 0
                 tooltipText: {
                     if (!root.player) return "";
@@ -479,10 +522,89 @@ GlassSurface {
                     }
                 }
             }
+
+            // Скорость воспроизведения — прозрачная стеклянная плашка справа от repeat
+            Item {
+                id: speedChip
+                implicitWidth: 54
+                implicitHeight: 30
+                Layout.alignment: Qt.AlignVCenter
+
+                scale: speedMouse.pressed ? 0.94 : (speedMouse.containsMouse ? 1.04 : 1.0)
+                Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: speedMouse.pressed
+                        ? Qt.rgba(255, 255, 255, 0.05)
+                        : (speedMouse.containsMouse ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.08))
+                    border.color: Qt.rgba(255, 255, 255, speedMouse.containsMouse ? 0.24 : 0.12)
+                    border.width: 1
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: Number(root.player ? root.player.playbackRate : 1.0).toFixed(2) + "×"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontCaption
+                    font.bold: true
+                    color: "#FFFFFF"
+                }
+
+                MouseArea {
+                    id: speedMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (root.player) root.player.cyclePlaybackRate()
+                }
+
+                ExpressiveToolTip {
+                    visible: speedMouse.containsMouse && !speedMouse.pressed
+                    text: qsTr("Скорость воспроизведения (клик для изменения)")
+                }
+            }
         }
 
-        // Распорка
-        Item { Layout.fillWidth: true }
+        // Правая распорка с аккуратным мини-визуализатором звука
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            Item {
+                anchors.centerIn: parent
+                visible: !!(root.player && root.player.hasTrack)
+                implicitWidth: waveformVisualizer.implicitWidth + 16
+                implicitHeight: 28
+
+                WaveformBars {
+                    id: waveformVisualizer
+                    anchors.centerIn: parent
+                    barCount: 12
+                    barWidth: 3
+                    barSpacing: 2
+                    maxHeight: 18
+                    playing: !!(root.player && root.player.isPlaying)
+                    barColor: Theme.primary
+                    opacity: (root.player && root.player.isPlaying) ? 0.85 : 0.25
+                    Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+                }
+
+                MouseArea {
+                    id: waveformMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.openEqualizer()
+                }
+
+                ExpressiveToolTip {
+                    visible: waveformMouse.containsMouse
+                    text: qsTr("Живой визуализатор (клик — эквалайзер)")
+                }
+            }
+        }
 
         // ================== ПРАВАЯ ЗОНА: Громкость, Очередь, Текст, Меню ==================
         RowLayout {
@@ -525,10 +647,12 @@ GlassSurface {
 
                 onMoved: if (root.player) root.player.setVolume(Math.round(value * 50) / 50)
 
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.NoButton
+                HoverHandler {
                     cursorShape: Qt.PointingHandCursor
+                }
+
+                WheelHandler {
+                    target: volumeSlider
                     onWheel: (wheel) => {
                         var delta = wheel.angleDelta.y > 0 ? 0.02 : -0.02;
                         if (root.player) {
@@ -542,9 +666,9 @@ GlassSurface {
                     x: volumeSlider.leftPadding
                     y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
                     width: volumeSlider.availableWidth
-                    height: (volumeSlider.hovered || volumeSlider.pressed) ? 6 : 4
+                    height: (volumeSlider.hovered || volumeSlider.pressed) ? 5.5 : 3.5
                     radius: height / 2
-                    color: Theme.surfaceContainerHighest
+                    color: Qt.rgba(255, 255, 255, 0.14)
 
                     Behavior on height { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
@@ -552,17 +676,17 @@ GlassSurface {
                         width: Math.min(parent.width, Math.max(0, volumeSlider.visualPosition * parent.width))
                         height: parent.height
                         radius: parent.radius
-                        color: Theme.primary
+                        color: Qt.rgba(255, 255, 255, 0.88)
                     }
                 }
 
                 handle: Rectangle {
                     x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
                     y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
-                    width: volumeSlider.pressed ? 14 : (volumeSlider.hovered ? 12 : 8)
+                    width: volumeSlider.pressed ? 13 : (volumeSlider.hovered ? 11 : 9)
                     height: width
                     radius: width / 2
-                    color: Theme.primary
+                    color: "#FFFFFF"
                     visible: true
 
                     Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
@@ -576,7 +700,7 @@ GlassSurface {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
                 font.bold: true
-                color: (volumeSlider.hovered || volumeSlider.pressed) ? Theme.primary : Theme.textSecondary
+                color: (volumeSlider.hovered || volumeSlider.pressed) ? "#FFFFFF" : Theme.textSecondary
                 Layout.preferredWidth: 34
                 horizontalAlignment: Text.AlignRight
                 Layout.alignment: Qt.AlignVCenter
@@ -634,6 +758,15 @@ GlassSurface {
                     x: -width + moreMenuBtn.width
 
                     MenuItem {
+                        text: qsTr("Добавить в плейлист...")
+                        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/playlist_add.svg"
+                        enabled: !!(root.player && root.player.hasTrack)
+                        onTriggered: root.addCurrentTrackToPlaylist()
+                    }
+
+                    MenuSeparator {}
+
+                    MenuItem {
                         text: qsTr("Эквалайзер")
                         icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/equalizer.svg"
                         onTriggered: root.openEqualizer()
@@ -671,6 +804,12 @@ GlassSurface {
                         text: root.isAlwaysOnTop ? qsTr("Поверх всех окон: ВКЛ") : qsTr("Поверх всех окон: ВЫКЛ")
                         icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/check.svg"
                         onTriggered: root.toggleAlwaysOnTop()
+                    }
+
+                    MenuItem {
+                        text: root.floatingLyricsActive ? qsTr("Плавающий текст на рабочем столе: ВКЛ") : qsTr("Плавающий текст на рабочем столе: ВЫКЛ")
+                        icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/lyrics.svg"
+                        onTriggered: root.toggleFloatingLyrics()
                     }
 
                     MenuItem {
@@ -717,6 +856,7 @@ GlassSurface {
     AudioOutputPicker {
         id: outputPicker
         player: root.player
+        wasapiManager: root.wasapiManager
         x: Math.min(parent.width - width - 16, Math.max(16, outputDeviceBtn.x - width / 2))
         y: -height - 12
     }

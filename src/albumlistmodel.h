@@ -26,6 +26,11 @@ public:
     };
     Q_ENUM(AlbumRoles)
 
+    enum class ViewMode {
+        All,
+        Artist
+    };
+
     explicit AlbumListModel(QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
@@ -37,7 +42,14 @@ public:
     void setFilterText(const QString &filter);
 
     Q_INVOKABLE void reload();
+    Q_INVOKABLE void showAllAlbums();
+    Q_INVOKABLE void showArtistAlbums(int artistId);
     Q_INVOKABLE QVariantMap get(int index) const;
+    Q_INVOKABLE QVariantMap getById(int albumId) const;
+    Q_INVOKABLE QVariantMap getAlbumByName(const QString &albumTitle, const QString &artistName = QString()) const;
+    Q_INVOKABLE QVariantMap getAlbumByTrackId(int trackId) const;
+    Q_INVOKABLE QVariantList getTracksForAlbum(int albumId) const;
+    Q_INVOKABLE bool deleteAlbum(int albumId, bool deleteFiles = false);
 
 signals:
     void countChanged();
@@ -49,7 +61,10 @@ private slots:
 private:
     void applyFilter();
 
+    ViewMode m_mode{ViewMode::All};
+    int m_artistId{-1};
     QList<AlbumRecord> m_allAlbums;
     QList<AlbumRecord> m_filteredAlbums;
     QString m_filterText;
+    bool m_ignoreNextDatabaseUpdate{false};
 };

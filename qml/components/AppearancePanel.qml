@@ -152,59 +152,77 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         visible: Theme.liquidGlass
-        Text { text: qsTr("Прозрачность стекла"); color: Theme.textPrimary; font.pixelSize: Theme.fontBody; Layout.fillWidth: true }
-        Slider {
+        spacing: 12
+
+        Text {
+            text: qsTr("Прозрачность стекла")
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontBody
+            Layout.fillWidth: true
+        }
+
+        ExpressiveSlider {
             id: glassOpacitySlider
             Layout.preferredWidth: Math.min(210, root.width * 0.35)
-            from: 0.55; to: 0.95; value: AppearanceSettings.glassOpacity; stepSize: 0.01
+            from: 0.60
+            to: 0.98
+            value: AppearanceSettings.glassOpacity
+            stepSize: 0.01
             Accessible.name: qsTr("Плотность стеклянных панелей")
             onMoved: AppearanceSettings.glassOpacity = Math.round(value * 100) / 100
+        }
 
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.NoButton
-                onWheel: (wheel) => {
-                    const step = 0.02;
-                    const delta = wheel.angleDelta.y > 0 ? step : -step;
-                    const newVal = Math.round(Math.max(glassOpacitySlider.from, Math.min(glassOpacitySlider.to, glassOpacitySlider.value + delta)) * 100) / 100;
-                    glassOpacitySlider.value = newVal;
-                    AppearanceSettings.glassOpacity = newVal;
-                }
-            }
+        Text {
+            text: Math.round(AppearanceSettings.glassOpacity * 100) + "%"
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontCaption
+            font.bold: true
+            color: Theme.textSecondary
+            Layout.preferredWidth: 38
+            horizontalAlignment: Text.AlignRight
         }
     }
     RowLayout {
         Layout.fillWidth: true
         Text { text: qsTr("Плавные анимации"); color: Theme.textPrimary; font.pixelSize: Theme.fontBody; Layout.fillWidth: true }
-        Switch { checked: AppearanceSettings.animationsEnabled; Accessible.name: qsTr("Плавные анимации"); onToggled: AppearanceSettings.animationsEnabled = checked }
+        ExpressiveSwitch { checked: AppearanceSettings.animationsEnabled; Accessible.name: qsTr("Плавные анимации"); onToggled: AppearanceSettings.animationsEnabled = checked }
     }
     RowLayout {
         Layout.fillWidth: true
         Text { text: qsTr("Движение фонового света"); color: Theme.textPrimary; font.pixelSize: Theme.fontBody; Layout.fillWidth: true }
-        Switch { checked: AppearanceSettings.ambientMotion; enabled: AppearanceSettings.animationsEnabled; Accessible.name: qsTr("Движение фонового света"); onToggled: AppearanceSettings.ambientMotion = checked }
+        ExpressiveSwitch { checked: AppearanceSettings.ambientMotion; enabled: AppearanceSettings.animationsEnabled; Accessible.name: qsTr("Движение фонового света"); onToggled: AppearanceSettings.ambientMotion = checked }
     }
     RowLayout {
         Layout.fillWidth: true
-        Text { text: qsTr("Темп анимаций"); color: Theme.textPrimary; font.pixelSize: Theme.fontBody; Layout.fillWidth: true }
-        Slider {
+        spacing: 12
+
+        Text {
+            text: qsTr("Темп анимаций")
+            color: Theme.textPrimary
+            font.pixelSize: Theme.fontBody
+            Layout.fillWidth: true
+        }
+
+        ExpressiveSlider {
             id: animSpeedSlider
             Layout.preferredWidth: Math.min(210, root.width * 0.35)
-            from: 0.5; to: 1.5; value: AppearanceSettings.animationSpeed; stepSize: 0.1
+            from: 0.5
+            to: 1.5
+            value: AppearanceSettings.animationSpeed
+            stepSize: 0.1
             enabled: AppearanceSettings.animationsEnabled
             Accessible.name: qsTr("Темп анимаций")
             onMoved: AppearanceSettings.animationSpeed = Math.round(value * 10) / 10
+        }
 
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.NoButton
-                onWheel: (wheel) => {
-                    const step = 0.1;
-                    const delta = wheel.angleDelta.y > 0 ? step : -step;
-                    const newVal = Math.round(Math.max(animSpeedSlider.from, Math.min(animSpeedSlider.to, animSpeedSlider.value + delta)) * 10) / 10;
-                    animSpeedSlider.value = newVal;
-                    AppearanceSettings.animationSpeed = newVal;
-                }
-            }
+        Text {
+            text: AppearanceSettings.animationSpeed.toFixed(1) + "x"
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontCaption
+            font.bold: true
+            color: Theme.textSecondary
+            Layout.preferredWidth: 38
+            horizontalAlignment: Text.AlignRight
         }
     }
     ExpressiveButton {

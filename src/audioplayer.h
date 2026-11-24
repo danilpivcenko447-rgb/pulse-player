@@ -10,12 +10,19 @@
 #include <functional>
 #include <QtQml/qqmlregistration.h>
 #include "playbackqueue.h"
+#include "audioequalizerdsp.h"
+#include <memory>
+#include <QMutex>
+#include <QAudioFormat>
 
 class QMediaPlayer;
 class QAudioOutput;
 class QMediaDevices;
 class QAudioDevice;
 class SilenceDetector;
+class QAudioBufferOutput;
+class QAudioSink;
+class QAudioBuffer;
 
 /**
  * @brief Класс управления воспроизведением аудио через QtMultimedia
@@ -41,6 +48,7 @@ class AudioPlayer : public QObject
     Q_PROPERTY(bool shuffle READ isShuffle WRITE setShuffle NOTIFY shuffleChanged)
     Q_PROPERTY(int repeatMode READ repeatMode WRITE setRepeatMode NOTIFY repeatModeChanged)
     Q_PROPERTY(QString currentFilePath READ currentFilePath NOTIFY currentFilePathChanged)
+    Q_PROPERTY(bool isOnline READ isOnline NOTIFY currentFilePathChanged)
     Q_PROPERTY(int queueIndex READ queueIndex NOTIFY queueIndexChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueCountChanged)
     Q_PROPERTY(QVariantList queueTracks READ queueTracks NOTIFY queueTracksChanged)
@@ -51,6 +59,9 @@ class AudioPlayer : public QObject
     Q_PROPERTY(QString album READ album NOTIFY albumChanged)
     Q_PROPERTY(QString coverArtUrl READ coverArtUrl NOTIFY coverArtUrlChanged)
     Q_PROPERTY(bool hasCover READ hasCover NOTIFY hasCoverChanged)
+    Q_PROPERTY(QString vinylLabelUrl READ vinylLabelUrl NOTIFY vinylLabelUrlChanged)
+    Q_PROPERTY(bool hasVinylLabel READ hasVinylLabel NOTIFY vinylLabelUrlChanged)
+    Q_PROPERTY(bool autoDownloadVinylArt READ autoDownloadVinylArt WRITE setAutoDownloadVinylArt NOTIFY autoDownloadVinylArtChanged)
     Q_PROPERTY(int currentTrackRating READ currentTrackRating NOTIFY currentTrackRatingChanged)
     Q_PROPERTY(int currentTrackId READ currentTrackId NOTIFY currentTrackIdChanged)
     Q_PROPERTY(QString currentFormatInfo READ currentFormatInfo NOTIFY currentFormatInfoChanged)
@@ -79,6 +90,14 @@ class AudioPlayer : public QObject
     Q_PROPERTY(QString currentAudioDeviceId READ currentAudioDeviceId NOTIFY audioDeviceChanged)
     Q_PROPERTY(QString currentAudioDeviceIcon READ currentAudioDeviceIcon NOTIFY audioDeviceChanged)
 
+    // Реакция на бит и аудио-визуализатор в реальном времени (IAudioMeterInformation)
+    Q_PROPERTY(qreal audioLevel READ audioLevel NOTIFY audioLevelChanged)
+    Q_PROPERTY(qreal beatLevel READ beatLevel NOTIFY beatLevelChanged)
+    Q_PROPERTY(qreal audioLevelLeft READ audioLevelLeft NOTIFY audioLevelChanged)
+    Q_PROPERTY(qreal audioLevelRight READ audioLevelRight NOTIFY audioLevelChanged)
+    Q_PROPERTY(bool visualizerActive READ isVisualizerActive WRITE setVisualizerActive NOTIFY visualizerActiveChanged)
+    Q_PROPERTY(bool windowMinimized READ isWindowMinimized WRITE setWindowMinimized NOTIFY windowMinimizedChanged)
+
 public:
     explicit AudioPlayer(QObject *parent = nullptr);
     ~AudioPlayer() override;
@@ -104,15 +123,33 @@ public:
     Q_INVOKABLE void cycleRepeatMode();
     PlaybackQueue* playbackQueue();
     QString currentFilePath() const;
+    bool isOnline() const;
     int queueIndex() const;
     int queueCount() const;
     QVariantList queueTracks() const;
+
+    qreal audioLevel() const { return m_audioLevel; }
+    qreal beatLevel() const { return m_beatLevel; }
+    qreal audioLevelLeft() const { return m_audioLevelLeft; }
+    qreal audioLevelRight() const { return m_audioLevelRight; }
+    bool isVisualizerActive() const { return m_visualizerActive; }
+    void setVisualizerActive(bool active);
+    bool isWindowMinimized() const { return m_windowMinimized; }
+    void setWindowMinimized(bool minimized);
 
     QString trackTitle() const;
     QString artist() const;
     QString album() const;
     QString coverArtUrl() const;
     bool hasCover() const;
+    QString vinylLabelUrl() const { return m_vinylLabelUrl; }
+    bool hasVinylLabel() const { return m_hasVinylLabel; }
+    bool autoDownloadVinylArt() const;
+    void setAutoDownloadVinylArt(bool enabled);
+    Q_INVOKABLE void resetVinylArt();
+    Q_INVOKABLE bool setCustomVinylArt(const QString &sourceImagePath);
+    Q_INVOKABLE void searchVinylArt();
+    Q_INVOKABLE void clearVinylCache();
     int currentTrackRating() const;
     int currentTrackId() const;
     QString currentFormatInfo() const;
@@ -153,6 +190,8 @@ public:
     Q_INVOKABLE QString formatTime(qint64 milliseconds) const;
     Q_INVOKABLE void saveSession();
     Q_INVOKABLE void restoreSession();
+    Q_INVOKABLE void quitApplication();
+    Q_INVOKABLE bool deleteTrack(int trackId, bool deleteFileFromDisk = false);
     Q_INVOKABLE int handleDroppedUrls(const QList<QUrl> &urls, bool appendOnly = false);
     Q_INVOKABLE void playNextInQueue(const QVariantMap &track);
     Q_INVOKABLE void addToQueue(const QVariantMap &track);
@@ -172,6 +211,21 @@ public slots:
 
     // Воспроизведение трека из библиотеки по локальному пути
     void playTrack(const QString &localFilePath);
+
+    // Воспроизведение онлайн-потока (без сохранения на диск) с метаданными и текстом
+    Q_INVOKABLE void playStream(const QUrl &streamUrl,
+                                const QString &artist,
+                                const QString &title,
+                                const QString &album = QString(),
+                                const QString &coverUrl = QString(),
+                                int durationMs = 0);
+
+    // Мгновенная подготовка UI и плеера к онлайн-треку (без задержки на резолв потока)
+    void prepareForOnlineTrack(const QString &artist,
+                               const QString &title,
+                               const QString &album = QString(),
+                               const QString &coverUrl = QString(),
+                               int durationMs = 0);
 
     // Управление очередью воспроизведения
     void setQueue(const QVariantList &tracks, int startIndex = 0);
@@ -194,6 +248,7 @@ public slots:
     void setPosition(qint64 position);
     void setVolume(float volume);
     Q_INVOKABLE void setPreampFactor(float factor);
+    Q_INVOKABLE void updateEqualizer(bool enabled, double preampDb, const QVariantList &gains);
 
     // Управление аудиоустройствами вывода
     QVariantList audioDevices() const;
@@ -234,7 +289,14 @@ signals:
     void closeToTrayChanged();
     void audioDevicesChanged();
     void audioDeviceChanged();
+    void audioLevelChanged();
+    void beatLevelChanged();
+    void visualizerActiveChanged();
+    void windowMinimizedChanged();
     void coverCacheCleared();
+    void vinylLabelUrlChanged();
+    void autoDownloadVinylArtChanged();
+    void globalScanChanged();
     void replayGainChanged();
     void replayGainEnabledChanged();
     void trackPlaybackError(const QString &filePath, const QString &errorString);
@@ -268,6 +330,17 @@ private:
     QMediaPlayer *m_standbyPlayer{nullptr};
     QAudioOutput *m_standbyAudioOutput{nullptr};
     QList<QMetaObject::Connection> m_playerConnections;
+
+    // Цифровой эквалайзер DSP (Biquad IIR)
+    AudioEqualizerDsp m_eqDsp;
+    QAudioBufferOutput *m_audioBufferOutput{nullptr};
+    std::unique_ptr<QAudioSink> m_eqAudioSink;
+    QIODevice *m_eqSinkDevice{nullptr};
+    QAudioFormat m_eqAudioSinkFormat;
+    QByteArray m_eqPendingPcmData;
+    QMutex m_sinkMutex;
+    void handleAudioBufferReceived(const QAudioBuffer &buffer);
+    void resetEqualizerBuffers();
 
     // Двойной плеер для Gapless и Crossfade (Equal-Power Curve)
     QTimer *m_crossfadeTimer{nullptr};
@@ -303,6 +376,8 @@ private:
     int m_channels{0};
     qint64 m_tagDurationMs{0};
     bool m_hasCover{false};
+    QString m_vinylLabelUrl;
+    bool m_hasVinylLabel{false};
     bool m_hasTrack{false};
 
     // Трекинг прослушиваний и оценок
@@ -362,4 +437,25 @@ private:
     QString detectDeviceIcon(const QString &description) const;
     QMediaDevices *m_mediaDevices{nullptr};
     QVariantList m_audioDevicesList;
+
+    // Аудио-визуализация и детектор бита в реальном времени
+    void updateAudioMeter();
+    void releaseAudioMeter();
+    void updateTimersState();
+    bool m_visualizerActive{false};
+    bool m_windowMinimized{false};
+
+    QTimer *m_meterTimer{nullptr};
+    QList<void*> m_audioMeters;
+    qreal m_audioLevel{0.0};
+    qreal m_beatLevel{0.0};
+    qreal m_audioLevelLeft{0.0};
+    qreal m_audioLevelRight{0.0};
+    float m_energyAvg{0.05f};
+    float m_energyVar{0.02f};
+    float m_peakMax{0.20f};
+    int m_beatCooldown{0};
+
+    // Отложенное асинхронное сохранение сессии (защита от лагов при быстром переключении треков)
+    QTimer *m_saveSessionTimer{nullptr};
 };

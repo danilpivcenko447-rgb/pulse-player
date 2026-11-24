@@ -16,15 +16,15 @@ Item {
     IconImage {
         id: iconImg
         anchors.centerIn: parent
-        width: root.width > 0 ? root.width : root.size
-        height: root.height > 0 ? root.height : root.size
+        width: root.size
+        height: root.size
         source: root.name ? ("qrc:/qt/qml/MusicPlayer/resources/icons/" + root.name + ".svg") : ""
-        sourceSize.width: Math.max(16, width * 2)
-        sourceSize.height: Math.max(16, height * 2)
+        sourceSize.width: Math.max(16, root.size * 2)
+        sourceSize.height: Math.max(16, root.size * 2)
         color: root.color
         fillMode: Image.PreserveAspectFit
         smooth: true
-        mipmap: true
+        asynchronous: false
         visible: root.name !== ""
     }
 }

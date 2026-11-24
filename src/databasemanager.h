@@ -50,6 +50,7 @@ struct PlaylistRecord {
     QString createdAt;
     bool isSystem{false};
     int trackCount{0};
+    qint64 totalDurationMs{0};
 };
 
 struct PlaylistTrackRecord {
@@ -133,6 +134,9 @@ public:
     // Удаление отсутствующих на диске треков
     void removeTracksNotInPaths(const QString &folderPrefix, const QSet<QString> &existingPaths);
 
+    // Удаление отдельного трека из базы и опционально файла с диска
+    bool deleteTrack(int trackId, bool deleteFileFromDisk = false);
+
     // Получение всех сохраненных путей треков с их mtime, file_size и наличием обложки для инкрементальной сверки
     QMap<QString, TrackFingerprint> getExistingTrackFingerprints(const QString &folderPrefix) const;
 
@@ -142,11 +146,22 @@ public:
     // Получение избранных треков (с оценкой "нравится")
     QList<TrackRecord> getFavoriteTracks() const;
 
+    // Получение умных выборок (Smart Filters)
+    QList<TrackRecord> getForgottenFavoriteTracks(int daysLimit = 14, int limit = 100) const;
+    QList<TrackRecord> getRecentlyAddedTracks(int limit = 100) const;
+    QList<TrackRecord> getUnplayedTracks(int limit = 200) const;
+
     // Получение треков конкретного альбома
     QList<TrackRecord> getTracksByAlbum(int albumId) const;
 
+    // Удаление альбома из медиатеки (и опционально файлов с диска в Корзину)
+    bool deleteAlbum(int albumId, bool deleteFilesFromDisk = false);
+
     // Получение треков конкретного исполнителя
     QList<TrackRecord> getTracksByArtist(int artistId) const;
+
+    // Получение всех альбомов конкретного исполнителя
+    QList<AlbumRecord> getAlbumsByArtist(int artistId) const;
 
     // Получение всех альбомов со статистикой
     QList<AlbumRecord> getAllAlbums() const;
@@ -184,16 +199,27 @@ public:
     QVariantList getTopArtists(int periodDays, int limit = 10) const;
     QVariantList getTopAlbums(int periodDays, int limit = 10) const;
     QVariantList getGenreShares(int periodDays, int limit = 8) const;
+    QVariantMap getAudiophileStats(int periodDays) const;
+    QVariantMap getPeakListeningDay(int periodDays) const;
+    QVariantMap getMusicEraStats(int periodDays) const;
+    QVariantMap getObsessionTrack(int periodDays) const;
+    QString getPeakHourFormatted(int periodDays) const;
 
     // Управление плейлистами
     int createPlaylist(const QString &name, bool isSystem = false);
+    bool renamePlaylist(int playlistId, const QString &newName);
     PlaylistRecord getPlaylist(int playlistId) const;
     PlaylistRecord getPlaylistByName(const QString &name) const;
     QList<PlaylistRecord> getAllPlaylists(bool includeSystem = true) const;
     bool deletePlaylist(int playlistId);
     bool setPlaylistTracks(int playlistId, const QList<QPair<int, QString>> &trackReasons);
     bool addTrackToPlaylist(int playlistId, int trackId);
+    bool addTracksToPlaylist(int playlistId, const QList<int> &trackIds);
+    bool removeTrackFromPlaylist(int playlistId, int trackId, int position = -1);
+    bool reorderPlaylistTracks(int playlistId, int fromIndex, int toIndex);
+    bool shufflePlaylistTracks(int playlistId);
     QList<PlaylistTrackRecord> getPlaylistTracks(int playlistId) const;
+    QList<QString> getPlaylistCovers(int playlistId, int limit = 4) const;
     int duplicatePlaylist(int sourcePlaylistId, const QString &newName);
 
     // История треков «Плейлиста дня» (для предотвращения повторов за последние N дней)

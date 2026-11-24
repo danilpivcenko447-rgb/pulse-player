@@ -38,6 +38,7 @@ public:
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE QVariantMap get(int index) const;
+    Q_INVOKABLE QVariantMap getArtistByName(const QString &name) const;
 
 signals:
     void countChanged();

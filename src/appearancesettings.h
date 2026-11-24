@@ -82,7 +82,7 @@ private:
     QColor m_companion{QStringLiteral("#CBB7F5")};
     QColor m_darkBackground{QStringLiteral("#17101D")};
     QColor m_lightBackground{QStringLiteral("#FFF3F8")};
-    double m_glassOpacity{0.78};
+    double m_glassOpacity{0.82};
     bool m_animationsEnabled{true};
     bool m_ambientMotion{true};
     double m_animationSpeed{1.0};

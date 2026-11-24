@@ -130,6 +130,29 @@ Item {
                     }
                 }
 
+                // Перемешать очередь (случайный порядок)
+                IconButton {
+                    visible: player.queueCount > 1
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    iconSize: 18
+                    iconName: "shuffle"
+                    checked: player.shuffle
+                    variant: "circle"
+                    tooltipText: player.shuffle
+                        ? qsTr("Случайный порядок включен (нажмите, чтобы перемешать заново)")
+                        : qsTr("Включить случайный порядок")
+                    onClicked: {
+                        if (!player.shuffle) {
+                            player.shuffle = true;
+                            root.showQueueToast(qsTr("Случайный порядок включен"));
+                        } else {
+                            player.reshuffleQueue();
+                            root.showQueueToast(qsTr("Очередь перемешана"));
+                        }
+                    }
+                }
+
                 // Сохранить как плейлист
                 IconButton {
                     id: savePlBtn
@@ -265,13 +288,13 @@ Item {
                             implicitHeight: 36
                             radius: Theme.radiusSmall
                             color: Theme.surfaceContainerHighest
-                            clip: true
 
-                            Image {
+                            RoundedImage {
                                 anchors.fill: parent
+                                radius: Theme.radiusSmall
                                 source: modelData.coverUri ? modelData.coverUri : ""
                                 fillMode: Image.PreserveAspectCrop
-                                visible: status === Image.Ready
+                                visible: !!modelData.coverUri
                             }
 
                             Icon {

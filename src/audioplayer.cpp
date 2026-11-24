@@ -1,9 +1,12 @@
 #include "audioplayer.h"
 #include "databasemanager.h"
 #include "silencedetector.h"
+#include "vinylartmanager.h"
+#include "spotifymanager.h"
 
 #include <QMediaPlayer>
 #include <QAudioOutput>
+#include <QAudioSink>
 #include <QMediaDevices>
 #include <QAudioDevice>
 #include <QFileInfo>
@@ -33,6 +36,9 @@
 #include <vorbisfile.h>
 #include <xiphcomment.h>
 #include <wavfile.h>
+#include <mp4file.h>
+#include <mp4tag.h>
+#include <mp4coverart.h>
 #include <tpropertymap.h>
 #include <cmath>
 
@@ -167,6 +173,28 @@ AudioPlayer::AudioPlayer(QObject *parent)
             return;
         }
         const QString filePath = item.value(QStringLiteral("filePath")).toString();
+        const bool isOnline = item.value(QStringLiteral("isOnline")).toBool()
+            || filePath.startsWith(QLatin1String("online:"), Qt::CaseInsensitive)
+            || filePath.startsWith(QLatin1String("http://"), Qt::CaseInsensitive)
+            || filePath.startsWith(QLatin1String("https://"), Qt::CaseInsensitive);
+
+        if (isOnline) {
+            const QString artist = item.value(QStringLiteral("artist")).toString();
+            const QString title = item.value(QStringLiteral("title")).toString();
+            const QString album = item.value(QStringLiteral("album")).toString();
+            const QString cover = item.value(QStringLiteral("coverUri")).toString();
+            const int dur = item.value(QStringLiteral("durationMs")).toInt();
+
+            // Немедленно обновляем метаданные и глушим звук предыдущего трека
+            prepareForOnlineTrack(artist, title, album, cover, dur);
+
+            SpotifyManager *sm = SpotifyManager::instance();
+            if (sm) {
+                sm->streamOnlineTrack(artist, title, cover, album, dur, this);
+            }
+            return;
+        }
+
         if (!filePath.isEmpty()) {
             if (m_isRestoringSession) {
                 loadTrack(filePath, m_pendingRestorePosition, m_pendingAutoPlay);
@@ -297,6 +325,13 @@ PlaybackQueue* AudioPlayer::playbackQueue()
 QString AudioPlayer::currentFilePath() const
 {
     return m_currentFilePath;
+}
+
+bool AudioPlayer::isOnline() const
+{
+    return m_currentFilePath.startsWith(QLatin1String("online:"), Qt::CaseInsensitive) ||
+           m_currentFilePath.startsWith(QLatin1String("http://"), Qt::CaseInsensitive) ||
+           m_currentFilePath.startsWith(QLatin1String("https://"), Qt::CaseInsensitive);
 }
 
 int AudioPlayer::queueIndex() const
@@ -470,15 +505,20 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
         cancelCrossfade();
     }
 
-    // Проверяем существование аудиофайла перед загрузкой
-    if (!QFile::exists(localFilePath)) {
+    const bool isRemote = localFilePath.startsWith(QLatin1String("http://"), Qt::CaseInsensitive)
+                       || localFilePath.startsWith(QLatin1String("https://"), Qt::CaseInsensitive);
+
+    // Проверяем существование аудиофайла перед загрузкой (для локальных файлов)
+    if (!isRemote && !QFile::exists(localFilePath)) {
         qWarning() << "AudioPlayer::loadTrack: file not found:" << localFilePath;
         handlePlaybackFailure(localFilePath, tr("Файл не найден"));
         return;
     }
 
-    // 1. Сначала читаем метаданные через TagLib (заполняются trackTitle, artist, album, duration, обложка)
-    readMetadata(localFilePath);
+    // 1. Сначала читаем метаданные через TagLib (только для локальных файлов)
+    if (!isRemote) {
+        readMetadata(localFilePath);
+    }
 
     // 2. Устанавливаем путь и флаг наличия трека ДО эмита сигналов (чтобы обработчики видели hasTrack == true)
     m_currentFilePath = localFilePath;
@@ -509,7 +549,7 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
     }
 
     // 3. Передаём источник плееру
-    m_player->setSource(QUrl::fromLocalFile(localFilePath));
+    m_player->setSource(isRemote ? QUrl(localFilePath) : QUrl::fromLocalFile(localFilePath));
     m_player->setPlaybackRate(m_playbackRate);
 
     if (startPosition > 0) {
@@ -739,6 +779,119 @@ void AudioPlayer::playTrack(const QString &localFilePath)
     }
 }
 
+void AudioPlayer::playStream(const QUrl &streamUrl,
+                             const QString &artist,
+                             const QString &title,
+                             const QString &album,
+                             const QString &coverUrl,
+                             int durationMs)
+{
+    if (streamUrl.isEmpty()) {
+        return;
+    }
+
+    // Завершаем текущую сессию прослушивания и отменяем кроссфейд
+    flushCurrentPlaySession(true);
+    cancelCrossfade();
+
+    m_currentFilePath = streamUrl.toString();
+    m_currentTrackId = 0;
+    m_currentTrackRating = 0;
+    m_trackTitle = !title.isEmpty() ? title : tr("Онлайн трек");
+    m_artist = artist;
+    m_album = !album.isEmpty() ? album : tr("Spotify");
+    m_coverArtUrl = coverUrl;
+    m_hasCover = !coverUrl.isEmpty();
+    m_tagDurationMs = durationMs;
+    m_currentTrackDurationMs = durationMs;
+    m_hasTrack = true;
+    m_lastReportedPos = 0;
+
+    emit hasTrackChanged();
+    emit currentFilePathChanged();
+    emit currentTrackIdChanged();
+    emit currentTrackRatingChanged();
+    emit trackTitleChanged();
+    emit artistChanged();
+    emit albumChanged();
+    emit coverArtUrlChanged();
+    emit hasCoverChanged();
+    emit durationChanged(durationMs);
+    emit positionChanged(0);
+
+    // Добавляем трек в очередь воспроизведения
+    QVariantMap item;
+    item[QStringLiteral("filePath")] = m_currentFilePath;
+    item[QStringLiteral("title")] = m_trackTitle;
+    item[QStringLiteral("artist")] = m_artist;
+    item[QStringLiteral("album")] = m_album;
+    item[QStringLiteral("duration")] = durationMs;
+    item[QStringLiteral("durationMs")] = durationMs;
+    item[QStringLiteral("coverUri")] = coverUrl;
+
+    if (m_playbackQueue.isEmpty()) {
+        item[QStringLiteral("isOnline")] = true;
+        m_playbackQueue.setTracks({item}, 0);
+    } else {
+        const QVariantMap currentQueueItem = m_playbackQueue.currentItem();
+        const QString qTitle = currentQueueItem.value(QStringLiteral("title")).toString();
+        const QString qArtist = currentQueueItem.value(QStringLiteral("artist")).toString();
+        // Если текущий трек очереди не совпадает с этим стримом — переключаем одиночный стрим
+        if (qTitle != m_trackTitle || (!m_artist.isEmpty() && !qArtist.isEmpty() && qArtist != m_artist)) {
+            item[QStringLiteral("isOnline")] = true;
+            m_playbackQueue.setTracks({item}, 0);
+        }
+    }
+
+    m_player->setSource(streamUrl);
+    m_player->setPlaybackRate(m_playbackRate);
+    m_player->play();
+
+    // Запускаем фоновую предзагрузку следующего трека очереди для бесшовного переключения
+    preloadNextTrack();
+}
+
+void AudioPlayer::prepareForOnlineTrack(const QString &artist,
+                                        const QString &title,
+                                        const QString &album,
+                                        const QString &coverUrl,
+                                        int durationMs)
+{
+    // Немедленно останавливаем старый звук, чтобы не было наложения звука во время переключения
+    if (m_player) {
+        m_player->pause();
+    }
+    cancelCrossfade();
+
+    m_currentFilePath = QStringLiteral("online:") + artist + QStringLiteral(" - ") + title;
+    m_currentTrackId = 0;
+    m_currentTrackRating = 0;
+    m_trackTitle = !title.isEmpty() ? title : tr("Онлайн трек");
+    m_artist = artist;
+    m_album = !album.isEmpty() ? album : tr("Spotify");
+    m_coverArtUrl = coverUrl;
+    m_hasCover = !coverUrl.isEmpty();
+    m_tagDurationMs = durationMs;
+    m_currentTrackDurationMs = durationMs;
+    m_hasTrack = true;
+    m_lastReportedPos = 0;
+    if (m_player) {
+        m_player->setPosition(0);
+    }
+
+    emit hasTrackChanged();
+    emit currentFilePathChanged();
+    emit currentTrackIdChanged();
+    emit currentTrackRatingChanged();
+    emit trackTitleChanged();
+    emit artistChanged();
+    emit albumChanged();
+    emit coverArtUrlChanged();
+    emit hasCoverChanged();
+    emit durationChanged(durationMs);
+    emit positionChanged(0);
+}
+
 void AudioPlayer::readMetadata(const QString &localFilePath)
 {
     // Фиксируем и сбрасываем предыдущую сессию прослушивания при переходе на новый трек
@@ -843,6 +996,26 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 }
 
                 m_album = QString::fromStdWString(tag->album().toWString()).trimmed();
+            }
+
+            // Если исполнитель или название не прочитаны из тегов, подтягиваем из базы или разбираем имя файла "Артист - Трек"
+            if (m_artist.isEmpty() && !dbTrack.artist.isEmpty()) {
+                m_artist = dbTrack.artist;
+            }
+            if ((m_trackTitle.isEmpty() || m_trackTitle == fileInfo.completeBaseName()) && !dbTrack.title.isEmpty()) {
+                m_trackTitle = dbTrack.title;
+            }
+            if (m_album.isEmpty() && !dbTrack.album.isEmpty()) {
+                m_album = dbTrack.album;
+            }
+
+            if (m_artist.isEmpty()) {
+                const QString base = fileInfo.completeBaseName();
+                const int dashIdx = base.indexOf(QStringLiteral(" - "));
+                if (dashIdx > 0) {
+                    m_artist = base.left(dashIdx).trimmed().replace(QLatin1Char('\xa0'), QLatin1Char(' '));
+                    m_trackTitle = base.mid(dashIdx + 3).trimmed().replace(QLatin1Char('\xa0'), QLatin1Char(' '));
+                }
             }
 
             // Извлечение метаданных нормализации громкости ReplayGain / EBU R128
@@ -982,6 +1155,23 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 }
             }
         }
+    } else if (ext == QStringLiteral("m4a") || ext == QStringLiteral("mp4")) {
+        TagLib::MP4::File mp4File(fileName);
+        if (mp4File.isValid() && mp4File.tag()) {
+            const auto &items = mp4File.tag()->itemMap();
+            auto it = items.find("covr");
+            if (it != items.end()) {
+                const auto covrList = it->second.toCoverArtList();
+                if (!covrList.isEmpty()) {
+                    const auto &art = covrList.front();
+                    rawCoverBytes = QByteArray(art.data().data(), art.data().size());
+                    setCoverArt(
+                        rawCoverBytes,
+                        art.format() == TagLib::MP4::CoverArt::PNG ? QStringLiteral("image/png") : QStringLiteral("image/jpeg")
+                    );
+                }
+            }
+        }
     }
 
     // 3. Сохраняем миниатюру обложки в кэш и записываем трек в SQLite БД
@@ -996,11 +1186,35 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
         }
     } else {
         // Если встроенной обложки нет, проверяем кэш в БД
-        TrackRecord dbRec = DatabaseManager::instance().getTrackByPath(localFilePath);
-        if (!dbRec.coverCachePath.isEmpty() && QFileInfo::exists(dbRec.coverCachePath)) {
-            coverCachePath = dbRec.coverCachePath;
-            m_coverArtUrl = QStringLiteral("image://covers/") + QFileInfo(dbRec.coverCachePath).fileName();
+        if (!dbTrack.coverCachePath.isEmpty() && QFileInfo::exists(dbTrack.coverCachePath)) {
+            coverCachePath = dbTrack.coverCachePath;
+            m_coverArtUrl = QStringLiteral("image://covers/") + QFileInfo(dbTrack.coverCachePath).fileName();
             m_hasCover = true;
+        }
+
+        // Если и в БД нет, ищем файл обложки рядом с треком на диске
+        if (!m_hasCover) {
+            const QDir dir = fileInfo.dir();
+            const QString base = fileInfo.completeBaseName();
+            const QString baseClean = QString(base).replace(QLatin1Char('\xa0'), QLatin1Char(' '));
+            const QStringList candidates = {
+                dir.filePath(base + QStringLiteral("_cover.jpg")),
+                dir.filePath(baseClean + QStringLiteral("_cover.jpg")),
+                dir.filePath(base + QStringLiteral(".jpg")),
+                dir.filePath(baseClean + QStringLiteral(".jpg")),
+                dir.filePath(QStringLiteral("cover.jpg")),
+                dir.filePath(QStringLiteral("cover.png")),
+                dir.filePath(QStringLiteral("folder.jpg")),
+                dir.filePath(QStringLiteral("folder.png"))
+            };
+            for (const QString &cand : candidates) {
+                if (QFileInfo::exists(cand) && QFileInfo(cand).size() > 500) {
+                    coverCachePath = cand;
+                    m_coverArtUrl = QUrl::fromLocalFile(cand).toString();
+                    m_hasCover = true;
+                    break;
+                }
+            }
         }
     }
 
@@ -1306,6 +1520,10 @@ void AudioPlayer::toggleDislike()
 
 void AudioPlayer::setRating(int rating)
 {
+    if (m_currentTrackRating != rating) {
+        m_currentTrackRating = rating;
+        emit currentTrackRatingChanged();
+    }
     if (m_currentTrackId > 0) {
         setTrackRating(m_currentTrackId, rating);
     }
@@ -2144,6 +2362,21 @@ void AudioPlayer::preloadNextTrack()
 
     const QVariantMap item = m_playbackQueue.tracks().at(nextIdx).toMap();
     const QString nextFilePath = item.value(QStringLiteral("filePath")).toString();
+    const bool isNextOnline = item.value(QStringLiteral("isOnline")).toBool()
+        || nextFilePath.startsWith(QLatin1String("online:"), Qt::CaseInsensitive)
+        || nextFilePath.startsWith(QLatin1String("http://"), Qt::CaseInsensitive)
+        || nextFilePath.startsWith(QLatin1String("https://"), Qt::CaseInsensitive);
+
+    if (isNextOnline) {
+        const QString nextArtist = item.value(QStringLiteral("artist")).toString();
+        const QString nextTitle = item.value(QStringLiteral("title")).toString();
+        SpotifyManager *sm = SpotifyManager::instance();
+        if (sm && !nextArtist.isEmpty() && !nextTitle.isEmpty()) {
+            sm->prefetchTrackStream(nextArtist, nextTitle);
+        }
+        return;
+    }
+
     if (nextFilePath.isEmpty() || !QFile::exists(nextFilePath)) {
         return;
     }
@@ -2314,4 +2547,85 @@ void AudioPlayer::cancelCrossfade()
     m_standbyFilePath.clear();
     m_standbyQueueIndex = -1;
     updateEffectiveVolume();
+}
+
+bool AudioPlayer::autoDownloadVinylArt() const
+{
+    return VinylArtManager::instance()->autoDownloadVinylArt();
+}
+
+void AudioPlayer::setAutoDownloadVinylArt(bool enabled)
+{
+    VinylArtManager::instance()->setAutoDownloadVinylArt(enabled);
+}
+
+void AudioPlayer::resetVinylArt()
+{
+    VinylArtManager::instance()->resetVinylArt(m_currentFilePath, m_artist, m_album);
+}
+
+bool AudioPlayer::setCustomVinylArt(const QString &sourceImagePath)
+{
+    return VinylArtManager::instance()->setCustomVinylArt(m_currentFilePath, m_artist, m_album, sourceImagePath, m_trackTitle);
+}
+
+void AudioPlayer::searchVinylArt()
+{
+    VinylArtManager::instance()->searchVinylArt(m_currentFilePath, m_artist, m_album, m_trackTitle);
+}
+
+void AudioPlayer::clearVinylCache()
+{
+    VinylArtManager::instance()->clearVinylCache();
+}
+
+void AudioPlayer::quitApplication()
+{
+    QCoreApplication::quit();
+}
+
+bool AudioPlayer::deleteTrack(int trackId, bool deleteFileFromDisk)
+{
+    if (m_currentTrackId == trackId) {
+        stop();
+        m_currentFilePath.clear();
+        m_hasTrack = false;
+        m_trackTitle.clear();
+        m_artist.clear();
+        m_album.clear();
+        m_coverArtUrl.clear();
+        m_hasCover = false;
+        m_currentTrackId = -1;
+        emit isPlayingChanged();
+        emit trackTitleChanged();
+        emit artistChanged();
+        emit albumChanged();
+        emit coverArtUrlChanged();
+        emit hasCoverChanged();
+        emit currentTrackIdChanged();
+    }
+    return DatabaseManager::instance().deleteTrack(trackId, deleteFileFromDisk);
+}
+
+void AudioPlayer::updateEqualizer(bool enabled, double preampDb, const QVariantList &gains)
+{
+    Q_UNUSED(enabled);
+    Q_UNUSED(preampDb);
+    Q_UNUSED(gains);
+}
+
+void AudioPlayer::setVisualizerActive(bool active)
+{
+    if (m_visualizerActive != active) {
+        m_visualizerActive = active;
+        emit visualizerActiveChanged();
+    }
+}
+
+void AudioPlayer::setWindowMinimized(bool minimized)
+{
+    if (m_windowMinimized != minimized) {
+        m_windowMinimized = minimized;
+        emit windowMinimizedChanged();
+    }
 }

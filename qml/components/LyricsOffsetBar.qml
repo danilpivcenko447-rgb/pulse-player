@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import MusicPlayer
 
-// Деликатная панель точной подстройки синхронизации текста караоке (в стиле BitChord / Apple Music)
+// Панель точной подстройки синхронизации текста караоке в стиле Liquid Glass
 // Позволяет на лету сдвигать слова песни с шагом 0.5 с или колесом мыши с шагом 0.1 с
 Item {
     id: root
@@ -20,42 +20,65 @@ Item {
         return (ms > 0 ? "+" : "") + sec + qsTr(" с");
     }
 
-    implicitHeight: 32
-    implicitWidth: layoutRow.implicitWidth + 12
+    implicitHeight: 34
+    implicitWidth: layoutRow.implicitWidth + 16
 
     // Плавное появление/исчезновение
     opacity: (lyricsManager && lyricsManager.hasLyrics && lyricsManager.isSynced) ? 1.0 : 0.0
     visible: opacity > 0.01
     Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
 
+    // Тень под стеклянным чипом (Elevation Shadow)
+    Rectangle {
+        anchors.fill: bgCard
+        anchors.topMargin: 3
+        anchors.bottomMargin: -2
+        radius: 17
+        color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.35 : 0.12)
+        z: -2
+    }
+
+    // Стеклянная капсула в стиле Liquid Glass
     Rectangle {
         id: bgCard
         anchors.fill: parent
-        radius: 16
+        radius: 17
         color: root.hasOffset
-            ? Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.75)
-            : Qt.rgba(0.08, 0.08, 0.11, 0.65)
+            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24)
+            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.07 : 0.40)
         border.color: root.hasOffset
-            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45)
-            : Qt.rgba(1.0, 1.0, 1.0, 0.12)
+            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55)
+            : Qt.rgba(1.0, 1.0, 1.0, Theme.isDark ? 0.16 : 0.35)
         border.width: 1
 
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
         Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
 
+        // Верхний оптический блик стекла (Liquid Glass Specular Highlight)
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: 16
+            color: "transparent"
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.18 : 0.35) }
+                GradientStop { position: 0.35; color: "transparent" }
+            }
+        }
+
         RowLayout {
             id: layoutRow
             anchors.centerIn: parent
-            spacing: 2
+            spacing: 3
 
-            // Кнопка «−0.5с» (строка появится раньше)
+            // Кнопка «−0.5с» (слова появятся раньше)
             Rectangle {
                 id: minusBtn
-                implicitWidth: 38
+                implicitWidth: 40
                 implicitHeight: 26
                 radius: 13
-                color: minusMouse.pressed ? Qt.rgba(1, 1, 1, 0.16)
-                     : (minusMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : "transparent")
+                color: minusMouse.pressed ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.28)
+                     : (minusMouse.containsMouse ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.30) : "transparent")
                 scale: minusMouse.pressed ? 0.94 : 1.0
                 Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -66,7 +89,7 @@ Item {
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                     font.bold: true
-                    color: minusMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                    color: minusMouse.containsMouse ? Theme.primary : Theme.textPrimary
                 }
 
                 MouseArea {
@@ -87,23 +110,23 @@ Item {
                 }
             }
 
-            // Тонкий вертикальный разделитель
+            // Тонкий вертикальный стеклянный разделитель
             Rectangle {
                 implicitWidth: 1
                 implicitHeight: 14
-                color: Qt.rgba(1, 1, 1, 0.12)
+                color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.14 : 0.25)
             }
 
-            // Центральный чип: текущее смещение (клик = сброс на 0.0с, колесо мыши = ±0.1с)
+            // Центральный стеклянный чип: текущее смещение (клик = сброс на 0.0с, колесо мыши = ±0.1с)
             Rectangle {
                 id: centerBadge
-                implicitWidth: Math.max(54, offsetRow.implicitWidth + 14)
+                implicitWidth: Math.max(54, offsetRow.implicitWidth + 16)
                 implicitHeight: 26
                 radius: 13
                 color: root.hasOffset
-                    ? (centerMouse.containsMouse ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.32)
-                                                : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20))
-                    : (centerMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : "transparent")
+                    ? (centerMouse.containsMouse ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.38)
+                                                : Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22))
+                    : (centerMouse.containsMouse ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.30) : "transparent")
                 scale: centerMouse.pressed ? 0.94 : 1.0
                 Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -125,7 +148,7 @@ Item {
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         font.bold: true
-                        color: root.hasOffset ? Theme.primary : Theme.textSecondary
+                        color: root.hasOffset ? Theme.primary : Theme.textPrimary
                     }
                 }
 
@@ -163,21 +186,21 @@ Item {
                 }
             }
 
-            // Тонкий вертикальный разделитель
+            // Тонкий вертикальный стеклянный разделитель
             Rectangle {
                 implicitWidth: 1
                 implicitHeight: 14
-                color: Qt.rgba(1, 1, 1, 0.12)
+                color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.14 : 0.25)
             }
 
-            // Кнопка «+0.5с» (строка появится позже)
+            // Кнопка «+0.5с» (слова появятся позже)
             Rectangle {
                 id: plusBtn
-                implicitWidth: 38
+                implicitWidth: 40
                 implicitHeight: 26
                 radius: 13
-                color: plusMouse.pressed ? Qt.rgba(1, 1, 1, 0.16)
-                     : (plusMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : "transparent")
+                color: plusMouse.pressed ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.28)
+                     : (plusMouse.containsMouse ? Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.30) : "transparent")
                 scale: plusMouse.pressed ? 0.94 : 1.0
                 Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -188,7 +211,7 @@ Item {
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                     font.bold: true
-                    color: plusMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                    color: plusMouse.containsMouse ? Theme.primary : Theme.textPrimary
                 }
 
                 MouseArea {

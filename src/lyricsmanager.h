@@ -35,6 +35,7 @@ struct LyricLineEntry
     QString text;                // Текст строки
     QList<LyricWordEntry> words; // Список слов со своими таймингами для караоке
     bool isInstrumental = false; // Флаг инструментального проигрыша (паузы без слов)
+    QString translation;         // Перевод строки на русский язык
 };
 
 /**
@@ -63,6 +64,9 @@ class LyricsManager : public QObject
     Q_PROPERTY(bool providerLrcRed READ providerLrcRed WRITE setProviderLrcRed NOTIFY providersConfigChanged)
     Q_PROPERTY(bool providerLrclib READ providerLrclib WRITE setProviderLrclib NOTIFY providersConfigChanged)
     Q_PROPERTY(bool providerKugou READ providerKugou WRITE setProviderKugou NOTIFY providersConfigChanged)
+    Q_PROPERTY(bool preferSyncedLyrics READ preferSyncedLyrics WRITE setPreferSyncedLyrics NOTIFY preferSyncedLyricsChanged)
+    Q_PROPERTY(bool autoGenerateLyrics READ autoGenerateLyrics WRITE setAutoGenerateLyrics NOTIFY autoGenerateLyricsChanged)
+    Q_PROPERTY(bool hasLocalLrcFile READ hasLocalLrcFile NOTIFY lyricsChanged)
     Q_PROPERTY(bool canSaveBeside READ canSaveBeside NOTIFY lyricsChanged)
     Q_PROPERTY(QString saveNotification READ saveNotification NOTIFY saveNotificationChanged)
     Q_PROPERTY(bool saveNotificationIsError READ saveNotificationIsError NOTIFY saveNotificationChanged)
@@ -73,6 +77,8 @@ class LyricsManager : public QObject
     // Варианты из онлайн-поиска для ручного выбора
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
     Q_PROPERTY(bool hasSearchResults READ hasSearchResults NOTIFY searchResultsChanged)
+    Q_PROPERTY(bool isTranslated READ isTranslated NOTIFY translationChanged)
+    Q_PROPERTY(QVariantList availableProviders READ availableProviders CONSTANT)
 
 public:
     explicit LyricsManager(QObject *parent = nullptr);
@@ -97,12 +103,17 @@ public:
     void setProviderLrcRed(bool enabled);
     bool providerLrclib() const { return m_providerLrclib; }
     void setProviderLrclib(bool enabled);
+    bool preferSyncedLyrics() const { return m_preferSyncedLyrics; }
+    void setPreferSyncedLyrics(bool enabled);
+    bool autoGenerateLyrics() const { return m_autoGenerateLyrics; }
+    void setAutoGenerateLyrics(bool enabled);
     bool providerKugou() const { return m_providerKugou; }
     void setProviderKugou(bool enabled);
 
     // Установка кастомного QNetworkAccessManager (для тестирования с сетевыми заглушками)
     void setNetworkAccessManager(QNetworkAccessManager *manager);
     bool canSaveBeside() const;
+    bool hasLocalLrcFile() const;
     QString saveNotification() const;
     bool saveNotificationIsError() const;
     QUrl suggestedFolderUrl() const;
@@ -167,9 +178,29 @@ public:
     Q_INVOKABLE void loadLrcFromFile(const QUrl &fileUrl);
 
     /**
+     * @brief Ручной ввод или вставка текста песни
+     */
+    Q_INVOKABLE bool setCustomLyricsText(const QString &rawText);
+    Q_INVOKABLE void toggleTranslation();
+    Q_INVOKABLE void fetchFromProvider(const QString &providerId);
+    Q_INVOKABLE void setInstrumental(bool instrumental = true);
+    Q_INVOKABLE void toggleInstrumental();
+    Q_INVOKABLE void unmarkInstrumentalAndSearch();
+    Q_INVOKABLE void unmarkTrackInstrumental(const QString &filePath, const QString &artist = QString(), const QString &title = QString());
+    bool isInstrumentalTrack(const QString &filePath, const QString &artist, const QString &title) const;
+    bool isForcedNonInstrumental(const QString &cacheKey, const QString &filePath = QString()) const;
+    bool isTranslated() const { return m_isTranslated; }
+    QVariantList availableProviders() const;
+
+    /**
      * @brief Сохранить текущий текст в .lrc файл в папку рядом с аудиофайлом
      */
     Q_INVOKABLE bool saveLrcBesideTrack();
+
+    /**
+     * @brief Удалить .lrc файл рядом с текущим аудиофайлом с диска и запустить онлайн-поиск
+     */
+    Q_INVOKABLE bool deleteLocalLrcFile();
 
     /**
      * @brief Сохранить текущий текст в файл по указанному пути/URL
@@ -216,8 +247,12 @@ signals:
     void statusTextChanged();
     void fetchOnlineChanged();
     void providersConfigChanged();
+    void preferSyncedLyricsChanged();
+    void autoGenerateLyricsChanged();
+    void requestKaraokeGeneration(const QString &audioPath, const QString &artist, const QString &title, const QString &plainLyrics);
     void offsetChanged();
     void searchResultsChanged();
+    void translationChanged();
     void saveNotificationChanged();
 
 private:
@@ -273,10 +308,12 @@ private:
                      const QString &matchedInfo = QString(),
                      int candidateId = -1);
     void abortCurrentReply();
+    void handleSyncedLyricsNotFound();
 
 private:
     QNetworkAccessManager *m_networkManager = nullptr;
     QPointer<QNetworkReply> m_currentReply;
+    QList<QPointer<QNetworkReply>> m_activeSearchReplies;
     QTimer *m_debounceTimer = nullptr;
     QTimer *m_retryTimer = nullptr;
     QTimer *m_notificationTimer = nullptr;
@@ -288,6 +325,7 @@ private:
     bool m_hasLyrics = false;
     bool m_isSynced = false;
     bool m_isInstrumental = false;
+    bool m_isTranslated = false;
     int m_currentLineIndex = -1;
     qint64 m_offsetMs = 0;
 
@@ -310,13 +348,23 @@ private:
     bool m_providerLrcRed = true;
     bool m_providerLrclib = true;
     bool m_providerKugou = true;
+    bool m_preferSyncedLyrics = true;
+    bool m_autoGenerateLyrics = true;
+    QString m_fallbackPlainLyrics;
+    QString m_fallbackSource;
+    QString m_fallbackMatchedInfo;
 
     // Провайдеры онлайн-текстов
-    void queryLrcRed(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec);
-    void queryKuGou(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec);
+    void queryLrcRed(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec, bool isExplicit = false);
+    void queryKuGou(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec, bool isExplicit = false);
+    void queryLrclibOnly(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
     static bool parseTtmlString(const QString &ttmlContent, QList<LyricLineEntry> &outLines);
 
     // Варианты из онлайн-поиска
+    // Треки, для которых пользователь принудительно снял статус инструментала
+    QSet<QString> m_forcedNonInstrumentalKeys;
+    void saveForcedNonInstrumental();
+
     QVariantList m_searchResults;
 
     // Контекст текущего трека

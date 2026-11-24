@@ -42,6 +42,9 @@ public:
 
     Q_INVOKABLE void resetToFlat();
 
+    // Список коэффициентов усиления 5 полос в виде списка чисел
+    Q_INVOKABLE QVariantList gainsList() const;
+
     // Линейный коэффициент предусиления для регулировки громкости в AudioPlayer
     Q_INVOKABLE double effectivePreampFactor() const;
 
@@ -51,6 +54,7 @@ signals:
     void preampChanged();
     void bandsChanged();
     void preampFactorChanged(double factor);
+    void eqChanged(bool enabled, double preampDb, const QVariantList &gains);
 
 private:
     void loadSettings();

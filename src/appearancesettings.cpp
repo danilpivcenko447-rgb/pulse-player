@@ -18,7 +18,7 @@ void AppearanceSettings::load()
     m_lightBackground = QColor::fromString(s.value(QStringLiteral("appearance/lightBackground"), QStringLiteral("#FFF3F8")).toString());
     m_animationsEnabled = s.value(QStringLiteral("appearance/animations"), true).toBool();
     m_ambientMotion = s.value(QStringLiteral("appearance/motion"), true).toBool();
-    m_glassOpacity = s.value(QStringLiteral("appearance/opacity"), 0.78).toDouble();
+    m_glassOpacity = s.value(QStringLiteral("appearance/opacity"), 0.82).toDouble();
     m_animationSpeed = s.value(QStringLiteral("appearance/speed"), 1.0).toDouble();
 }
 
@@ -88,7 +88,7 @@ void AppearanceSettings::setLightBackground(const QColor &c)
 
 void AppearanceSettings::setGlassOpacity(double val)
 {
-    val = std::clamp(val, 0.55, 0.95);
+    val = std::clamp(val, 0.60, 0.98);
     if (!qFuzzyCompare(m_glassOpacity, val)) {
         m_glassOpacity = val;
         save();
@@ -160,7 +160,7 @@ void AppearanceSettings::applyPreset(const QString &name)
 void AppearanceSettings::reset()
 {
     m_visualStyle = QStringLiteral("liquid");
-    m_glassOpacity = 0.78;
+    m_glassOpacity = 0.82;
     m_animationsEnabled = true;
     m_ambientMotion = true;
     m_animationSpeed = 1.0;

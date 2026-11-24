@@ -47,7 +47,7 @@ Item {
                 }
 
                 SequentialAnimation on height {
-                    running: root.playing && Theme.animationsEnabled
+                    running: root.playing && Theme.animationsEnabled && root.visible
                     loops: Animation.Infinite
 
                     NumberAnimation {

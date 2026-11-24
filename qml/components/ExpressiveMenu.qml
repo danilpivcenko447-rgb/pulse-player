@@ -6,7 +6,8 @@ import MusicPlayer
 Menu {
     id: root
 
-    implicitWidth: 340
+    implicitWidth: 410
+    width: implicitWidth
     padding: 6
     transformOrigin: Item.TopRight
 
@@ -24,30 +25,29 @@ Menu {
         }
     }
 
-    background: Rectangle {
-        implicitWidth: 340
-        radius: Theme.radiusLarge
-        // 0.97: почти непрозрачный фон, чтобы треки под меню не просвечивали
-        color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.97)
-        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-        border.width: 1
+    // Аутентичный Liquid Glass стиль приложения с темной защитной подложкой против двоения текста
+    background: GlassSurface {
+        implicitWidth: root.implicitWidth
+        radius: 18
+        surfaceColor: Theme.surfaceContainerHighest
+        elevationShadow: true
 
         Rectangle {
             anchors.fill: parent
-            anchors.margins: 1
-            radius: Theme.radiusLarge - 1
-            color: "transparent"
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(255, 255, 255, 0.4)
-            border.width: 1
+            z: -1
+            radius: parent.radius
+            color: Theme.isDark ? Qt.rgba(14/255, 14/255, 20/255, 0.84) : Qt.rgba(255, 255, 255, 0.88)
         }
     }
 
     delegate: MenuItem {
         id: menuItem
-        implicitWidth: 340
-        implicitHeight: 40
+        implicitWidth: Math.max(root.implicitWidth, itemLayout.implicitWidth + 32)
+        implicitHeight: visible ? 38 : 0
+        visible: menuItem.visible
 
         contentItem: RowLayout {
+            id: itemLayout
             spacing: 12
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -61,7 +61,7 @@ Menu {
                     var fn = s.substring(s.lastIndexOf('/') + 1);
                     return fn.replace(".svg", "");
                 }
-                size: 20
+                size: 18
                 color: menuItem.hovered ? Theme.primary : Theme.textPrimary
                 visible: name !== ""
             }
@@ -73,7 +73,14 @@ Menu {
                 color: menuItem.hovered ? Theme.primary : Theme.textPrimary
                 verticalAlignment: Text.AlignVCenter
                 Layout.fillWidth: true
-                elide: Text.ElideRight
+                elide: Text.ElideNone
+            }
+
+            Icon {
+                name: "arrow_forward"
+                size: 14
+                color: menuItem.hovered ? Theme.primary : Theme.textTertiary
+                visible: !!menuItem.subMenu || (menuItem.hasSubMenu === true)
             }
         }
 

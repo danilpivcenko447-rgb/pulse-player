@@ -51,7 +51,7 @@ IntegrationManager::IntegrationManager(QObject *parent)
 #endif
 
     // Таймер авто-переподключения Discord
-    m_discordReconnectTimer->setInterval(15000); // каждые 15 сек при включенном режиме
+    m_discordReconnectTimer->setInterval(3000); // каждые 15 сек при включенном режиме
     connect(m_discordReconnectTimer, &QTimer::timeout, this, &IntegrationManager::tryConnectDiscord);
 
     if (m_discordEnabled) {
@@ -72,7 +72,10 @@ void IntegrationManager::loadSettings()
 {
     QSettings settings;
     m_discordEnabled = settings.value(QStringLiteral("integrations/discordEnabled"), true).toBool();
-    m_discordClientId = settings.value(QStringLiteral("integrations/discordClientId"), QStringLiteral("1543679166967193620")).toString();
+    m_discordClientId = settings.value(QStringLiteral("integrations/discordClientId"), QStringLiteral("1565810525961588866")).toString();
+    if (m_discordClientId.isEmpty() || m_discordClientId == QStringLiteral("1216091494637731940") || m_discordClientId == QStringLiteral("1344697479483887657")) {
+        m_discordClientId = QStringLiteral("1565810525961588866");
+    }
     m_discordShowFormat = settings.value(QStringLiteral("integrations/discordShowFormat"), true).toBool();
 
     m_lastfmEnabled = settings.value(QStringLiteral("integrations/lastfmEnabled"), false).toBool();
@@ -206,6 +209,7 @@ void IntegrationManager::tryConnectDiscord()
 void IntegrationManager::onDiscordSocketConnected()
 {
     m_discordConnected = true;
+    m_discordReconnectTimer->setInterval(15000);
     m_discordHandshakeDone = false;
     m_discordStatus = QStringLiteral("Рукопожатие...");
     emit discordConnectedChanged();
@@ -223,6 +227,7 @@ void IntegrationManager::onDiscordSocketConnected()
 void IntegrationManager::onDiscordSocketDisconnected()
 {
     m_discordConnected = false;
+    m_discordReconnectTimer->setInterval(3000);
     m_discordHandshakeDone = false;
     m_discordStatus = QStringLiteral("Соединение разорвано");
     emit discordConnectedChanged();
@@ -342,7 +347,7 @@ void IntegrationManager::updateDiscordPresence()
     // Assets: логотип приложения и плашка формата (Lossless/Hi-Res/FLAC)
     QJsonObject assets;
     assets[QStringLiteral("large_image")] = QStringLiteral("app_logo");
-    assets[QStringLiteral("large_text")] = QStringLiteral("Music Player");
+    assets[QStringLiteral("large_text")] = QStringLiteral("Pulse");
 
     if (m_discordShowFormat) {
         QString formatText;

@@ -13,6 +13,7 @@ Item {
 
     signal openArtist(int artistId, var artistData)
     signal openAlbum(int albumId, var albumData)
+    signal openWrappedRequested()
 
     ColumnLayout {
         anchors.fill: parent
@@ -39,19 +40,30 @@ Item {
 
                 Chip {
                     text: qsTr("7 дней")
+                    iconName: "calendar_today"
                     checked: statsManager.period === 7
                     onClicked: statsManager.setPeriod(7)
                 }
                 Chip {
                     text: qsTr("30 дней")
+                    iconName: "calendar_today"
                     checked: statsManager.period === 30
                     onClicked: statsManager.setPeriod(30)
                 }
                 Chip {
                     text: qsTr("Всё время")
+                    iconName: "history"
                     checked: statsManager.period === 0
                     onClicked: statsManager.setPeriod(0)
                 }
+            }
+
+            ExpressiveButton {
+                variant: "filled"
+                iconName: "auto_awesome"
+                text: qsTr("Pulse Wrapped")
+                tooltipText: qsTr("Интерактивные итоги прослушиваний в историях")
+                onClicked: root.openWrappedRequested()
             }
 
             IconButton {
@@ -88,7 +100,7 @@ Item {
                 // 1. Сводные карточки
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: statsContentCol.width > 620 ? 4 : 2
+                    columns: statsContentCol.width > 960 ? 6 : (statsContentCol.width > 620 ? 3 : 2)
                     columnSpacing: 10
                     rowSpacing: 10
 
@@ -160,7 +172,7 @@ Item {
                         }
                     }
 
-                    // Карточка 3: Любимое время
+                    // Карточка 3: Любимое время и пиковый час
                     Card {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
@@ -179,13 +191,87 @@ Item {
                                 color: Theme.textTertiary
                             }
                             Text {
-                                text: statsManager.favoriteTimeOfDay || "—"
-                                font.pixelSize: 18
+                                text: (statsManager.favoriteTimeOfDay || "—") + (statsManager.peakHour ? (" (" + statsManager.peakHour + ")") : "")
+                                font.pixelSize: 16
                                 font.bold: true
                                 color: Theme.textPrimary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                             Text {
-                                text: qsTr("Пик вашей активности")
+                                text: qsTr("Пик активности: %1").arg(statsManager.peakHour || "22:00")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    // Карточка 4: Пиковый день недели
+                    Card {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 88
+                        level: "high"
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 2
+
+                            Text {
+                                text: qsTr("ПИКОВЫЙ ДЕНЬ")
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.textTertiary
+                            }
+                            Text {
+                                text: (statsManager.peakDay && statsManager.peakDay.dayName) ? statsManager.peakDay.dayName : "—"
+                                font.pixelSize: 16
+                                font.bold: true
+                                color: Theme.primary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: (statsManager.peakDay && statsManager.peakDay.minutes > 0) ? qsTr("%1 мин музыки").arg(statsManager.peakDay.minutes) : qsTr("Самый активный день")
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    // Карточка 5: Индекс терпения
+                    Card {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 88
+                        level: "high"
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 2
+
+                            Text {
+                                text: qsTr("ИНДЕКС ТЕРПЕНИЯ")
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.textTertiary
+                            }
+                            Text {
+                                text: statsManager.patienceTitle || qsTr("Дзен-слушатель")
+                                font.pixelSize: 15
+                                font.bold: true
+                                color: Theme.secondary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: qsTr("%1% завершено без скипов").arg(statsManager.patienceIndex)
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
                                 elide: Text.ElideRight
@@ -511,6 +597,138 @@ Item {
                     }
                 }
 
+                // 4.5. Аудиофильский профиль (Форматы и Lossless качество)
+                Card {
+                    Layout.fillWidth: true
+                    implicitHeight: audioProfileCol.implicitHeight + 32
+                    level: "container"
+
+                    ColumnLayout {
+                        id: audioProfileCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 16
+                        spacing: 12
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Icon {
+                                name: "tune"
+                                size: 20
+                                color: Theme.primary
+                            }
+
+                            Text {
+                                text: qsTr("Аудиофильский профиль (Форматы и качество)")
+                                font.pixelSize: Theme.fontBody
+                                font.bold: true
+                                color: Theme.textPrimary
+                                Layout.fillWidth: true
+                            }
+
+                            Rectangle {
+                                implicitHeight: 24
+                                implicitWidth: qualityLabel.implicitWidth + 16
+                                radius: 12
+                                color: Theme.alpha(Theme.primary, 0.18)
+                                border.color: Theme.alpha(Theme.primary, 0.40)
+
+                                Text {
+                                    id: qualityLabel
+                                    anchors.centerIn: parent
+                                    text: (statsManager.audiophileStats && statsManager.audiophileStats.qualityTitle) ? statsManager.audiophileStats.qualityTitle : qsTr("Hi-Fi Аудиофил")
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: Theme.primary
+                                }
+                            }
+                        }
+
+                        // Большая плашка Lossless %
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 64
+                            radius: Theme.radiusMedium
+                            color: Qt.rgba(1, 1, 1, 0.04)
+                            border.color: Qt.rgba(1, 1, 1, 0.08)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 14
+
+                                Text { text: "🎧"; font.pixelSize: 28 }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("%1% Lossless / Hi-Res").arg((statsManager.audiophileStats && statsManager.audiophileStats.losslessPercentage) ? statsManager.audiophileStats.losslessPercentage : 0)
+                                        font.pixelSize: 18
+                                        font.bold: true
+                                        color: Theme.primary
+                                    }
+                                    Text {
+                                        text: qsTr("%1 минут чистого Lossless звука без сжатия").arg((statsManager.audiophileStats && statsManager.audiophileStats.losslessMinutes) ? statsManager.audiophileStats.losslessMinutes : 0)
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+                                }
+                            }
+                        }
+
+                        // Разбивка по форматам библиотеки и прослушиваний
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Repeater {
+                                model: (statsManager.audiophileStats && statsManager.audiophileStats.formats) ? statsManager.audiophileStats.formats : []
+
+                                delegate: ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Text {
+                                            text: modelData.format + (modelData.format === "FLAC" || modelData.format === "WAV" ? " • Lossless" : " • Сжатие")
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                            Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            text: modelData.percentage + "% (" + modelData.count + " треков, " + modelData.minutes + " мин)"
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 6
+                                        radius: 3
+                                        color: Theme.surfaceContainerHighest
+
+                                        Rectangle {
+                                            width: parent.width * (modelData.percentage / 100.0)
+                                            height: parent.height
+                                            radius: 3
+                                            color: (modelData.format === "FLAC" || modelData.format === "WAV") ? Theme.primary : Theme.secondary
+
+                                            Behavior on width { NumberAnimation { duration: Theme.animNormal } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 5. Топ-10 (Треки / Артисты / Альбомы)
                 Card {
                     id: topSectionCard
@@ -544,16 +762,19 @@ Item {
 
                                 Chip {
                                     text: qsTr("Треки")
+                                    iconName: "music_note"
                                     checked: topSectionCard.currentTopTab === 0
                                     onClicked: topSectionCard.currentTopTab = 0
                                 }
                                 Chip {
                                     text: qsTr("Артисты")
+                                    iconName: "person"
                                     checked: topSectionCard.currentTopTab === 1
                                     onClicked: topSectionCard.currentTopTab = 1
                                 }
                                 Chip {
                                     text: qsTr("Альбомы")
+                                    iconName: "album"
                                     checked: topSectionCard.currentTopTab === 2
                                     onClicked: topSectionCard.currentTopTab = 2
                                 }

@@ -10,11 +10,54 @@ Item {
     required property var player
     required property var trackModel
     required property var trackContextMenu
+    property var albumModel: null
 
     signal requestPlayDaily()
     signal addFolder()
     signal openFiles()
     signal clearSearch()
+    signal openAlbumRequested(int albumId, var albumData)
+
+    // Плавная интерполяция позиции прокрутки ленты альбомов
+    property real searchAlbumsAnimX: 0
+    onSearchAlbumsAnimXChanged: {
+        if (searchAlbumsScrollAnim.running && searchAlbumsList) {
+            searchAlbumsList.contentX = searchAlbumsAnimX;
+        }
+    }
+
+    NumberAnimation {
+        id: searchAlbumsScrollAnim
+        target: root
+        property: "searchAlbumsAnimX"
+        duration: 250
+        easing.type: Easing.OutCubic
+        onRunningChanged: {
+            if (!running && searchAlbumsList) {
+                searchAlbumsList.contentX = to;
+            }
+        }
+    }
+
+    function scrollSearchAlbumsBy(deltaX) {
+        if (!searchAlbumsList) return;
+        var count = (albumModel && albumModel.count > 0) ? albumModel.count : 0;
+        var totalW = Math.max(searchAlbumsList.contentWidth, count * 148);
+        var listW = searchAlbumsList.width > 0 ? searchAlbumsList.width : 800;
+        var maxScroll = Math.max(0, totalW - listW);
+        if (maxScroll <= 0) return;
+
+        var startX = searchAlbumsScrollAnim.running ? searchAlbumsScrollAnim.to : searchAlbumsList.contentX;
+        var target = Math.max(0, Math.min(maxScroll, startX + deltaX));
+
+        if (Math.abs(target - searchAlbumsList.contentX) < 1) return;
+
+        searchAlbumsScrollAnim.stop();
+        searchAlbumsAnimX = searchAlbumsList.contentX;
+        searchAlbumsScrollAnim.from = searchAlbumsList.contentX;
+        searchAlbumsScrollAnim.to = target;
+        searchAlbumsScrollAnim.restart();
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -24,19 +67,50 @@ Item {
         // Заголовок раздела и кнопка перемешивания
         SectionHeader {
             Layout.fillWidth: true
-            title: trackModel.filterText.length > 0 ? qsTr("Результаты поиска") : qsTr("Все треки")
-            subtitle: trackModel.filterText.length > 0 ? qsTr("Найдено: %1").arg(Theme.tracks(trackModel.count)) : Theme.tracks(trackModel.count)
+            title: {
+                if (trackModel.filterText.length > 0) return qsTr("Результаты поиска");
+                if (trackModel.smartFilter === "forgotten") return qsTr("Забытые хиты");
+                if (trackModel.smartFilter === "recent") return qsTr("Недавние новинки");
+                if (trackModel.smartFilter === "unplayed") return qsTr("Никогда не играли");
+                return qsTr("Все треки");
+            }
+            subtitle: {
+                if (trackModel.filterText.length > 0) {
+                    var albCount = (albumModel && albumModel.count > 0) ? (Theme.albums(albumModel.count) + " • ") : "";
+                    return albCount + Theme.tracks(trackModel.count);
+                }
+                if (trackModel.smartFilter === "forgotten") return qsTr("Любимые треки, которые давно не звучали • %1").arg(Theme.tracks(trackModel.count));
+                if (trackModel.smartFilter === "recent") return qsTr("Свежие добавления в библиотеку • %1").arg(Theme.tracks(trackModel.count));
+                if (trackModel.smartFilter === "unplayed") return qsTr("Музыка из коллекции с 0 прослушиваний • %1").arg(Theme.tracks(trackModel.count));
+                return Theme.tracks(trackModel.count);
+            }
 
+            ExpressiveButton {
+                variant: "tonal"
+                iconName: "close"
+                text: qsTr("Очистить поиск")
+                visible: trackModel.filterText.length > 0
+                onClicked: root.clearSearch()
+            }
             ExpressiveButton {
                 text: qsTr("Открыть файлы")
                 iconName: "audio_file"
+                tooltipText: qsTr("Выбрать один или несколько аудиофайлов (Ctrl / Shift)")
+                visible: trackModel.filterText.length === 0
                 onClicked: root.openFiles()
+            }
+            ExpressiveButton {
+                text: qsTr("Добавить папку")
+                iconName: "create_new_folder"
+                tooltipText: qsTr("Выбрать папку с музыкой для добавления в библиотеку")
+                visible: trackModel.filterText.length === 0
+                onClicked: root.addFolder()
             }
             ExpressiveButton {
                 variant: "filled"
                 iconName: "shuffle"
                 text: qsTr("Перемешать всё")
-                visible: trackModel.count > 0
+                visible: trackModel.count > 0 && trackModel.filterText.length === 0
                 onClicked: {
                     if (trackModel.count > 0) {
                         player.shuffle = true;
@@ -48,13 +122,52 @@ Item {
             }
         }
 
-        // Выпадающий список сортировки в стиле ExpressiveMenu:
-        // тёмная полупрозрачная панель со скруглением, двойная окантовка,
-        // hover-подсветка пунктов и плавные анимации раскрытия
-        ComboBox {
-            id: sortComboBox
-            Layout.alignment: Qt.AlignRight
-            Layout.preferredWidth: 210
+        // Панель умных плейлистов и сортировки (скрывается при активном поиске)
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: trackModel.filterText.length === 0
+
+            // Чипы умных плейлистов
+            Row {
+                spacing: 8
+                Layout.alignment: Qt.AlignVCenter
+
+                Chip {
+                    text: qsTr("Все треки")
+                    iconName: "music_note"
+                    checked: trackModel.smartFilter === "all"
+                    onClicked: trackModel.smartFilter = "all"
+                }
+
+                Chip {
+                    text: qsTr("Забытые хиты")
+                    iconName: "history"
+                    checked: trackModel.smartFilter === "forgotten"
+                    onClicked: trackModel.smartFilter = "forgotten"
+                }
+
+                Chip {
+                    text: qsTr("Недавние новинки")
+                    iconName: "auto_awesome"
+                    checked: trackModel.smartFilter === "recent"
+                    onClicked: trackModel.smartFilter = "recent"
+                }
+
+                Chip {
+                    text: qsTr("Никогда не играли")
+                    iconName: "explore"
+                    checked: trackModel.smartFilter === "unplayed"
+                    onClicked: trackModel.smartFilter = "unplayed"
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            ComboBox {
+                id: sortComboBox
+                Layout.alignment: Qt.AlignRight
+                Layout.preferredWidth: 210
             Accessible.name: qsTr("Сортировка треков")
             model: [qsTr("Порядок библиотеки"), qsTr("По названию"), qsTr("По исполнителю"), qsTr("По альбому"), qsTr("По длительности"), qsTr("Сначала изменённые")]
             onActivated: trackModel.sortMode = ["default", "title", "artist", "album", "duration", "newest"][currentIndex]
@@ -119,21 +232,10 @@ Item {
                 padding: 6
                 implicitHeight: contentItem.implicitHeight + 12
 
-                background: Rectangle {
+                background: GlassSurface {
                     radius: Theme.radiusLarge
-                    color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
-                    border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-                    border.width: 1
-
-                    // Внутренняя светлая окантовка, как в ExpressiveMenu
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 1
-                        radius: Theme.radiusLarge - 1
-                        color: "transparent"
-                        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(255, 255, 255, 0.4)
-                        border.width: 1
-                    }
+                    surfaceColor: Theme.surfaceContainerHighest
+                    elevationShadow: true
                 }
 
                 contentItem: ListView {
@@ -145,6 +247,216 @@ Item {
                 }
             }
         }
+        }
+
+        // Блок найденных альбомов при поиске
+        ColumnLayout {
+            id: searchAlbumsBlock
+            Layout.fillWidth: true
+            spacing: 8
+            visible: trackModel.filterText.length > 0 && albumModel && albumModel.count > 0
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    text: qsTr("Альбомы (%1)").arg(albumModel ? albumModel.count : 0)
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Theme.fontSubheader
+                    font.bold: true
+                    color: Theme.textPrimary
+                }
+
+                Item { Layout.fillWidth: true }
+
+                IconButton {
+                    iconName: "arrow_back"
+                    iconSize: 18
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    variant: "tonal"
+                    tooltipText: qsTr("Прокрутить влево")
+                    enabled: searchAlbumsList.contentX > 4
+                    opacity: enabled ? 1.0 : 0.35
+                    onClicked: {
+                        root.scrollSearchAlbumsBy(-Math.max(260, searchAlbumsList.width * 0.75));
+                    }
+                }
+
+                IconButton {
+                    iconName: "arrow_forward"
+                    iconSize: 18
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    variant: "tonal"
+                    tooltipText: qsTr("Прокрутить вправо")
+                    enabled: {
+                        var count = (albumModel && albumModel.count > 0) ? albumModel.count : 0;
+                        var totalW = Math.max(searchAlbumsList.contentWidth, count * 148);
+                        var listW = searchAlbumsList.width > 0 ? searchAlbumsList.width : 800;
+                        return searchAlbumsList.contentX < (totalW - listW - 4);
+                    }
+                    opacity: enabled ? 1.0 : 0.35
+                    onClicked: {
+                        root.scrollSearchAlbumsBy(Math.max(260, searchAlbumsList.width * 0.75));
+                    }
+                }
+            }
+
+            ListView {
+                id: searchAlbumsList
+                Layout.fillWidth: true
+                implicitHeight: 205
+                orientation: ListView.Horizontal
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                cacheBuffer: 1200
+                spacing: 12
+                clip: true
+                model: albumModel
+
+                ScrollBar.horizontal: ScrollBar {
+                    id: albumsScrollBar
+                    policy: ScrollBar.AsNeeded
+                    active: searchAlbumsList.moving || searchAlbumsList.hovered || albumsScrollBar.hovered
+                    onPressedChanged: {
+                        if (pressed && searchAlbumsScrollAnim.running) searchAlbumsScrollAnim.stop();
+                    }
+                }
+
+                WheelHandler {
+                    target: null
+                    parent: searchAlbumsList
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: (event) => {
+                        var dy = event.angleDelta.y;
+                        var dx = event.angleDelta.x;
+                        var delta = (Math.abs(dx) > Math.abs(dy)) ? dx : dy;
+                        if (delta !== 0) {
+                            // delta > 0: колесо вверх -> прокрутка влево (отрицательное смещение)
+                            // delta < 0: колесо вниз -> прокрутка вправо (положительное смещение)
+                            root.scrollSearchAlbumsBy(-delta * 1.5);
+                            event.accepted = true;
+                        }
+                    }
+                }
+
+                delegate: Item {
+                    width: 136
+                    height: 195
+
+                    AlbumCard {
+                        anchors.fill: parent
+                        title: model.title
+                        artist: model.artist || qsTr("Неизвестный исполнитель")
+                        coverUrl: model.coverUri || ""
+                        year: model.year || 0
+                        trackCount: model.trackCount || 0
+
+                        onClicked: {
+                            root.openAlbumRequested(model.id, albumModel.get(index));
+                        }
+
+                        onPlayClicked: {
+                            var tracks = albumModel.getTracksForAlbum(model.id);
+                            if (tracks.length > 0) {
+                                player.shuffle = false;
+                                player.setQueue(tracks, 0);
+                                player.play();
+                            }
+                        }
+
+                        onMenuClicked: (sourceItem) => {
+                            root.openAlbumRequested(model.id, albumModel.get(index));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Подзаголовок для найденных треков, если найдены и альбомы
+        Text {
+            Layout.fillWidth: true
+            visible: trackModel.filterText.length > 0 && albumModel && albumModel.count > 0 && trackModel.count > 0
+            text: qsTr("Треки (%1)").arg(trackModel.count)
+            font.family: Theme.fontDisplay
+            font.pixelSize: Theme.fontSubheader
+            font.bold: true
+            color: Theme.textPrimary
+        }
+
+        // Заголовок таблицы треков в стиле Spotify (#, НАЗВАНИЕ, АЛЬБОМ, ДЛИТЕЛЬНОСТЬ)
+        Rectangle {
+            Layout.fillWidth: true
+            height: 28
+            color: "transparent"
+            visible: trackModel.count > 0
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 16
+                spacing: 12
+
+                Text {
+                    text: "#"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.textTertiary
+                    Layout.preferredWidth: 28
+                    horizontalAlignment: Text.AlignRight
+                }
+
+                // Отступ под обложку (40px)
+                Item {
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 1
+                }
+
+                Text {
+                    text: qsTr("НАЗВАНИЕ")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.textTertiary
+                    Layout.fillWidth: true
+                }
+
+                Text {
+                    text: qsTr("АЛЬБОМ")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.textTertiary
+                    Layout.preferredWidth: 180
+                    visible: parent.width > 700
+                }
+
+                // Отступ под формат / Like (32px)
+                Item {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 1
+                }
+
+                Icon {
+                    name: "history"
+                    size: 14
+                    color: Theme.textTertiary
+                    Layout.preferredWidth: 44
+                    Layout.alignment: Qt.AlignRight
+                }
+            }
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.08) : Qt.rgba(0, 0, 0, 0.06)
+            }
+        }
+
         // Список всех треков
         ListView {
             id: tracksListView
@@ -185,14 +497,36 @@ Item {
                 }
             }
 
-            // Состояние пустой библиотеки
+            // Состояние пустой библиотеки / фильтра
             EmptyState {
-                visible: trackModel.count === 0
-                iconName: "music_note"
-                title: trackModel.filterText.length > 0 ? qsTr("Ничего не найдено") : qsTr("Библиотека пуста")
-                subtitle: trackModel.filterText.length > 0 ? qsTr("Измените запрос или очистите поиск") : qsTr("Добавьте папку или перетащите сюда музыку из Проводника")
-                actionText: trackModel.filterText.length > 0 ? qsTr("Очистить поиск") : qsTr("Добавить папку")
-                onActionClicked: { if (trackModel.filterText.length > 0) root.clearSearch(); else root.addFolder(); }
+                visible: trackModel.count === 0 && (!albumModel || albumModel.count === 0 || trackModel.filterText.length === 0)
+                iconName: trackModel.filterText.length > 0 ? "search_off" : (trackModel.smartFilter === "forgotten" ? "history" : (trackModel.smartFilter === "unplayed" ? "check" : "music_note"))
+                title: {
+                    if (trackModel.filterText.length > 0) return qsTr("Ничего не найдено");
+                    if (trackModel.smartFilter === "forgotten") return qsTr("Нет забытых хитов");
+                    if (trackModel.smartFilter === "unplayed") return qsTr("Все треки уже прослушаны!");
+                    return qsTr("Библиотека пуста");
+                }
+                subtitle: {
+                    if (trackModel.filterText.length > 0) return qsTr("По запросу «%1» ничего не найдено").arg(trackModel.filterText);
+                    if (trackModel.smartFilter === "forgotten") return qsTr("Любимые треки появятся здесь, когда вы сделаете перерыв в их прослушивании");
+                    if (trackModel.smartFilter === "unplayed") return qsTr("Вы послушали хотя бы раз каждый трек из вашей коллекции");
+                    return qsTr("Добавьте папку или перетащите сюда музыку из Проводника");
+                }
+                actionText: {
+                    if (trackModel.filterText.length > 0) return qsTr("Очистить поиск");
+                    if (trackModel.smartFilter !== "all") return qsTr("Ко всем трекам");
+                    return qsTr("Добавить папку");
+                }
+                onActionClicked: {
+                    if (trackModel.filterText.length > 0) {
+                        root.clearSearch();
+                    } else if (trackModel.smartFilter !== "all") {
+                        trackModel.smartFilter = "all";
+                    } else {
+                        root.addFolder();
+                    }
+                }
             }
         }
     }

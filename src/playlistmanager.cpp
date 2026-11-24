@@ -54,6 +54,15 @@ QVariantList PlaylistManager::allPlaylists() const
         map[QStringLiteral("name")] = p.name;
         map[QStringLiteral("createdAt")] = p.createdAt;
         map[QStringLiteral("trackCount")] = p.trackCount;
+        map[QStringLiteral("totalDurationMs")] = p.totalDurationMs;
+        map[QStringLiteral("durationFormatted")] = formatDuration(p.totalDurationMs);
+
+        const auto covers = DatabaseManager::instance().getPlaylistCovers(p.id, 4);
+        QVariantList coversList;
+        for (const auto &c : covers) {
+            coversList.append(c);
+        }
+        map[QStringLiteral("covers")] = coversList;
         list.append(map);
     }
     return list;
@@ -119,6 +128,88 @@ bool PlaylistManager::deleteUserPlaylist(int playlistId)
         emit playlistsChanged();
     }
     return ok;
+}
+
+bool PlaylistManager::renamePlaylist(int playlistId, const QString &newName)
+{
+    const bool ok = DatabaseManager::instance().renamePlaylist(playlistId, newName);
+    if (ok) {
+        emit playlistsChanged();
+    }
+    return ok;
+}
+
+bool PlaylistManager::removeTrackFromPlaylist(int playlistId, int trackId, int position)
+{
+    const bool ok = DatabaseManager::instance().removeTrackFromPlaylist(playlistId, trackId, position);
+    if (ok) {
+        emit playlistsChanged();
+    }
+    return ok;
+}
+
+bool PlaylistManager::moveTrackInPlaylist(int playlistId, int fromIndex, int toIndex)
+{
+    const bool ok = DatabaseManager::instance().reorderPlaylistTracks(playlistId, fromIndex, toIndex);
+    if (ok) {
+        emit playlistsChanged();
+    }
+    return ok;
+}
+
+bool PlaylistManager::shufflePlaylistTracks(int playlistId)
+{
+    const bool ok = DatabaseManager::instance().shufflePlaylistTracks(playlistId);
+    if (ok) {
+        emit playlistsChanged();
+    }
+    return ok;
+}
+
+void PlaylistManager::playPlaylist(int playlistId, AudioPlayer *player, int startIndex)
+{
+    if (!player) return;
+    const QVariantList tracks = getPlaylistTracks(playlistId);
+    if (tracks.isEmpty()) return;
+    int idx = qBound(0, startIndex, tracks.size() - 1);
+    player->setQueue(tracks, idx);
+    player->play();
+}
+
+void PlaylistManager::shufflePlayPlaylist(int playlistId, AudioPlayer *player)
+{
+    if (!player) return;
+    const QVariantList tracks = getPlaylistTracks(playlistId);
+    if (tracks.isEmpty()) return;
+    player->setShuffle(true);
+    player->setQueue(tracks, 0);
+    player->play();
+}
+
+QVariantMap PlaylistManager::getPlaylistDetails(int playlistId) const
+{
+    QVariantMap map;
+    const auto p = DatabaseManager::instance().getPlaylist(playlistId);
+    if (p.id <= 0) return map;
+    map[QStringLiteral("id")] = p.id;
+    map[QStringLiteral("name")] = p.name;
+    map[QStringLiteral("createdAt")] = p.createdAt;
+    map[QStringLiteral("trackCount")] = p.trackCount;
+    map[QStringLiteral("totalDurationMs")] = p.totalDurationMs;
+    map[QStringLiteral("durationFormatted")] = formatDuration(p.totalDurationMs);
+    const auto covers = DatabaseManager::instance().getPlaylistCovers(p.id, 4);
+    QVariantList coversList;
+    for (const auto &c : covers) coversList.append(c);
+    map[QStringLiteral("covers")] = coversList;
+    return map;
+}
+
+QVariantList PlaylistManager::getPlaylistCovers(int playlistId) const
+{
+    const auto covers = DatabaseManager::instance().getPlaylistCovers(playlistId, 4);
+    QVariantList list;
+    for (const auto &c : covers) list.append(c);
+    return list;
 }
 
 void PlaylistManager::onDatabaseUpdated()
@@ -311,6 +402,7 @@ int PlaylistManager::importPlaylistFromM3u(const QUrl &fileUrl)
     QTextStream in(&file);
     in.setEncoding(QStringConverter::Utf8);
 
+    QList<int> tracksToInsert;
     while (!in.atEnd()) {
         QString line = in.readLine().trimmed();
         if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) {
@@ -354,8 +446,12 @@ int PlaylistManager::importPlaylistFromM3u(const QUrl &fileUrl)
         }
 
         if (tr.id > 0) {
-            DatabaseManager::instance().addTrackToPlaylist(playlistId, tr.id);
+            tracksToInsert.append(tr.id);
         }
+    }
+
+    if (!tracksToInsert.isEmpty()) {
+        DatabaseManager::instance().addTracksToPlaylist(playlistId, tracksToInsert);
     }
 
     file.close();

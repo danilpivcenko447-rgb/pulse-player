@@ -137,7 +137,7 @@ private:
     bool m_discordHandshakeDone{false};
     bool m_discordShowFormat{true};
     QString m_discordStatus{QStringLiteral("Отключено")};
-    QString m_discordClientId{QStringLiteral("1543679166967193620")}; // ID совместимости Discord RPC
+    QString m_discordClientId{QStringLiteral("1565810525961588866")}; // ID совместимости Discord RPC
     int m_discordNonce{0};
 
     // Last.fm

@@ -15,6 +15,7 @@ class TrackListModel : public QAbstractListModel
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged)
     Q_PROPERTY(QString sortMode READ sortMode WRITE setSortMode NOTIFY sortModeChanged)
+    Q_PROPERTY(QString smartFilter READ smartFilter WRITE setSmartFilter NOTIFY smartFilterChanged)
 
 public:
     enum TrackRoles {
@@ -47,8 +48,13 @@ public:
     Q_INVOKABLE void reload();
     Q_INVOKABLE void showAllTracks();
     Q_INVOKABLE void showFavoriteTracks();
+    Q_INVOKABLE void showForgottenFavorites();
+    Q_INVOKABLE void showRecentlyAddedTracks();
+    Q_INVOKABLE void showUnplayedTracks();
     Q_INVOKABLE void showAlbumTracks(int albumId);
     Q_INVOKABLE void showArtistTracks(int artistId);
+    QString smartFilter() const;
+    void setSmartFilter(const QString &filter);
     Q_INVOKABLE QVariantMap get(int index) const;
     Q_INVOKABLE QVariantList getAllTracksAsList() const;
     Q_INVOKABLE void setTrackRating(int trackId, int rating);
@@ -57,6 +63,7 @@ signals:
     void countChanged();
     void filterTextChanged();
     void sortModeChanged();
+    void smartFilterChanged();
 
 private slots:
     void onDatabaseUpdated();
@@ -66,7 +73,7 @@ private:
     void applyFilter();
     static QString formatDuration(qint64 ms);
 
-    enum class ViewMode { All, Album, Artist, Favorites };
+    enum class ViewMode { All, Album, Artist, Favorites, Forgotten, RecentlyAdded, Unplayed };
     ViewMode m_mode{ViewMode::All};
     int m_filterId{0};
     QString m_filterText;

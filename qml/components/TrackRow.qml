@@ -24,8 +24,6 @@ Rectangle {
     Accessible.name: trackData ? trackData.title + ", " + trackData.artist : ""
     Accessible.onPressAction: playClicked()
     Keys.onReturnPressed: playClicked()
-    border.width: activeFocus ? 2 : 0
-    border.color: Theme.primary
     implicitHeight: 56
     Layout.fillWidth: true
     radius: Theme.radiusMedium
@@ -79,11 +77,14 @@ Rectangle {
             Layout.preferredHeight: 40
             radius: Theme.radiusSmall
             color: Theme.surfaceContainerHighest
-            clip: true
+            scale: rowMouse.containsMouse ? 1.06 : 1.0
+            Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
-            Image {
+            RoundedImage {
                 anchors.fill: parent
+                radius: Theme.radiusSmall
                 source: (root.trackData && root.trackData.coverUri) ? root.trackData.coverUri : ""
+                sourceSize: Qt.size(80, 80)
                 fillMode: Image.PreserveAspectCrop
                 visible: !!(root.trackData && root.trackData.coverUri)
                 cache: true
@@ -202,7 +203,17 @@ Rectangle {
             opacity: (root.isLiked || rowMouse.containsMouse || likeBtn.hovered || likeBtn.pressed) ? 1.0 : 0.0
             Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             tooltipText: root.isLiked ? qsTr("Удалить из избранного") : qsTr("В избранное")
-            onClicked: root.likeClicked()
+            onClicked: {
+                likePopAnim.restart();
+                root.likeClicked();
+            }
+
+            SequentialAnimation {
+                id: likePopAnim
+                NumberAnimation { target: likeBtn; property: "scale"; to: 0.72; duration: 80; easing.type: Easing.InQuad }
+                NumberAnimation { target: likeBtn; property: "scale"; to: 1.30; duration: 150; easing.type: Easing.OutBack; easing.overshoot: 2.0 }
+                NumberAnimation { target: likeBtn; property: "scale"; to: 1.00; duration: 100; easing.type: Easing.OutQuad }
+            }
         }
 
         // Длительность

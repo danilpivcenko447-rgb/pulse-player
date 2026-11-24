@@ -123,3 +123,42 @@ QVariantMap ArtistListModel::get(int index) const
     }
     return map;
 }
+
+QVariantMap ArtistListModel::getArtistByName(const QString &name) const
+{
+    const QString target = name.trimmed();
+    if (target.isEmpty()) {
+        return QVariantMap();
+    }
+
+    auto makeMap = [](const ArtistRecord &artist) {
+        QVariantMap map;
+        map[QStringLiteral("id")] = artist.id;
+        map[QStringLiteral("name")] = artist.name;
+        map[QStringLiteral("albumCount")] = artist.albumCount;
+        map[QStringLiteral("trackCount")] = artist.trackCount;
+        map[QStringLiteral("hasPhoto")] = !artist.photoCachePath.isEmpty();
+        map[QStringLiteral("coverUri")] = !artist.coverCachePath.isEmpty()
+            ? (QStringLiteral("image://covers/") + QFileInfo(artist.coverCachePath).fileName())
+            : QString();
+        return map;
+    };
+
+    // 1. Точное совпадение имени артиста без учёта регистра
+    for (const ArtistRecord &artist : m_allArtists) {
+        if (artist.name.compare(target, Qt::CaseInsensitive) == 0) {
+            return makeMap(artist);
+        }
+    }
+
+    // 2. Вхождение (если имя содержит разделители feat., &, соавторов)
+    for (const ArtistRecord &artist : m_allArtists) {
+        if (!artist.name.trimmed().isEmpty()) {
+            if (target.contains(artist.name, Qt::CaseInsensitive) || artist.name.contains(target, Qt::CaseInsensitive)) {
+                return makeMap(artist);
+            }
+        }
+    }
+
+    return QVariantMap();
+}

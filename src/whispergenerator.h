@@ -86,4 +86,5 @@ private:
     bool m_isGenerating = false;
     qreal m_progress = 0.0;
     QString m_statusText;
+    QString m_lastErrorDetails;
 };

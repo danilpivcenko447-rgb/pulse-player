@@ -56,6 +56,30 @@ public:
     // Удаление пользовательского плейлиста
     Q_INVOKABLE bool deleteUserPlaylist(int playlistId);
 
+    // Переименование плейлиста
+    Q_INVOKABLE bool renamePlaylist(int playlistId, const QString &newName);
+
+    // Удаление трека из плейлиста
+    Q_INVOKABLE bool removeTrackFromPlaylist(int playlistId, int trackId, int position = -1);
+
+    // Перемещение трека внутри плейлиста (вверх/вниз)
+    Q_INVOKABLE bool moveTrackInPlaylist(int playlistId, int fromIndex, int toIndex);
+
+    // Перетасовка порядка треков внутри плейлиста
+    Q_INVOKABLE bool shufflePlaylistTracks(int playlistId);
+
+    // Воспроизведение пользовательского плейлиста
+    Q_INVOKABLE void playPlaylist(int playlistId, AudioPlayer *player, int startIndex = 0);
+
+    // Воспроизведение пользовательского плейлиста в случайном порядке
+    Q_INVOKABLE void shufflePlayPlaylist(int playlistId, AudioPlayer *player);
+
+    // Получение информации и метаданных плейлиста
+    Q_INVOKABLE QVariantMap getPlaylistDetails(int playlistId) const;
+
+    // Получение обложек треков плейлиста (до 4 шт.)
+    Q_INVOKABLE QVariantList getPlaylistCovers(int playlistId) const;
+
     // Добавление трека в плейлист
     Q_INVOKABLE bool addTrackToPlaylist(int playlistId, int trackId);
 
@@ -67,6 +91,9 @@ public:
 
     // Импорт плейлиста из файла .m3u / .m3u8
     Q_INVOKABLE int importPlaylistFromM3u(const QUrl &fileUrl);
+
+    // Принудительное обновление списка плейлистов для UI
+    Q_INVOKABLE void refreshPlaylists() { emit playlistsChanged(); }
 
 signals:
     void dailyPlaylistChanged();

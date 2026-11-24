@@ -8,6 +8,7 @@ Popup {
     id: root
 
     property var player: null
+    property var wasapiManager: null
 
     modal: true
     focus: true
@@ -31,19 +32,10 @@ Popup {
         NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.InCubic }
     }
 
-    background: Rectangle {
+    background: GlassSurface {
         radius: 22
-        color: Qt.rgba(0.12, 0.12, 0.15, 0.96)
-        border.color: Qt.rgba(1, 1, 1, 0.12)
-        border.width: 1
-
-        Rectangle {
-            z: -1
-            anchors.fill: parent
-            anchors.margins: -4
-            radius: 26
-            color: Qt.rgba(0, 0, 0, 0.35)
-        }
+        surfaceColor: Theme.surfaceContainerHigh
+        elevationShadow: true
     }
 
     contentItem: Item {
@@ -60,6 +52,40 @@ Popup {
                 height: 4
                 radius: 2
                 color: Qt.rgba(1, 1, 1, 0.25)
+            }
+
+            // Индикатор WASAPI Exclusive (Бит-в-бит)
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 36
+                radius: 10
+                visible: !!(root.wasapiManager && root.wasapiManager.exclusiveEnabled)
+                color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)
+                border.width: 1
+                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
+
+                    Icon {
+                        name: "diamond"
+                        size: 16
+                        color: Theme.primary
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("WASAPI Exclusive: Прямой вывод (Бит-в-бит)")
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: Theme.primary
+                        elide: Text.ElideRight
+                    }
+                }
             }
 
             // Заголовок и текущее устройство

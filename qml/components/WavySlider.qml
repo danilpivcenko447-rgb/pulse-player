@@ -11,9 +11,9 @@ Item {
     property bool isPlaying: false
     property bool pressed: sliderMouse.pressed
 
-    property color activeColor: Theme.primary
-    property color inactiveColor: Theme.surfaceContainerHighest
-    property color handleColor: Theme.primary
+    property color activeColor: "#FFFFFF"
+    property color inactiveColor: Qt.rgba(255, 255, 255, 0.16)
+    property color handleColor: "#FFFFFF"
 
     signal moved(real val)
     signal seekRequested(real val)

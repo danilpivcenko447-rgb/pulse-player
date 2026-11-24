@@ -2,12 +2,46 @@
 
 #include <QFileInfo>
 #include <QDir>
+#include <QUrl>
+#include <QProcessEnvironment>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QCoreApplication>
 #include <QDebug>
+
+// Поиск надёжного исполняемого файла Python (предпочтительно Python 3.13 с установленным faster-whisper)
+static QString resolvePythonPath()
+{
+    const QString userHome = QDir::homePath();
+    const QStringList specificCandidates = {
+        userHome + QStringLiteral("/AppData/Local/Programs/Python/Python313/python.exe"),
+        userHome + QStringLiteral("/AppData/Local/Programs/Python/Python312/python.exe"),
+        userHome + QStringLiteral("/AppData/Local/Programs/Python/Python311/python.exe"),
+        QStringLiteral("C:/Python313/python.exe"),
+        QStringLiteral("C:/Python312/python.exe"),
+        QStringLiteral("C:/Python311/python.exe"),
+    };
+    for (const QString &candidate : specificCandidates) {
+        if (QFileInfo::exists(candidate)) {
+            return candidate;
+        }
+    }
+
+    // Проверяем в системном PATH (игнорируя 0-байтовую заглушку WindowsApps)
+    const QString fromPath = QStandardPaths::findExecutable(QStringLiteral("python"));
+    if (!fromPath.isEmpty() && !fromPath.contains(QStringLiteral("WindowsApps"), Qt::CaseInsensitive)) {
+        return fromPath;
+    }
+
+    const QString pyLauncher = QStandardPaths::findExecutable(QStringLiteral("py"));
+    if (!pyLauncher.isEmpty()) {
+        return pyLauncher;
+    }
+
+    return QStringLiteral("python");
+}
 
 WhisperGenerator::WhisperGenerator(QObject *parent)
     : QObject(parent)
@@ -74,6 +108,36 @@ void WhisperGenerator::generateLyrics(const QString &audioFilePath, const QStrin
         return;
     }
 
+    // Нормализуем путь к аудиофайлу (убираем префикс file:///)
+    QString cleanAudio = audioFilePath.trimmed();
+    if (cleanAudio.startsWith(QStringLiteral("file:///"))) {
+        cleanAudio = QUrl(cleanAudio).toLocalFile();
+    }
+    cleanAudio = QDir::cleanPath(QDir::fromNativeSeparators(cleanAudio));
+
+    m_currentAudioPath = cleanAudio;
+    emit currentAudioPathChanged();
+
+    // Если путь к скрипту пуст или файл перемещён — пробуем найти его в стандартных путях
+    if (m_scriptPath.isEmpty() || !QFileInfo::exists(m_scriptPath)) {
+        const QString appDir = QCoreApplication::applicationDirPath();
+        const QString downloadDir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+        const QStringList candidates = {
+            appDir + QStringLiteral("/faster_whisper_words.py"),
+            appDir + QStringLiteral("/../faster_whisper_words.py"),
+            QDir::currentPath() + QStringLiteral("/faster_whisper_words.py"),
+            QStringLiteral("C:/dev/player/faster_whisper_words.py"),
+            downloadDir + QStringLiteral("/faster_whisper_words.py"),
+            QStringLiteral("C:/dev/whisper/faster_whisper_words.py"),
+        };
+        for (const QString &path : candidates) {
+            if (QFileInfo::exists(path)) {
+                m_scriptPath = QDir::fromNativeSeparators(path);
+                break;
+            }
+        }
+    }
+
     if (m_scriptPath.isEmpty() || !QFileInfo::exists(m_scriptPath)) {
         m_statusText = tr("Скрипт faster_whisper_words.py не найден. Проверьте путь к файлу.");
         emit statusTextChanged();
@@ -81,15 +145,12 @@ void WhisperGenerator::generateLyrics(const QString &audioFilePath, const QStrin
         return;
     }
 
-    if (audioFilePath.isEmpty() || !QFileInfo::exists(audioFilePath)) {
-        m_statusText = tr("Аудиофайл не найден.");
+    if (cleanAudio.isEmpty() || !QFileInfo::exists(cleanAudio)) {
+        m_statusText = tr("Аудиофайл не найден: %1").arg(cleanAudio);
         emit statusTextChanged();
         emit generationFinished(QString(), false);
         return;
     }
-
-    m_currentAudioPath = QDir::fromNativeSeparators(audioFilePath);
-    emit currentAudioPathChanged();
 
     m_currentLrcPath = QFileInfo(m_currentAudioPath).path() + QStringLiteral("/")
         + QFileInfo(m_currentAudioPath).completeBaseName() + QStringLiteral(".lrc");
@@ -104,15 +165,40 @@ void WhisperGenerator::generateLyrics(const QString &audioFilePath, const QStrin
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::SeparateChannels);
 
+    // Настраиваем окружение для надежной работы Python и вывода в UTF-8
+    const QString pythonBin = resolvePythonPath();
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QFileInfo pyInfo(pythonBin);
+    if (pyInfo.exists()) {
+        const QString pyDir = pyInfo.absolutePath();
+        const QString pyScripts = pyDir + QStringLiteral("/Scripts");
+        QString pathVal = env.value(QStringLiteral("PATH"));
+        pathVal = pyDir + QDir::listSeparator() + pyScripts + QDir::listSeparator() + pathVal;
+        env.insert(QStringLiteral("PATH"), pathVal);
+        env.insert(QStringLiteral("PYTHONIOENCODING"), QStringLiteral("utf-8"));
+    }
+    m_process->setProcessEnvironment(env);
+
     connect(m_process, &QProcess::finished, this, &WhisperGenerator::onProcessFinished);
     connect(m_process, &QProcess::errorOccurred, this, &WhisperGenerator::onProcessErrorOccurred);
     connect(m_process, &QProcess::readyReadStandardError, this, [this]() {
         // Скрипт пишет прогресс и информацию в stderr
         const QString err = QString::fromUtf8(m_process->readAllStandardError());
-        const QStringList lines = err.trimmed().split(QStringLiteral("\n"), Qt::SkipEmptyParts);
-        if (!lines.isEmpty()) {
-            m_statusText = lines.last().left(140);
-            emit statusTextChanged();
+        const QStringList lines = err.split(QStringLiteral("\n"), Qt::SkipEmptyParts);
+        for (const QString &line : lines) {
+            const QString trimmed = line.trimmed();
+            if (trimmed.startsWith(QStringLiteral("PROGRESS:"))) {
+                bool ok = false;
+                const double val = trimmed.mid(9).toDouble(&ok);
+                if (ok && val >= 0.0 && val <= 1.0) {
+                    m_progress = val;
+                    emit progressChanged();
+                }
+            } else if (!trimmed.isEmpty()) {
+                m_lastErrorDetails = trimmed;
+                m_statusText = trimmed.left(140);
+                emit statusTextChanged();
+            }
         }
     });
 
@@ -123,8 +209,7 @@ void WhisperGenerator::generateLyrics(const QString &audioFilePath, const QStrin
     args << m_scriptPath
          << m_currentAudioPath
          << QStringLiteral("-o") << jsonPath
-         << QStringLiteral("--lrc") << m_currentLrcPath
-         << QStringLiteral("--compute-type") << QStringLiteral("int8_float16");
+         << QStringLiteral("--lrc") << m_currentLrcPath;
 
     if (!language.trimmed().isEmpty()) {
         args << QStringLiteral("-l") << language.trimmed().toLower();
@@ -134,7 +219,8 @@ void WhisperGenerator::generateLyrics(const QString &audioFilePath, const QStrin
         args << QStringLiteral("--prompt") << prompt.trimmed();
     }
 
-    m_process->start(QStringLiteral("python"), args);
+    qDebug() << "WhisperGenerator: starting" << pythonBin << "with script" << m_scriptPath;
+    m_process->start(pythonBin, args);
 }
 
 void WhisperGenerator::cancel()
@@ -157,8 +243,14 @@ void WhisperGenerator::onProcessFinished(int exitCode, QProcess::ExitStatus exit
     emit isGeneratingChanged();
 
     if (exitCode != 0) {
-        const QString stderrText = QString::fromUtf8(m_process->readAllStandardError());
-        m_statusText = tr("Ошибка генерации: %1").arg(stderrText.left(200));
+        QString stderrText = QString::fromUtf8(m_process->readAllStandardError()).trimmed();
+        if (stderrText.isEmpty()) {
+            stderrText = m_lastErrorDetails;
+        }
+        if (stderrText.isEmpty()) {
+            stderrText = tr("Код завершения %1").arg(exitCode);
+        }
+        m_statusText = tr("Ошибка генерации: %1").arg(stderrText.left(160));
         emit statusTextChanged();
         emit generationFinished(QString(), false);
     } else {

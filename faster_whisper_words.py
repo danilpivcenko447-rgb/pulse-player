@@ -21,7 +21,7 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_MODEL = "large-v3"
+DEFAULT_MODEL = "large-v3-turbo"
 
 
 def parse_args() -> argparse.Namespace:
@@ -98,15 +98,29 @@ def clean_word_text(text: str) -> str:
     return re.sub(r"[^\w']", "", text).lower()
 
 
-def remove_degeneration_and_beat_loops(words: list, max_allowed_repeats: int = 4, trigger_threshold: int = 6) -> list:
+def sanitize_word_durations(words: list, max_single_word_dur: float = 1.20) -> list:
     """
-    Удаляет аппаратные зависания Whisper и зацикливания фоновых бит-сэмплов (когда сэмпл
-    повторяется много раз в интро/бите).
+    Устраняет артефакт Whisper, когда последнее слово перед паузой искусственно
+    растягивается моделью на весь последующий инструментальный проигрыш (на 5-15 секунд).
+    Ограничивает максимальную длительность одного слова, возвращая реальную паузу между фразами.
+    """
+    sanitized = []
+    for w in words:
+        w_copy = dict(w)
+        dur = w_copy["end"] - w_copy["start"]
+        if dur > max_single_word_dur:
+            w_copy["end"] = round(w_copy["start"] + max_single_word_dur, 3)
+        sanitized.append(w_copy)
+    return sanitized
 
-    1. Отсекает артефакты с нулевой длительностью (<= 0.01 с) и зависания токенов на одной точке.
-    2. Если паттерн из n слов (n от 1 до 6) повторяется trigger_threshold (>= 6) раз подряд,
-       оставляет max_allowed_repeats (4) повтора, а все последующие десятки фоновых повторов отбрасывает.
-       Обычные поэтические повторы в песнях (2-4 раза) сохраняются ПОЛНОСТЬЮ.
+
+def remove_degeneration_and_beat_loops(words: list, max_allowed_repeats: int = 12, trigger_threshold: int = 20) -> list:
+    """
+    Удаляет аппаратные зависания Whisper и патологические зацикливания фоновых бит-сэмплов.
+    1. Отсекает артефакты с нулевой длительностью (<= 0.01 с) и зависания токенов на одном таймкоде.
+    2. Если паттерн из n слов повторяется trigger_threshold (>= 20) раз подряд,
+       оставляет max_allowed_repeats (12) повторов, а последующие бесконечные повторы отбрасывает.
+       Все легитимные музыкальные припевы, хуки и рэп-повторы (до 8-16 раз) сохраняются ПОЛНОСТЬЮ.
     """
     if not words:
         return []
@@ -130,7 +144,7 @@ def remove_degeneration_and_beat_loops(words: list, max_allowed_repeats: int = 4
 
         valid_words.append(w)
 
-    # Шаг 2: скользящее окно для сжатия runaway-повторов бит-лупов (n от 6 до 1)
+    # Шаг 2: скользящее окно для сжатия бесконечных зацикливаний
     current_words = valid_words
     for n in range(6, 0, -1):
         if len(current_words) < n * trigger_threshold:
@@ -160,9 +174,9 @@ def remove_degeneration_and_beat_loops(words: list, max_allowed_repeats: int = 4
                     break
 
             if repeats >= trigger_threshold:
-                # Фоновый бит-луп или зацикливание декодера: сохраняем первые max_allowed_repeats
+                # Патологическое зацикливание декодера: сохраняем первые max_allowed_repeats
                 res.extend(current_words[i:i + n * max_allowed_repeats])
-                i = j  # отбрасываем все последующие дубликаты
+                i = j  # отбрасываем последующие патологические дубликаты
             else:
                 res.append(current_words[i])
                 i += 1
@@ -194,31 +208,16 @@ UNSAFE_END = {
 NON_STANDALONE_UPPER = {"I", "I'm", "I've", "I'll", "I'd"}
 
 
-def split_segment_into_lines(words: list, max_chars: int = 68, max_words: int = 14) -> list:
+def split_segment_into_lines(words: list, target_max_chars: int = 42, target_max_words: int = 8) -> list:
     """
-    Разбивает один сегмент Whisper на поэтические строки песни.
-    Сегменты Whisper соответствуют законченным музыкальным/смысловым фразам песни.
-    Разбиение сегмента на 2 строки происходит только если:
-    1) Внутри сегмента есть точка/восклицание/вопрос (. ! ?) с началом новой фразы.
-    2) Внутри сегмента есть выраженная музыкальная пауза (>= 0.50 с).
-    3) Сегмент очень длинный (> 68 символов или > 14 слов).
-    Гарантируется, что ни в одной половине не останется огрызка менее 3 слов (минимальное тело фразы).
+    Интеллектуальная разбивка сегмента Whisper на естественные поэтические строки песни.
+    1. Любая пауза >= 0.70 сек ОБЯЗАТЕЛЬНО начинает новую строку (инструментал или пауза между фразами).
+    2. Знаки препинания (. ! ? … , ; —) аккуратно делят предложения на строфы песни.
+    3. Заглавные буквы и местоимения в начале фразы (I, I'm, He, They) служат границами предложений.
+    4. Целевая длина строки: 5-8 слов (макс ~42 символа), чтобы текст комфортно читался в караоке.
     """
     if not words:
         return []
-
-    total_len = sum(len(w["word"].strip()) for w in words) + len(words) - 1
-    has_sentence_end = any(w["word"].strip()[-1] in ".!?" for w in words[:-1] if w["word"].strip())
-    has_long_inner_pause = False
-    for i in range(len(words) - 1):
-        if words[i + 1]["start"] - words[i]["end"] >= 0.50:
-            has_long_inner_pause = True
-            break
-
-    # Если сегмент укладывается в комфортную длину строки и не имеет внутренних точек/длинных пауз,
-    # сохраняем его как единую цельную строку песни.
-    if total_len <= max_chars and len(words) <= max_words and not has_sentence_end and not has_long_inner_pause:
-        return [words]
 
     lines = []
     cur_line = []
@@ -236,25 +235,41 @@ def split_segment_into_lines(words: list, max_chars: int = 68, max_words: int = 
             prev_text = prev_w["word"].strip()
             pause = max(0.0, w["start"] - prev_w["end"])
 
+            # 1. Безусловный разрыв по музыкальной паузе (>= 0.70 сек)
+            must_split_pause = (pause >= 0.70)
+
+            # 2. Знаки препинания в конце предыдущего слова
             has_strong_punct = bool(prev_text and prev_text[-1] in ".!?…")
             has_weak_punct = bool(prev_text and prev_text[-1] in ",;:—-")
 
-            # Защита от огрызков: и в текущей строке, и в остатке должно быть не менее 3 слов
-            can_split = len(cur_line) >= 3 and remaining_words >= 3
+            # 3. Начало новой фразы с заглавной буквы или местоимения с новой строфы
+            is_capitalized = bool(word_text and word_text[0].isupper() and word_text not in NON_STANDALONE_UPPER)
+            is_new_clause_pronoun = bool(word_text in NON_STANDALONE_UPPER and len(cur_line) >= 4 and pause >= 0.15)
 
-            split_strong = has_strong_punct and can_split
-            split_pause = pause >= 0.50 and can_split
-            split_weak = has_weak_punct and cur_len >= 30 and pause >= 0.18 and can_split
-            split_len = (cur_len + len(word_text) + 1 >= max_chars or len(cur_line) >= max_words) and can_split
+            # Защита от создания огрызков (меньше 3 слов), если нет паузы между фразами
+            can_split_without_pause = (len(cur_line) >= 3 and remaining_words >= 3)
 
-            if split_strong or split_pause or split_weak or split_len:
+            split_strong = has_strong_punct and (pause >= 0.15 or len(cur_line) >= 3)
+            split_weak = has_weak_punct and can_split_without_pause and (cur_len >= 18 or pause >= 0.18)
+            split_cap = (is_capitalized or is_new_clause_pronoun) and can_split_without_pause and (cur_len >= 20 or pause >= 0.15)
+
+            # 4. Разрыв по длине строки
+            split_len = (cur_len + len(word_text) + 1 > target_max_chars or len(cur_line) >= target_max_words) and can_split_without_pause
+
+            # 5. Жесткий лимит: если строка уже длиннее 54 символов или 11 слов, рвем строку для читаемости
+            hard_limit = (cur_len + len(word_text) + 1 > 54 or len(cur_line) >= 11)
+
+            if must_split_pause or split_strong or split_weak or split_cap or split_len or hard_limit:
                 carry = []
-                while len(cur_line) >= 2 and clean_word_text(cur_line[-1]["word"]) in UNSAFE_END:
-                    carry.insert(0, cur_line.pop())
+                # Переносим висячие служебные слова (the, a, and, my) на следующую строку, если это не пауза
+                if not must_split_pause:
+                    while len(cur_line) >= 2 and clean_word_text(cur_line[-1]["word"]) in UNSAFE_END:
+                        carry.insert(0, cur_line.pop())
+
                 if cur_line:
                     lines.append(cur_line)
                     cur_line = carry
-                    cur_len = sum(len(x["word"]) for x in cur_line) + max(0, len(cur_line) - 1)
+                    cur_len = sum(len(x["word"].strip()) for x in cur_line) + max(0, len(cur_line) - 1)
                 else:
                     cur_line = carry
 
@@ -268,34 +283,14 @@ def split_segment_into_lines(words: list, max_chars: int = 68, max_words: int = 
 
 def filter_repetitive_loop_fragments(lines_of_words: list, max_nearby: int = 4) -> list:
     """
-    Удаляет случайные обрывки, одиночные слова и неполные подстроки,
-    возникающие при зацикливании фонового бит-сэмпла или галлюцинациях Whisper.
+    Удаляет пустые строки и обрывки без слов, сохраняя все музыкальные повторы и строки припева.
     """
     result = []
-    for i, line in enumerate(lines_of_words):
+    for line in lines_of_words:
         line_clean = [clean_word_text(w["word"]) for w in line if clean_word_text(w["word"])]
         if not line_clean:
             continue
-        line_set = set(line_clean)
-        line_str = " ".join(line_clean)
-
-        is_fragment = False
-        start_idx = max(0, i - max_nearby)
-        end_idx = min(len(lines_of_words), i + max_nearby + 1)
-        for j in range(start_idx, end_idx):
-            if i == j:
-                continue
-            other_clean = [clean_word_text(w["word"]) for w in lines_of_words[j] if clean_word_text(w["word"])]
-            other_set = set(other_clean)
-            other_str = " ".join(other_clean)
-
-            # Если текущая строка заметно короче и является подстрокой или подмножеством слов более полной соседней строки:
-            if len(other_clean) > len(line_clean) and (line_str in other_str or (len(line_clean) <= 2 and line_set.issubset(other_set))):
-                is_fragment = True
-                break
-
-        if not is_fragment:
-            result.append(line)
+        result.append(line)
     return result
 
 
@@ -345,7 +340,7 @@ def split_words_into_lines(words: list) -> list:
             continue
         if line_text == prev_line_text:
             consecutive_dup_count += 1
-            if consecutive_dup_count >= 3:
+            if consecutive_dup_count >= 6:
                 continue
         else:
             consecutive_dup_count = 0
@@ -387,21 +382,19 @@ def transcribe_words(model_name: str, audio: str, language: str, device: str,
         "word_timestamps": True,
         # condition_on_previous_text=False предотвращает зацикливание декодера и утечку текста в инструментал
         "condition_on_previous_text": False,
-        # repetition_penalty=1.15: штраф за повторение токенов, защищающий от галлюцинаций
-        "repetition_penalty": 1.15,
-        # vad_filter по умолчанию False для музыки (Silero VAD срезает вокал под битом)
-        "vad_filter": vad,
-        # no_speech_threshold=0.6: отсекает тишину и инструментальные участки от генерации случайных слов
-        "no_speech_threshold": 0.6,
-        # log_prob_threshold=-1.0: отсекает случайные догадки модели на инструментале
-        "log_prob_threshold": -1.0,
-        # compression_ratio_threshold=2.4: стандартная защита от дегенерации декодера
-        "compression_ratio_threshold": 2.4,
         # Жадное детерминированное декодирование для максимальной точности
         "temperature": 0.0,
-        # Встроенное отсечение бесконечных повторов на инструментальных участках
-        "hallucination_silence_threshold": 2.0,
     }
+
+    # VAD-фильтр по умолчанию False для музыки, так как Silero VAD на битах и баслайнах
+    # ошибочно принимает рэп и вокал за фоновый шум и вырезает целые треки
+    transcribe_kwargs["vad_filter"] = vad
+    if vad:
+        transcribe_kwargs["vad_parameters"] = dict(
+            threshold=0.35,
+            min_silence_duration_ms=600,
+            speech_pad_ms=400,
+        )
 
     if prompt and prompt.strip():
         transcribe_kwargs["initial_prompt"] = prompt.strip()
@@ -410,16 +403,24 @@ def transcribe_words(model_name: str, audio: str, language: str, device: str,
 
     raw_words = []
     for seg_idx, segment in enumerate(segments):
-        # Отсекаем сегменты, где вероятность отсутствия речи слишком высока
-        if getattr(segment, "no_speech_prob", 0.0) is not None and segment.no_speech_prob > 0.65:
+        if getattr(info, "duration", 0) and info.duration > 0 and getattr(segment, "end", None):
+            pct = min(0.98, max(0.05, segment.end / info.duration))
+            print(f"PROGRESS:{pct:.2f}", file=sys.stderr, flush=True)
+
+        # Отсекаем сегменты ТОЛЬКО если модель практически уверена в отсутствии речи (> 0.90)
+        # И одновременно средний логпроб плохой (< -1.0). В музыке из-за громких битов no_speech_prob
+        # часто достигает 0.70-0.85 даже при активном вокале.
+        no_speech = getattr(segment, "no_speech_prob", 0.0)
+        avg_lp = getattr(segment, "avg_logprob", 0.0)
+        if no_speech is not None and no_speech > 0.90 and (avg_lp is None or avg_lp < -1.0):
             continue
         for item in segment.words or []:
             text = str(item.word).strip()
             if not text or item.start is None or item.end is None:
                 continue
-            # Отсекаем низковероятностные шумы и галлюцинации токенов (< 0.20)
+            # Порог вероятности слова снижен до 0.08 для поддержки вокала с автотюном/эффектами
             prob = getattr(item, "probability", 1.0)
-            if prob is not None and prob < 0.20:
+            if prob is not None and prob < 0.08:
                 continue
             word_obj = {
                 "word": text,
@@ -432,12 +433,15 @@ def transcribe_words(model_name: str, audio: str, language: str, device: str,
 
     # 1. Подавление зацикливаний Whisper и циклических бит-сэмплов
     before_count = len(raw_words)
-    flat_words = remove_degeneration_and_beat_loops(raw_words)
-    removed = before_count - len(flat_words)
+    loop_filtered_words = remove_degeneration_and_beat_loops(raw_words)
+    removed = before_count - len(loop_filtered_words)
     if removed:
         print(f"[фильтр повторов] удалено слов-повторов бит-сэмплов: {removed}", file=sys.stderr)
 
-    # 2. Интеллектуальная разбивка на поэтические строки песни
+    # 2. Нормализация длительности слов перед паузами (устранение залипания Whisper на тишине)
+    flat_words = sanitize_word_durations(loop_filtered_words)
+
+    # 3. Интеллектуальная разбивка на поэтические строки песни
     lines_of_words = split_words_into_lines(flat_words)
 
     return flat_words, lines_of_words, info.language
@@ -479,9 +483,7 @@ def main() -> None:
 
     print(f"Модель {args.model}, устройство {device}, точность {compute_type}...", file=sys.stderr)
 
-    prompt = args.prompt
-    if not prompt:
-        prompt = audio_path.stem.replace("_", " ")
+    prompt = args.prompt.strip() if args.prompt else None
 
     try:
         try:

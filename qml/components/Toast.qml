@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import MusicPlayer
 
-Rectangle {
+GlassSurface {
     id: root
 
     property string message: ""
@@ -12,7 +12,8 @@ Rectangle {
     implicitHeight: 48
     implicitWidth: Math.min(500, contentRow.implicitWidth + 32)
     radius: Theme.radiusMedium
-    color: Theme.surfaceContainerHighest
+    surfaceColor: Theme.surfaceContainerHighest
+    elevationShadow: true
 
     opacity: visible ? 1.0 : 0.0
     visible: false

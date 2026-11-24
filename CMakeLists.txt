@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(MusicPlayer VERSION 0.1.0 LANGUAGES CXX)
+project(Pulse VERSION 1.0.0 LANGUAGES CXX)
 
 # Стандарт C++17 согласно AGENTS.md
 set(CMAKE_CXX_STANDARD 17)
@@ -49,9 +49,11 @@ add_subdirectory(3rdparty/whisper.cpp EXCLUDE_FROM_ALL)
 # Исполняемый файл приложения
 set(APP_SOURCES
     src/main.cpp
+    src/smtcmanager.cpp
 )
 if(WIN32)
     list(APPEND APP_SOURCES resources/app.rc)
+    set_property(SOURCE resources/app.rc PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.ico")
 endif()
 
 qt_add_executable(MusicPlayer
@@ -119,6 +121,8 @@ qt_add_qml_module(MusicPlayer
         src/artistlistmodel.cpp
         src/artistimagemanager.h
         src/artistimagemanager.cpp
+        src/artistbiomanager.h
+        src/artistbiomanager.cpp
         src/coverimageprovider.h
         src/coverimageprovider.cpp
         src/libraryscanner.h
@@ -135,6 +139,9 @@ qt_add_qml_module(MusicPlayer
         src/playlistmanager.cpp
         src/equalizermanager.h
         src/equalizermanager.cpp
+        src/biquadfilter.h
+        src/audioequalizerdsp.h
+        src/audioequalizerdsp.cpp
         src/spatialaudiomanager.h
         src/spatialaudiomanager.cpp
         src/paletteextractor.h
@@ -145,6 +152,18 @@ qt_add_qml_module(MusicPlayer
         src/whispergenerator.cpp
         src/integrationmanager.h
         src/integrationmanager.cpp
+        src/globalkeyfilter.h
+        src/globalkeyfilter.cpp
+        src/taskbarmanager.h
+        src/taskbarmanager.cpp
+        src/wasapimanager.h
+        src/wasapimanager.cpp
+        src/vinylartmanager.h
+        src/vinylartmanager.cpp
+        src/favoritesservice.h
+        src/favoritesservice.cpp
+        src/spotifymanager.h
+        src/spotifymanager.cpp
     QML_FILES
         qml/Theme.qml
         qml/AppIcon.qml
@@ -153,6 +172,7 @@ qt_add_qml_module(MusicPlayer
         qml/components/Icon.qml
         qml/components/ExpressiveButton.qml
         qml/components/IconButton.qml
+        qml/components/HeartBurstButton.qml
         qml/components/ConnectedButtonGroup.qml
         qml/components/Chip.qml
         qml/components/Card.qml
@@ -160,6 +180,7 @@ qt_add_qml_module(MusicPlayer
         qml/components/SectionHeader.qml
         qml/components/EmptyState.qml
         qml/components/TrackRow.qml
+        qml/components/SpotifyTrackRow.qml
         qml/components/AlbumCard.qml
         qml/components/ArtistCard.qml
         qml/components/RoundedImage.qml
@@ -170,23 +191,35 @@ qt_add_qml_module(MusicPlayer
         qml/components/KaraokeWordLine.qml
         qml/components/BottomPlayerBar.qml
         qml/components/NowPlayingView.qml
+        qml/components/DesktopFloatingLyrics.qml
+        qml/components/SpotlightDialog.qml
+        qml/components/LyricsSourceDialog.qml
+        qml/components/SmartWhisperDialog.qml
+        qml/components/AddLyricsDialog.qml
+        qml/components/SpotifyPlaylistsDialog.qml
         qml/components/ExpressiveMenu.qml
         qml/components/ExpressiveToolTip.qml
+        qml/components/ExpressiveSlider.qml
+        qml/components/ExpressiveSwitch.qml
         qml/components/GlassSurface.qml
         qml/components/AmbientBackdrop.qml
         qml/components/MeshGradientBackdrop.qml
         qml/components/AppearancePanel.qml
         qml/components/InstrumentalBreakIndicator.qml
+        qml/components/InstrumentalVisualizer.qml
+        qml/components/PulseWrappedOverlay.qml
         qml/pages/HomePage.qml
         qml/pages/TracksPage.qml
         qml/pages/FavoritesPage.qml
         qml/pages/DailyPlaylistPage.qml
+        qml/pages/PlaylistsPage.qml
         qml/pages/AlbumsPage.qml
         qml/pages/ArtistsPage.qml
         qml/pages/FoldersPage.qml
         qml/pages/LyricsPage.qml
         qml/pages/StatsPage.qml
         qml/pages/SettingsPage.qml
+        qml/pages/SpotifyPage.qml
         qml/Main.qml
     RESOURCES
         resources/fonts/TTEspina-Regular.ttf
@@ -197,32 +230,47 @@ qt_add_qml_module(MusicPlayer
         resources/icon.png
         resources/icon.ico
         resources/icons/add.svg
+        resources/icons/add_photo_alternate.svg
         resources/icons/album.svg
         resources/icons/arrow_back.svg
+        resources/icons/arrow_downward.svg
+        resources/icons/arrow_forward.svg
+        resources/icons/arrow_upward.svg
         resources/icons/audio_file.svg
         resources/icons/auto_awesome.svg
         resources/icons/bar_chart.svg
+        resources/icons/calendar_today.svg
+        resources/icons/center_focus_strong.svg
         resources/icons/check.svg
         resources/icons/close.svg
+        resources/icons/create_new_folder.svg
         resources/icons/dark_mode.svg
         resources/icons/delete.svg
         resources/icons/devices.svg
+        resources/icons/diamond.svg
         resources/icons/dolby_atmos.svg
         resources/icons/download.svg
         resources/icons/drag_indicator.svg
         resources/icons/edit.svg
         resources/icons/equalizer.svg
         resources/icons/expand.svg
+        resources/icons/explore.svg
         resources/icons/favorite.svg
         resources/icons/favorite_border.svg
         resources/icons/folder.svg
         resources/icons/folder_open.svg
+        resources/icons/history.svg
         resources/icons/home.svg
+        resources/icons/image.svg
         resources/icons/info.svg
         resources/icons/light_mode.svg
+        resources/icons/library_music.svg
+        resources/icons/lock_open.svg
         resources/icons/lossless.svg
         resources/icons/lyrics.svg
+        resources/icons/menu_book.svg
         resources/icons/more_horiz.svg
+        resources/icons/more_vert.svg
         resources/icons/music_note.svg
         resources/icons/music_note_beamed.svg
         resources/icons/music_note_sixteenth.svg
@@ -235,7 +283,11 @@ qt_add_qml_module(MusicPlayer
         resources/icons/person_off.svg
         resources/icons/play_arrow.svg
         resources/icons/playlist_add.svg
+        resources/icons/public.svg
+        resources/icons/translate.svg
+        resources/icons/tune.svg
         resources/icons/queue.svg
+        resources/icons/queue_music.svg
         resources/icons/refresh.svg
         resources/icons/repeat.svg
         resources/icons/repeat_one.svg
@@ -248,8 +300,12 @@ qt_add_qml_module(MusicPlayer
         resources/icons/skip_next.svg
         resources/icons/skip_previous.svg
         resources/icons/sort.svg
+        resources/icons/spotify.svg
+        resources/icons/swap_vert.svg
         resources/icons/thumb_down.svg
         resources/icons/upload.svg
+        resources/icons/volume_down.svg
+        resources/icons/volume_mute.svg
         resources/icons/volume_off.svg
         resources/icons/volume_up.svg
 )
@@ -266,10 +322,32 @@ target_link_libraries(MusicPlayer PRIVATE
     whisper
 )
 
+# Windows SMTC: WinRT Runtime API для интеграции с System Media Transport Controls
+# (нужен IslandApp, медиакнопки, оверлей Windows)
+if(WIN32)
+    target_link_libraries(MusicPlayer PRIVATE
+        runtimeobject   # RoInitialize, RoGetActivationFactory — ядро WinRT
+        ole32           # CoInitialize (используется Qt)
+        shcore          # CreateRandomAccessStreamOverStream
+        shlwapi         # SHCreateMemStream
+    )
+    # Нужны WinRT ABI-заголовки: windows.media.h, systemmediatransportcontrolsinterop.h
+    # Они входят в стандартный Windows SDK, MinGW-w64 их включает
+    target_compile_definitions(MusicPlayer PRIVATE
+        WINVER=0x0A00         # Windows 10+
+        _WIN32_WINNT=0x0A00
+    )
+endif()
+
 # Для Windows: скрываем консольное окно при запуске приложения
 if(WIN32)
     set_property(TARGET MusicPlayer PROPERTY WIN32_EXECUTABLE TRUE)
 endif()
+
+# Имя исполняемого файла — Pulse.exe
+set_target_properties(MusicPlayer PROPERTIES
+    OUTPUT_NAME "Pulse"
+)
 
 # Включение CTest и автотестов
 enable_testing()

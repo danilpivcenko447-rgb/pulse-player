@@ -39,6 +39,17 @@ struct M3Palette {
     QColor outline;
     QColor outlineVariant;
 
+    bool operator==(const M3Palette &other) const {
+        return primary == other.primary &&
+               surface == other.surface &&
+               secondary == other.secondary &&
+               primaryContainer == other.primaryContainer &&
+               tertiary == other.tertiary;
+    }
+    bool operator!=(const M3Palette &other) const {
+        return !(*this == other);
+    }
+
     static M3Palette interpolate(const M3Palette &from, const M3Palette &to, float progress);
 };
 
@@ -129,7 +140,10 @@ public:
 
     void setThemeMode(const QString &mode);
     void setDynamicColors(bool enabled);
-    void setCoverCacheDirectory(const QString &dir) { m_customCoverCacheDir = dir; }
+    void setCoverCacheDirectory(const QString &dir) {
+        m_customCoverCacheDir = dir;
+        s_customCoverCacheDir = dir;
+    }
 
     // Извлечение палитры
     Q_INVOKABLE void extractFromImage(const QImage &image, const QString &cacheKey = QString());
@@ -163,6 +177,7 @@ private:
     void applyExtractedSeed(float hue, float chroma, const QString &key, bool foundColor);
 
     static PaletteExtractor *s_instance;
+    static QString s_customCoverCacheDir;
 
     QString m_themeMode{QStringLiteral("dark")}; // "dark", "light", "system"
     bool m_dynamicColors{true};
@@ -181,5 +196,6 @@ private:
     QMutex m_cacheMutex;
     QHash<QString, QPair<float, float>> m_seedCache; // cacheKey -> (hue, chroma)
     QString m_customCoverCacheDir;
+    QString m_lastExtractedUrl;
 };
 

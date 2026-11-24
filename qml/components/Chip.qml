@@ -76,10 +76,10 @@ Control {
     background: Rectangle {
         radius: Theme.radiusSmall
         color: control.checked
-            ? (Theme.isDark ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.30) : Theme.primaryContainer)
+            ? (Theme.isDark ? Qt.rgba(255, 255, 255, 0.20) : Theme.primaryContainer)
             : (chipMouse.containsMouse ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh)
         border.color: control.checked
-            ? Theme.primary
+            ? (Theme.isDark ? Qt.rgba(255, 255, 255, 0.38) : Theme.primary)
             : (chipMouse.containsMouse ? Theme.outline : Theme.outlineVariant)
         border.width: 1
 

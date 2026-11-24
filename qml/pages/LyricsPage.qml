@@ -17,9 +17,26 @@ Item {
     signal exitFocusMode()
     signal toggleFocusRequested()
 
+    function isPathMatching(p1, p2) {
+        if (!p1 || !p2) return false;
+        return p1.toString().replace(/\\/g, "/").toLowerCase() === p2.toString().replace(/\\/g, "/").toLowerCase();
+    }
+
     property bool showAlternatives: false
     property bool headerVisible: true
     property bool whisperBannerDismissed: false
+
+    SmartWhisperDialog {
+        id: smartWhisperDialog
+        lyricsManager: root.lyricsManager
+        player: root.player
+        whisperGenerator: root.whisperGenerator
+        onToastRequested: (msg) => {
+            if (typeof root.showToast === "function") {
+                root.showToast(msg);
+            }
+        }
+    }
 
     // Автоскрытие панели управления в фокус-режиме через 3 секунды бездействия
     Timer {
@@ -73,41 +90,22 @@ Item {
         }
     }
 
-    // ================== РАЗМЫТЫЙ ФОН ИЗ ОБЛОЖКИ ТРЕКА ==================
+    // ================== ЖИВОЙ АНИМИРОВАННЫЙ MESH GRADIENT ФОН ИЗ ОБЛОЖКИ ТРЕКА ==================
     Rectangle {
         id: bgRect
         anchors.fill: parent
-        radius: Theme.radiusCard
+        radius: root.focusMode ? 0 : Theme.radiusCard
         color: Theme.surface
-        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
-        border.width: 1
+        border.color: root.focusMode ? "transparent" : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08))
+        border.width: root.focusMode ? 0 : 1
         clip: true
 
-        Image {
-            id: lyricsBgCover
+        MeshGradientBackdrop {
             anchors.fill: parent
-            source: (player && player.coverArtUrl) ? player.coverArtUrl : ""
-            fillMode: Image.PreserveAspectCrop
-            visible: false
-        }
-
-        MultiEffect {
-            anchors.fill: parent
-            source: lyricsBgCover
-            blurEnabled: root.visible && (root.opacity > 0.05) && (player && player.hasCover)
-            blurMax: 64
-            blur: 1.0
-            opacity: (player && player.hasCover) ? (root.focusMode ? 0.45 : 0.20) : 0.0
-            visible: opacity > 0.01
-            Behavior on opacity { NumberAnimation { duration: Theme.animSlow } }
-        }
-
-        // Тональный оверлей для обеспечения контраста Material 3
-        Rectangle {
-            anchors.fill: parent
-            radius: Theme.radiusCard
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, root.focusMode ? 0.65 : 0.88)
-            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+            player: root.player
+            active: root.visible && (root.opacity > 0.05)
+            intensity: root.focusMode ? 1.0 : 0.60
+            scrimOpacity: root.focusMode ? 0.95 : 1.15
         }
     }
 
@@ -217,10 +215,27 @@ Item {
                     visible: !!(lyricsManager && lyricsManager.hasLyrics && lyricsManager.isSynced)
                 }
 
-                // Кнопка фокус-режима (всегда видна, при активном фокусе выделяется стилем filled)
+                // Кнопка генерации караоке-текста из аудио (Whisper)
                 IconButton {
+                    id: whisperHeaderBtn
                     iconName: "auto_awesome"
+                    variant: (whisperGenerator && whisperGenerator.isGenerating) ? "filled" : "tonal"
+                    tooltipText: (whisperGenerator && whisperGenerator.isGenerating)
+                        ? qsTr("Генерация текста... (%1%)").arg(Math.round(whisperGenerator.progress * 100))
+                        : qsTr("Сгенерировать караоке-текст из аудио (Whisper)")
+                    enabled: player && player.hasTrack && (!whisperGenerator || !whisperGenerator.isGenerating)
+                    onClicked: {
+                        if (player && player.hasTrack && whisperGenerator) {
+                            smartWhisperDialog.open();
+                        }
+                    }
+                }
+
+                // Кнопка фокус-режима
+                IconButton {
+                    iconName: "expand"
                     variant: root.focusMode ? "filled" : "tonal"
+                    tooltipText: root.focusMode ? qsTr("Выйти из полноэкранного режима") : qsTr("Полноэкранный фокус-режим караоке")
                     onClicked: {
                         if (root.focusMode) {
                             root.exitFocusMode();
@@ -242,6 +257,16 @@ Item {
                         id: lyricsMenu
                         y: lyricsMoreBtn.height + 6
                         x: -width + lyricsMoreBtn.width
+
+                        MenuItem {
+                            text: qsTr("Убрать статус инструментала и найти текст")
+                            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/search.svg"
+                            visible: lyricsManager.isInstrumental
+                            onTriggered: {
+                                lyricsManager.unmarkInstrumentalAndSearch();
+                                root.showToast(qsTr("Статус инструментала снят, выполняется поиск текста..."));
+                            }
+                        }
 
                         MenuItem {
                             text: qsTr("Повторить поиск текста")
@@ -310,11 +335,7 @@ Item {
                             enabled: player && player.hasTrack && !whisperGenerator.isGenerating
                             onTriggered: {
                                 if (player && player.hasTrack) {
-                                    root.whisperBannerDismissed = false;
-                                    const promptHint = (player.artist && player.title)
-                                        ? (player.artist + " - " + player.title)
-                                        : (player.title || "");
-                                    whisperGenerator.generateLyrics(player.currentFilePath, "", promptHint);
+                                    smartWhisperDialog.open();
                                 }
                             }
                         }
@@ -368,7 +389,7 @@ Item {
             visible: (whisperGenerator.isGenerating
                       || (whisperGenerator.statusText.length > 0
                           && whisperGenerator.currentAudioPath !== ""
-                          && whisperGenerator.currentAudioPath === (player ? player.currentFilePath : "")))
+                          && root.isPathMatching(whisperGenerator.currentAudioPath, player ? player.currentFilePath : "")))
                      && !root.whisperBannerDismissed
             opacity: visible ? 1.0 : 0.0
             Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
@@ -614,6 +635,20 @@ Item {
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
                         spacing: 12
+
+                        ExpressiveButton {
+                            variant: "filled"
+                            iconName: "auto_awesome"
+                            text: (whisperGenerator && whisperGenerator.isGenerating)
+                                ? qsTr("Генерация (%1%)...").arg(Math.round(whisperGenerator.progress * 100))
+                                : qsTr("Сгенерировать текст (Whisper)")
+                            enabled: player && player.hasTrack && (!whisperGenerator || !whisperGenerator.isGenerating)
+                            onClicked: {
+                                if (player && player.hasTrack && whisperGenerator) {
+                                    smartWhisperDialog.open();
+                                }
+                            }
+                        }
 
                         ExpressiveButton {
                             variant: "tonal"
@@ -978,15 +1013,17 @@ Item {
                 delegate: Item {
                     id: lyricLineDelegate
                     width: lyricsListView.width
-                    height: isInstrumentalLine ? 56 : (lineText.implicitHeight + 12)
+                    height: isInstrumentalLine ? 56 : (Math.max(lineText.implicitHeight, lpKaraokeWordLine.visible ? lpKaraokeWordLine.implicitHeight : 0) + 16)
 
                     // Проверяем флаг инструментала или текст-маркер проигрыша/паузы ("...", "…", "♪ ♪ ♪")
                     readonly property bool isInstrumentalLine: !!modelData.isInstrumental
                         || (typeof modelData.text === "string" && (
+                            modelData.text.trim() === "" ||
                             modelData.text.trim() === "..." ||
                             modelData.text.trim() === "…" ||
                             modelData.text.trim() === ". . ." ||
                             modelData.text.trim() === "♪ ♪ ♪" ||
+                            modelData.text.trim() === "//" ||
                             /^\s*(\.{2,}|…|[\s\.\u2026♪♫♩♬]+)\s*$/.test(modelData.text)
                         ))
                     readonly property bool isCurrent: index === lyricsManager.currentLineIndex
@@ -1027,13 +1064,15 @@ Item {
                                      && AppearanceSettings.wordByWordKaraoke
                                      && modelData.words !== undefined && modelData.words.length > 0
                             anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.top: parent.top
+                            anchors.topMargin: 8
                             width: Math.min(parent.width - 64, 820)
                             words: (modelData && modelData.words) ? modelData.words : []
                             currentPosition: player ? player.position : 0
                             alignment: Text.AlignHCenter
-                            accentColor: Theme.primary
-                            primaryColor: Theme.textPrimary
-                            dimColor: Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 0.40)
+                            accentColor: "#FFFFFF"
+                            primaryColor: "#FFFFFF"
+                            dimColor: Qt.rgba(255, 255, 255, 0.45)
                             fontFamily: Theme.fontDisplay
                             pixelSize: 26
                             bold: true
@@ -1043,6 +1082,8 @@ Item {
                             id: lineText
                             visible: !lyricLineDelegate.isInstrumentalLine && !lpKaraokeWordLine.visible
                             anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.top: parent.top
+                            anchors.topMargin: 8
                             width: Math.min(parent.width - 64, 820)
                             textFormat: Text.PlainText
                             text: lyricLineDelegate.isInstrumentalLine
@@ -1063,7 +1104,7 @@ Item {
                             anchors.centerIn: parent
                             active: lyricLineDelegate.isCurrent
                             playing: !!(player && player.isPlaying)
-                            accentColor: Theme.primary
+                            accentColor: "#FFFFFF"
                         }
                     }
 

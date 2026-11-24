@@ -29,6 +29,7 @@ void EqualizerManager::setEnabled(bool enabled)
         saveSettings();
         emit enabledChanged();
         emit preampFactorChanged(effectivePreampFactor());
+        emit eqChanged(m_enabled, m_preamp, gainsList());
     }
 }
 
@@ -84,6 +85,7 @@ void EqualizerManager::setPreset(const QString &presetName)
     saveSettings();
     emit presetChanged();
     emit bandsChanged();
+    emit eqChanged(m_enabled, m_preamp, gainsList());
 }
 
 double EqualizerManager::preamp() const
@@ -99,6 +101,7 @@ void EqualizerManager::setPreamp(double db)
         saveSettings();
         emit preampChanged();
         emit preampFactorChanged(effectivePreampFactor());
+        emit eqChanged(m_enabled, m_preamp, gainsList());
     }
 }
 
@@ -115,6 +118,15 @@ QVariantList EqualizerManager::bands() const
     return list;
 }
 
+QVariantList EqualizerManager::gainsList() const
+{
+    QVariantList list;
+    for (const auto &b : m_bandList) {
+        list.append(b.gain);
+    }
+    return list;
+}
+
 void EqualizerManager::setBandGain(int index, double gainDb)
 {
     if (index >= 0 && index < m_bandList.size()) {
@@ -125,6 +137,7 @@ void EqualizerManager::setBandGain(int index, double gainDb)
             saveSettings();
             emit presetChanged();
             emit bandsChanged();
+            emit eqChanged(m_enabled, m_preamp, gainsList());
         }
     }
 }
@@ -141,6 +154,7 @@ void EqualizerManager::resetToFlat()
     emit bandsChanged();
     emit preampChanged();
     emit preampFactorChanged(effectivePreampFactor());
+    emit eqChanged(m_enabled, m_preamp, gainsList());
 }
 
 double EqualizerManager::effectivePreampFactor() const

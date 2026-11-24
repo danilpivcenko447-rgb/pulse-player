@@ -18,6 +18,7 @@ QtObject {
     readonly property bool isDark: dynamicColors ? PaletteExtractor.effectiveIsDark : luminance(manualBackground) < 0.35
     function mix(a, b, amount) { return Qt.rgba(a.r*(1-amount)+b.r*amount, a.g*(1-amount)+b.g*amount, a.b*(1-amount)+b.b*amount, 1); }
     function alpha(color, amount) { return Qt.rgba(color.r, color.g, color.b, amount); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
     function luminance(color) {
         function channel(v) { return v <= 0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); }
         return 0.2126*channel(color.r)+0.7152*channel(color.g)+0.0722*channel(color.b);
@@ -69,6 +70,8 @@ QtObject {
     readonly property color textPrimary: foreground
     readonly property color textSecondary: mutedText
     readonly property color textTertiary: mix(surface, foreground, isDark ? 0.62 : 0.68)
+    readonly property color error: Qt.color("#FF5252")
+    readonly property color danger: Qt.color("#FF5252")
     readonly property real radiusSmall: minimal ? 5 : 8
     readonly property real radiusMedium: minimal ? 8 : 14
     readonly property real radiusLarge: minimal ? 12 : 20
@@ -83,6 +86,14 @@ QtObject {
     readonly property int fontCaption: 12
     readonly property int fontBody: 13
     readonly property int fontSubtitle: 15
+    readonly property int fontSubheader: fontSubtitle
     readonly property int fontTitle: 18
     readonly property int fontHeader: 22
+
+    // Алиасы для обратной совместимости
+    readonly property int fontSizeCaption: fontCaption
+    readonly property int fontSizeBody: fontBody
+    readonly property int fontSizeSubtitle: fontSubtitle
+    readonly property int fontSizeTitle: fontTitle
+    readonly property int fontSizeHeader: fontHeader
 }

@@ -9,14 +9,20 @@
 #include <QDebug>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QFile>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shellapi.h>
 #include <shobjidl.h>
+#include <shlobj.h>
 #endif
 #include "databasemanager.h"
 #include "coverimageprovider.h"
 #include "paletteextractor.h"
+#include <QQmlContext>
+#include "globalkeyfilter.h"
+#include "smtcmanager.h"
+#include "audioplayer.h"
 
 static QIcon createAppIcon()
 {
@@ -47,16 +53,112 @@ static QIcon createAppIcon()
 
 int main(int argc, char *argv[])
 {
+    // Отладочный лог в файл pulse_debug.log для контроля SMTC и событий
+    qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &msg) {
+        Q_UNUSED(context);
+        FILE *f = fopen("pulse_debug.log", "a");
+        if (f) {
+            fprintf(f, "[%d] %s\n", (int)type, msg.toUtf8().constData());
+            fclose(f);
+        }
+    });
+
 #ifdef Q_OS_WIN
     // Явная регистрация AppUserModelID для корректного отображения иконки на панели задач Windows
-    SetCurrentProcessExplicitAppUserModelID(L"MusicPlayer.DesktopApp");
+    SetCurrentProcessExplicitAppUserModelID(L"Pulse.MusicPlayer.Desktop");
+    // Оповещаем оболочку Windows об обновлении иконок
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
 #endif
 
     // Предотвращение искажения масштаба и размытия на экранах с дробным масштабированием Windows (125%, 150%)
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 
     QGuiApplication app(argc, argv);
-    
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("Pulse"));
+
+    // ================== SINGLE INSTANCE: ГАРАНТИЯ ОДНОГО ЭКЗЕМПЛЯРА ==================
+    // Сбор файлов из аргументов командной строки (ассоциация файлов, "Открыть с помощью", drag-n-drop на exe)
+    QStringList filesToOpen;
+    const QStringList args = app.arguments();
+    for (int i = 1; i < args.size(); ++i) {
+        const QString arg = args.at(i);
+        if (!arg.startsWith(QLatin1Char('-')) && (QFile::exists(arg) || arg.startsWith(QLatin1String("file:")))) {
+            filesToOpen.append(arg);
+        }
+    }
+
+    const QString serverName = QStringLiteral("MusicPlayerSingleInstanceServer");
+
+#ifdef Q_OS_WIN
+    // Атомарный мьютекс Windows на уровне ядра ОС.
+    // Исключает запуск дублирующих процессов плеера даже при одновременном запуске нескольких файлов.
+    HANDLE hSingleMutex = CreateMutexW(nullptr, FALSE, L"Pulse_MusicPlayer_SingleInstance_Mutex_v1");
+    bool alreadyRunning = false;
+    if (hSingleMutex) {
+        DWORD waitRes = WaitForSingleObject(hSingleMutex, 0);
+        if (waitRes == WAIT_TIMEOUT) {
+            alreadyRunning = true;
+        }
+    }
+
+    if (alreadyRunning) {
+        // Разрешаем первому экземпляру перехватить фокус и стать активным окном
+        AllowSetForegroundWindow(ASFW_ANY);
+
+        // Пытаемся передать команду активации и список файлов первому экземпляру через IPC сокет
+        QLocalSocket singleCheckSocket;
+        bool connected = false;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            singleCheckSocket.connectToServer(serverName);
+            if (singleCheckSocket.waitForConnected(200)) {
+                connected = true;
+                break;
+            }
+            Sleep(80);
+        }
+
+        if (connected) {
+            QByteArray cmd = "ACTIVATE\n";
+            for (const QString &f : filesToOpen) {
+                cmd += "OPEN:" + f.toUtf8() + "\n";
+            }
+            singleCheckSocket.write(cmd);
+            singleCheckSocket.flush();
+            singleCheckSocket.waitForBytesWritten(1000);
+            singleCheckSocket.waitForReadyRead(1000);
+            singleCheckSocket.disconnectFromServer();
+        } else {
+            // Резервный поиск окна через Win32 API, если сокет не успел ответить
+            HWND hwnd = FindWindowW(nullptr, L"Music Player");
+            if (!hwnd) {
+                hwnd = FindWindowW(L"Qt6QWindowIcon", nullptr);
+            }
+            if (hwnd) {
+                if (IsIconic(hwnd)) {
+                    ShowWindow(hwnd, SW_RESTORE);
+                } else {
+                    ShowWindow(hwnd, SW_SHOW);
+                }
+                SetForegroundWindow(hwnd);
+            }
+        }
+
+        // Второй экземпляр гарантированно завершается — никаких лишних иконок в трее
+        if (hSingleMutex) {
+            CloseHandle(hSingleMutex);
+        }
+        return 0;
+    }
+#endif
+
+    // Первичный экземпляр: настраиваем локальный сервер для приёма команд от будущих запусков
+    QLocalServer::removeServer(serverName);
+    QLocalServer singleInstanceServer;
+    if (!singleInstanceServer.listen(serverName)) {
+        QLocalServer::removeServer(serverName);
+        singleInstanceServer.listen(serverName);
+    }
+
     // Установка иконки приложения (для окна и панели задач)
     QIcon appIcon(QStringLiteral(":/qt/qml/MusicPlayer/resources/icon.ico"));
     if (appIcon.isNull() || appIcon.availableSizes().isEmpty()) {
@@ -102,49 +204,25 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("MusicPlayer"));
     QCoreApplication::setApplicationName(QStringLiteral("MusicPlayer"));
 
-    // ================== SINGLE INSTANCE: ПРОВЕРКА И СЕРВЕР ==================
-    const QString serverName = QStringLiteral("MusicPlayerSingleInstanceServer");
-    QLocalSocket singleCheckSocket;
-    singleCheckSocket.connectToServer(serverName);
-
-    // Пытаемся подключиться к уже запущенному экземпляру
-    if (singleCheckSocket.waitForConnected(1000)) {
-        // Отправляем команду на активацию существующего окна
-        singleCheckSocket.write("ACTIVATE\n");
-        singleCheckSocket.flush();
-
-        // Ожидаем подтверждения от первого экземпляра до 1.5 секунд
-        if (singleCheckSocket.waitForReadyRead(1500)) {
-            const QByteArray resp = singleCheckSocket.readAll();
-            if (resp.contains("ACK")) {
-                // Первый экземпляр жив и активирован. Завершаем работу второго экземпляра
-                return 0;
-            }
-        }
-        // Если первый экземпляр не ответил за 1-2 секунды — считаем его зависшим
-        qWarning("Первый экземпляр плеера не отвечает на сигнал активации за 1.5 секунды. Считаем его зависшим.");
-        singleCheckSocket.abort();
-    }
-
-    // Удаляем устаревший сокет зависшего или аварийно закрытого экземпляра
-    QLocalServer::removeServer(serverName);
-
-    QLocalServer singleInstanceServer;
-    if (!singleInstanceServer.listen(serverName)) {
-        QLocalServer::removeServer(serverName);
-        singleInstanceServer.listen(serverName);
-    }
-
     // Закрытие приложения при закрытии последнего окна
     app.setQuitOnLastWindowClosed(true);
 
-    // При завершении работы приложения: закрываем сервер и удаляем файл сокета
-    QObject::connect(&app, &QGuiApplication::aboutToQuit, [&singleInstanceServer, serverName]() {
+    // При завершении работы приложения: закрываем сервер, сокет и освобождаем мьютекс
+    QObject::connect(&app, &QGuiApplication::aboutToQuit, [&singleInstanceServer, serverName
+#ifdef Q_OS_WIN
+        , hSingleMutex
+#endif
+    ]() {
         qInfo() << "aboutToQuit triggered!";
         if (singleInstanceServer.isListening()) {
             singleInstanceServer.close();
         }
         QLocalServer::removeServer(serverName);
+#ifdef Q_OS_WIN
+        if (hSingleMutex) {
+            CloseHandle(hSingleMutex);
+        }
+#endif
     });
 
     // Инициализация менеджера динамической палитры Material 3
@@ -165,6 +243,9 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
 
+    // Гарантируем закрытие приложения при вызове Qt.quit() из QML
+    QObject::connect(&engine, &QQmlApplicationEngine::quit, &app, &QGuiApplication::quit, Qt::QueuedConnection);
+
     // Регистрация провайдера миниатюр обложек из кэша
     engine.addImageProvider(QStringLiteral("covers"), new CoverImageProvider());
 
@@ -180,6 +261,11 @@ int main(int argc, char *argv[])
         Qt::QueuedConnection
     );
 
+    // Глобальный фильтр хоткеев (Ctrl+F, Ctrl+P, Ctrl+L, Ctrl+D) для любой раскладки (RU/EN)
+    auto *keyFilter = new GlobalKeyFilter(&app);
+    app.installEventFilter(keyFilter);
+    engine.rootContext()->setContextProperty(QStringLiteral("globalKeyFilter"), keyFilter);
+
     // В Qt 6.5+ модуль загружается по имени модуля и имени компонента.
     // Движок автоматически обращается к qmldir и находит qml/Main.qml.
     engine.loadFromModule("MusicPlayer", "Main");
@@ -192,27 +278,97 @@ int main(int argc, char *argv[])
         }
     }
 
-    // При поступлении команды от повторного запуска активируем и поднимаем главное окно
+    // При поступлении команды от повторного запуска активируем и поднимаем главное окно, и открываем переданные треки
     QObject::connect(&singleInstanceServer, &QLocalServer::newConnection, [&singleInstanceServer, &engine]() {
         while (QLocalSocket *client = singleInstanceServer.nextPendingConnection()) {
             QObject::connect(client, &QLocalSocket::readyRead, [client, &engine]() {
-                const QByteArray msg = client->readAll();
-                if (msg.contains("ACTIVATE")) {
-                    for (auto *obj : engine.rootObjects()) {
-                        if (auto *window = qobject_cast<QQuickWindow*>(obj)) {
-                            window->show();
-                            window->raise();
-                            window->requestActivate();
-                            break;
+                const QString msg = QString::fromUtf8(client->readAll());
+                const QStringList lines = msg.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+                for (const QString &line : lines) {
+                    if (line == QLatin1String("ACTIVATE")) {
+                        for (auto *obj : engine.rootObjects()) {
+                            if (auto *window = qobject_cast<QQuickWindow*>(obj)) {
+                                window->setVisible(true);
+                                if (window->visibility() == QWindow::Minimized) {
+                                    window->showNormal();
+                                } else {
+                                    window->show();
+                                }
+                                window->raise();
+                                window->requestActivate();
+#ifdef Q_OS_WIN
+                                HWND hwnd = reinterpret_cast<HWND>(window->winId());
+                                if (hwnd) {
+                                    if (IsIconic(hwnd)) {
+                                        ShowWindow(hwnd, SW_RESTORE);
+                                    } else {
+                                        ShowWindow(hwnd, SW_SHOW);
+                                    }
+                                    SetForegroundWindow(hwnd);
+                                }
+#endif
+                                break;
+                            }
+                        }
+                    } else if (line.startsWith(QLatin1String("OPEN:"))) {
+                        const QString filePath = line.mid(5).trimmed();
+                        if (!filePath.isEmpty()) {
+                            for (auto *obj : engine.rootObjects()) {
+                                if (auto *window = qobject_cast<QQuickWindow*>(obj)) {
+                                    window->setVisible(true);
+                                    if (window->visibility() == QWindow::Minimized) {
+                                        window->showNormal();
+                                    } else {
+                                        window->show();
+                                    }
+                                    window->raise();
+                                    window->requestActivate();
+#ifdef Q_OS_WIN
+                                    HWND hwnd = reinterpret_cast<HWND>(window->winId());
+                                    if (hwnd) {
+                                        if (IsIconic(hwnd)) {
+                                            ShowWindow(hwnd, SW_RESTORE);
+                                        } else {
+                                            ShowWindow(hwnd, SW_SHOW);
+                                        }
+                                        SetForegroundWindow(hwnd);
+                                    }
+#endif
+                                }
+                                auto *player = obj->findChild<AudioPlayer*>("audioPlayer");
+                                if (player) {
+                                    player->openFile(QUrl::fromLocalFile(filePath));
+                                    break;
+                                }
+                            }
                         }
                     }
-                    client->write("ACK\n");
-                    client->flush();
                 }
+                client->write("ACK\n");
+                client->flush();
             });
             QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
         }
     });
 
-    return app.exec();
+    // Если файлы были переданы при первом запуске приложения
+    if (!filesToOpen.isEmpty()) {
+        const QString firstFile = filesToOpen.first();
+        for (auto *obj : engine.rootObjects()) {
+            auto *player = obj->findChild<AudioPlayer*>("audioPlayer");
+            if (player) {
+                player->openFile(QUrl::fromLocalFile(firstFile));
+                break;
+            }
+        }
+    }
+
+    const int exitCode = app.exec();
+
+#ifdef Q_OS_WIN
+    // Гарантируем полное завершение процесса Windows без висящих фоновых потоков в диспетчере
+    ::ExitProcess(static_cast<UINT>(exitCode));
+#else
+    return exitCode;
+#endif
 }

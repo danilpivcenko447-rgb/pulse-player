@@ -4,6 +4,7 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 #include "databasemanager.h"
 
@@ -32,6 +33,14 @@ class StatsManager : public QObject
     Q_PROPERTY(QVariantList topArtists READ topArtists NOTIFY statsUpdated)
     Q_PROPERTY(QVariantList topAlbums READ topAlbums NOTIFY statsUpdated)
     Q_PROPERTY(QVariantList genreShares READ genreShares NOTIFY statsUpdated)
+    Q_PROPERTY(QVariantMap audiophileStats READ audiophileStats NOTIFY statsUpdated)
+    Q_PROPERTY(QVariantMap peakDay READ peakDay NOTIFY statsUpdated)
+    Q_PROPERTY(QVariantMap eraStats READ eraStats NOTIFY statsUpdated)
+    Q_PROPERTY(QVariantMap obsessionTrack READ obsessionTrack NOTIFY statsUpdated)
+    Q_PROPERTY(QString peakHour READ peakHour NOTIFY statsUpdated)
+    Q_PROPERTY(int patienceIndex READ patienceIndex NOTIFY statsUpdated)
+    Q_PROPERTY(QString patienceTitle READ patienceTitle NOTIFY statsUpdated)
+    Q_PROPERTY(QString patienceDescription READ patienceDescription NOTIFY statsUpdated)
     Q_PROPERTY(bool isLoading READ isLoading NOTIFY isLoadingChanged)
 
 public:
@@ -56,6 +65,14 @@ public:
     QVariantList topArtists() const;
     QVariantList topAlbums() const;
     QVariantList genreShares() const;
+    QVariantMap audiophileStats() const;
+    QVariantMap peakDay() const;
+    QVariantMap eraStats() const;
+    QVariantMap obsessionTrack() const;
+    QString peakHour() const;
+    int patienceIndex() const;
+    QString patienceTitle() const;
+    QString patienceDescription() const;
 
     bool isLoading() const;
 
@@ -78,5 +95,11 @@ private:
     QVariantList m_topArtists;
     QVariantList m_topAlbums;
     QVariantList m_genreShares;
+    QVariantMap m_audiophileStats;
+    QVariantMap m_peakDay;
+    QVariantMap m_eraStats;
+    QVariantMap m_obsessionTrack;
+    QString m_peakHour;
     bool m_isLoading{false};
+    QTimer *m_refreshThrottle{nullptr};
 };

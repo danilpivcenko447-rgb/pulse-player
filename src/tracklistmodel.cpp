@@ -8,6 +8,11 @@ TrackListModel::TrackListModel(QObject *parent)
             this, &TrackListModel::onDatabaseUpdated);
     connect(&DatabaseManager::instance(), &DatabaseManager::trackRatingChanged,
             this, &TrackListModel::onTrackRatingChanged);
+    connect(&DatabaseManager::instance(), &DatabaseManager::playRecorded, this, [this]() {
+        if (m_mode == ViewMode::Unplayed || m_mode == ViewMode::Forgotten) {
+            reload();
+        }
+    });
     reload();
 }
 
@@ -177,6 +182,12 @@ void TrackListModel::reload()
         m_baseTracks = DatabaseManager::instance().getTracksByArtist(m_filterId);
     } else if (m_mode == ViewMode::Favorites) {
         m_baseTracks = DatabaseManager::instance().getFavoriteTracks();
+    } else if (m_mode == ViewMode::Forgotten) {
+        m_baseTracks = DatabaseManager::instance().getForgottenFavoriteTracks();
+    } else if (m_mode == ViewMode::RecentlyAdded) {
+        m_baseTracks = DatabaseManager::instance().getRecentlyAddedTracks();
+    } else if (m_mode == ViewMode::Unplayed) {
+        m_baseTracks = DatabaseManager::instance().getUnplayedTracks();
     } else {
         m_baseTracks = DatabaseManager::instance().getAllTracks();
     }
@@ -188,6 +199,7 @@ void TrackListModel::showFavoriteTracks()
 {
     m_mode = ViewMode::Favorites;
     m_filterId = 0;
+    emit smartFilterChanged();
     reload();
 }
 
@@ -195,7 +207,58 @@ void TrackListModel::showAllTracks()
 {
     m_mode = ViewMode::All;
     m_filterId = 0;
+    emit smartFilterChanged();
     reload();
+}
+
+void TrackListModel::showForgottenFavorites()
+{
+    m_mode = ViewMode::Forgotten;
+    m_filterId = 0;
+    emit smartFilterChanged();
+    reload();
+}
+
+void TrackListModel::showRecentlyAddedTracks()
+{
+    m_mode = ViewMode::RecentlyAdded;
+    m_filterId = 0;
+    emit smartFilterChanged();
+    reload();
+}
+
+void TrackListModel::showUnplayedTracks()
+{
+    m_mode = ViewMode::Unplayed;
+    m_filterId = 0;
+    emit smartFilterChanged();
+    reload();
+}
+
+QString TrackListModel::smartFilter() const
+{
+    switch (m_mode) {
+    case ViewMode::Forgotten: return QStringLiteral("forgotten");
+    case ViewMode::RecentlyAdded: return QStringLiteral("recent");
+    case ViewMode::Unplayed: return QStringLiteral("unplayed");
+    case ViewMode::Favorites: return QStringLiteral("favorites");
+    default: return QStringLiteral("all");
+    }
+}
+
+void TrackListModel::setSmartFilter(const QString &filter)
+{
+    if (filter == QLatin1String("forgotten")) {
+        showForgottenFavorites();
+    } else if (filter == QLatin1String("recent")) {
+        showRecentlyAddedTracks();
+    } else if (filter == QLatin1String("unplayed")) {
+        showUnplayedTracks();
+    } else if (filter == QLatin1String("favorites")) {
+        showFavoriteTracks();
+    } else {
+        showAllTracks();
+    }
 }
 
 void TrackListModel::showAlbumTracks(int albumId)

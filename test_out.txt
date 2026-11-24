@@ -1,0 +1,12 @@
+********* Start testing of TestDailyPlaylist *********
+Config: Using QtTest library 6.12.0, Qt 6.12.0 (x86_64-little_endian-llp64 shared (dynamic) release build; by GCC 15.1.0), windows 11
+PASS   : TestDailyPlaylist::initTestCase()
+PASS   : TestDailyPlaylist::testDeterminism()
+PASS   : TestDailyPlaylist::testDislikeExclusion()
+PASS   : TestDailyPlaylist::testDiversityLimit()
+PASS   : TestDailyPlaylist::testLowHistoryFallback()
+FAIL!  : TestDailyPlaylist::testCooldownExclusion() '!day1TrackIds.contains(pair.first)' returned FALSE. ()
+C:/dev/player/tests/test_daily_playlist.cpp(239) : failure location
+PASS   : TestDailyPlaylist::cleanupTestCase()
+Totals: 6 passed, 1 failed, 0 skipped, 0 blacklisted, 198ms
+********* Finished testing of TestDailyPlaylist *********

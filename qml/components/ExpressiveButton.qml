@@ -11,7 +11,7 @@ Button {
     property int iconSize: 18
     property color customAccent: Theme.primary
     property string tooltipText: ""
-    property real cornerRadius: Theme.radiusPill
+    property real cornerRadius: height / 2
 
     Accessible.name: text || tooltipText || iconName
     ExpressiveToolTip {
@@ -19,17 +19,17 @@ Button {
         text: control.tooltipText
     }
 
-
+    focusPolicy: Qt.TabFocus
     activeFocusOnTab: true
     implicitHeight: 40
-    implicitWidth: Math.max(88, buttonRow.width + 32)
+    implicitWidth: Math.max(92, buttonRow.width + 36)
     padding: 0
     topPadding: 0
     bottomPadding: 0
     leftPadding: 0
     rightPadding: 0
 
-    scale: pressed ? 0.96 : (hovered ? 1.01 : 1.0)
+    scale: pressed ? 0.96 : (hovered ? 1.025 : 1.0)
     Behavior on scale {
         NumberAnimation {
             duration: Theme.animFast
@@ -67,35 +67,67 @@ Button {
 
     readonly property color contentColor: {
         if (!control.enabled) return Theme.textTertiary;
-        if (control.variant === "filled") return Theme.primaryText;
-        if (control.variant === "tonal") return (control.checked || control.highlighted) ? Theme.primaryContainerText : Theme.textPrimary;
-        if (control.variant === "outlined") return Theme.primary;
-        return (control.hovered ? Theme.primary : Theme.textPrimary);
+        if (control.variant === "filled") return "#111114";
+        if (control.variant === "tonal") return "#FFFFFF";
+        if (control.variant === "outlined") return control.hovered ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.85);
+        return (control.hovered ? "#FFFFFF" : Theme.textPrimary);
     }
 
-    background: Rectangle {
-        radius: control.cornerRadius
-        color: {
-            if (!control.enabled) return Theme.surfaceContainerLow;
-            if (control.variant === "filled") {
-                return control.pressed ? Qt.darker(Theme.primary, 1.15) : (control.hovered ? Qt.lighter(Theme.primary, 1.1) : Theme.primary);
-            }
-            if (control.variant === "tonal") {
-                if (control.checked || control.highlighted) {
-                    return Theme.primaryContainer;
-                }
-                return control.hovered ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh;
-            }
-            if (control.variant === "outlined") {
-                return control.hovered ? Theme.surfaceContainerHighest : "transparent";
-            }
-            return control.hovered ? Theme.surfaceContainerHigh : "transparent";
+    background: Item {
+        id: bgContainer
+
+        // Тень под кнопкой
+        Rectangle {
+            anchors.fill: parent
+            anchors.topMargin: 2
+            anchors.bottomMargin: -2
+            radius: control.cornerRadius
+            z: -2
+            color: Qt.rgba(0, 0, 0, control.hovered ? 0.28 : 0.16)
+            opacity: control.pressed ? 0.3 : 1.0
+            visible: control.enabled
+            Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
         }
 
-        border.color: control.variant === "outlined" ? (control.hovered ? Theme.primary : Theme.outlineVariant) : "transparent";
-        border.width: control.activeFocus ? 2 : (control.variant === "outlined" ? 1 : 0)
+        // Прозрачное тело кнопки (без окрашивания в цвет обложки и без белых полос)
+        Rectangle {
+            id: mainGlassBody
+            anchors.fill: parent
+            radius: control.cornerRadius
 
-        Behavior on color { ColorAnimation { duration: Theme.animFast } }
-        Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+            color: {
+                if (!control.enabled) return Qt.rgba(255, 255, 255, 0.04);
+                if (control.variant === "filled") {
+                    // Чистая белая кнопка (как в Apple Music)
+                    return control.pressed
+                        ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
+                        : (control.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF");
+                }
+                if (control.variant === "tonal") {
+                    // Прозрачное тёмное стекло
+                    return control.pressed
+                        ? Qt.rgba(255, 255, 255, 0.05)
+                        : (control.hovered ? Qt.rgba(255, 255, 255, 0.15) : Qt.rgba(255, 255, 255, 0.08));
+                }
+                if (control.variant === "outlined") {
+                    return control.hovered ? Qt.rgba(255, 255, 255, 0.10) : "transparent";
+                }
+                return control.hovered ? Qt.rgba(255, 255, 255, 0.08) : "transparent";
+            }
+
+            // Тонкий аккуратный контур (подсвечивается Theme.primary только при клавиатурном фокусе Tab)
+            border.width: control.visualFocus ? 2 : 1
+            border.color: {
+                if (control.visualFocus) return Theme.primary;
+                if (!control.enabled) return Qt.rgba(255, 255, 255, 0.04);
+                if (control.variant === "filled") return "transparent";
+                if (control.variant === "tonal") return Qt.rgba(255, 255, 255, control.hovered ? 0.22 : 0.12);
+                if (control.variant === "outlined") return control.hovered ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.22);
+                return "transparent";
+            }
+
+            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+            Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+        }
     }
 }

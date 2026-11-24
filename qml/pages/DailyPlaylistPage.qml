@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Effects
 import MusicPlayer
 import "../components"
 
@@ -44,52 +45,85 @@ Item {
                     Layout.fillWidth: true
                     spacing: 16
 
-                    // Коллаж обложек 2x2
-                    Rectangle {
+                    // Коллаж обложек 2x2 с аппаратным скруглением
+                    Item {
+                        id: dailyCoverBox
                         Layout.preferredWidth: 84
                         Layout.preferredHeight: 84
-                        radius: Theme.radiusMedium
-                        color: Theme.surfaceContainerHighest
-                        clip: true
 
-                        Grid {
+                        Item {
+                            id: dailyCoverContent
                             anchors.fill: parent
-                            columns: 2
-                            rows: 2
+                            visible: false
+                            layer.enabled: true
 
-                            Repeater {
-                                model: 4
-                                delegate: Rectangle {
-                                    width: 42
-                                    height: 42
-                                    color: Theme.surfaceContainer
-                                    clip: true
+                            Rectangle {
+                                anchors.fill: parent
+                                color: Theme.surfaceContainerHighest
+                            }
 
-                                    Image {
-                                        anchors.fill: parent
-                                        source: (index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
-                                        visible: source !== ""
-                                        fillMode: Image.PreserveAspectCrop
-                                    }
+                            Grid {
+                                anchors.fill: parent
+                                columns: 2
+                                rows: 2
 
-                                    Icon {
-                                        anchors.centerIn: parent
-                                        name: index === 0 ? "auto_awesome" : (index === 1 ? "music_note" : (index === 2 ? "favorite" : "album"))
-                                        size: 18
-                                        visible: index >= playlistManager.dailyCovers.length || !playlistManager.dailyCovers[index]
-                                        color: Theme.textTertiary
+                                Repeater {
+                                    model: 4
+                                    delegate: Rectangle {
+                                        width: 42
+                                        height: 42
+                                        color: Theme.surfaceContainer
+                                        clip: true
+
+                                        Image {
+                                            id: cellImage
+                                            anchors.fill: parent
+                                            source: (index < playlistManager.dailyCovers.length) ? playlistManager.dailyCovers[index] : ""
+                                            sourceSize: Qt.size(84, 84)
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            cache: true
+                                        }
+
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            name: index === 0 ? "auto_awesome" : (index === 1 ? "music_note" : (index === 2 ? "favorite" : "album"))
+                                            size: 18
+                                            visible: cellImage.status !== Image.Ready
+                                            color: Theme.textTertiary
+                                        }
                                     }
                                 }
                             }
                         }
+
+                        Rectangle {
+                            id: dailyCoverMask
+                            anchors.fill: parent
+                            radius: Theme.radiusMedium
+                            color: "black"
+                            visible: false
+                            layer.enabled: true
+                        }
+
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: dailyCoverContent
+                            maskEnabled: true
+                            maskSource: dailyCoverMask
+                        }
                     }
 
+                    // Информационный блок, выровненный строго по левому краю рядом с обложкой
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                         spacing: 4
 
                         RowLayout {
+                            Layout.alignment: Qt.AlignLeft
                             spacing: 8
+
                             Chip {
                                 text: qsTr("ПЕРСОНАЛЬНЫЙ МИКС")
                                 iconName: "auto_awesome"
@@ -100,7 +134,10 @@ Item {
                                 text: "•  " + playlistManager.dailyDateFormatted
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textTertiary
+                                verticalAlignment: Text.AlignVCenter
                             }
+
+                            Item { Layout.fillWidth: true }
                         }
 
                         Text {
@@ -109,6 +146,7 @@ Item {
                             font.pixelSize: 22
                             font.bold: true
                             color: Theme.textPrimary
+                            Layout.alignment: Qt.AlignLeft
                         }
 
                         Text {
@@ -117,6 +155,7 @@ Item {
                             color: Theme.textSecondary
                             elide: Text.ElideRight
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignLeft
                         }
                     }
                 }
@@ -188,6 +227,77 @@ Item {
             font.bold: true
             color: Theme.primary
             horizontalAlignment: Text.AlignHCenter
+        }
+
+        // Заголовок таблицы треков в стиле Spotify (#, НАЗВАНИЕ, АЛЬБОМ, ДЛИТЕЛЬНОСТЬ)
+        Rectangle {
+            Layout.fillWidth: true
+            height: 28
+            color: "transparent"
+            visible: playlistManager.dailyTrackCount > 0
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 16
+                spacing: 12
+
+                Text {
+                    text: "#"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    color: Theme.textTertiary
+                    Layout.preferredWidth: 28
+                    horizontalAlignment: Text.AlignRight
+                }
+
+                // Отступ под обложку (40px)
+                Item {
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 1
+                }
+
+                Text {
+                    text: qsTr("НАЗВАНИЕ")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.textTertiary
+                    Layout.fillWidth: true
+                }
+
+                Text {
+                    text: qsTr("АЛЬБОМ")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.textTertiary
+                    Layout.preferredWidth: 180
+                    visible: parent.width > 700
+                }
+
+                // Отступ под формат / Like (32px)
+                Item {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 1
+                }
+
+                Icon {
+                    name: "history"
+                    size: 14
+                    color: Theme.textTertiary
+                    Layout.preferredWidth: 44
+                    Layout.alignment: Qt.AlignRight
+                }
+            }
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.08) : Qt.rgba(0, 0, 0, 0.06)
+            }
         }
 
         // Список треков плейлиста дня

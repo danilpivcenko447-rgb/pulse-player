@@ -8,7 +8,7 @@ Button {
     property string iconName: ""
     property int iconSize: 20
     property string tooltipText: ""
-    property string variant: "standard" // "standard", "filled", "tonal", "outlined"
+    property string variant: "standard" // "standard", "filled", "tonal", "circle", "outlined"
     property color customColor: "transparent"
     property color iconColor: "transparent"
     property real cornerRadius: width / 2
@@ -25,12 +25,12 @@ Button {
         if (btnToolTip) btnToolTip.hide();
     }
 
-
+    focusPolicy: Qt.TabFocus
     activeFocusOnTab: true
     implicitWidth: 40
     implicitHeight: 40
 
-    scale: pressed ? 0.94 : (hovered ? 1.04 : 1.0)
+    scale: pressed ? 0.93 : (hovered ? 1.05 : 1.0)
     Behavior on scale {
         NumberAnimation {
             duration: Theme.animFast
@@ -56,35 +56,71 @@ Button {
     readonly property color resolvedIconColor: {
         if (control.iconColor !== "transparent" && control.iconColor.a > 0) return control.iconColor;
         if (!control.enabled) return Theme.textTertiary;
-        if (control.variant === "filled") return Theme.primaryText;
-        if (control.checked) return Theme.primary;
-        if (control.hovered) return Theme.textPrimary;
-        return Theme.textSecondary;
+        if (control.variant === "filled") return "#111114";
+        if (control.checked && control.variant === "circle") return "#FFFFFF";
+        if (control.checked) return "#FFFFFF";
+        if (control.variant === "circle") return control.hovered ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.85);
+        if (control.hovered) return "#FFFFFF";
+        return Qt.rgba(255, 255, 255, 0.70);
     }
 
-    background: Rectangle {
-        radius: control.cornerRadius
-        color: {
-            if (!control.enabled) return "transparent";
-            if (control.variant === "filled") {
-                return control.pressed ? Qt.darker(Theme.primary, 1.15) : (control.hovered ? Qt.lighter(Theme.primary, 1.1) : Theme.primary);
+    background: Item {
+        id: bgItem
+
+        // Тело прозрачной стеклянной кнопки (без окрашивания в цвет обложки и без белых полос)
+        Rectangle {
+            id: glassDisk
+            anchors.fill: parent
+            radius: control.cornerRadius
+
+            color: {
+                if (!control.enabled) return "transparent";
+                if (control.variant === "filled") {
+                    return control.pressed
+                        ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
+                        : (control.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF");
+                }
+                if (control.variant === "circle") {
+                    if (control.checked) {
+                        // Активное состояние: светлое полупрозрачное стекло, НЕ цвет обложки
+                        return control.pressed
+                            ? Qt.rgba(255, 255, 255, 0.16)
+                            : (control.hovered ? Qt.rgba(255, 255, 255, 0.28) : Qt.rgba(255, 255, 255, 0.20));
+                    }
+                    // Выключенное состояние: прозрачное темное стекло
+                    return control.pressed
+                        ? Qt.rgba(255, 255, 255, 0.05)
+                        : (control.hovered ? Qt.rgba(255, 255, 255, 0.15) : Qt.rgba(255, 255, 255, 0.08));
+                }
+                if (control.variant === "tonal") {
+                    return control.pressed
+                        ? Qt.rgba(255, 255, 255, 0.05)
+                        : (control.hovered ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.08));
+                }
+                if (control.variant === "outlined") {
+                    return control.hovered ? Qt.rgba(255, 255, 255, 0.10) : "transparent";
+                }
+                // standard
+                return control.hovered ? Qt.rgba(255, 255, 255, 0.10) : control.customColor;
             }
-            if (control.variant === "tonal") {
-                if (control.checked) return Theme.primaryContainer;
-                return control.hovered ? Theme.surfaceContainerHighest : Theme.surfaceContainerHigh;
+
+            // Тонкий деликатный контур (подсвечивается акцентом Theme.primary только при клавиатурном фокусе Tab)
+            border.width: control.visualFocus ? 2 : ((control.variant === "circle" || control.variant === "tonal" || control.variant === "outlined") ? 1 : 0)
+            border.color: {
+                if (control.visualFocus) return Theme.primary;
+                if (!control.enabled) return "transparent";
+                if (control.variant === "circle") {
+                    return control.checked
+                        ? Qt.rgba(255, 255, 255, control.hovered ? 0.45 : 0.30)
+                        : Qt.rgba(255, 255, 255, control.hovered ? 0.22 : 0.12);
+                }
+                if (control.variant === "tonal") return Qt.rgba(255, 255, 255, control.hovered ? 0.20 : 0.10);
+                if (control.variant === "outlined") return control.hovered ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.20);
+                return "transparent";
             }
-            if (control.variant === "outlined") {
-                return control.hovered ? Theme.surfaceContainerHighest : "transparent";
-            }
-            // standard
-            if (control.checked) return Theme.secondaryContainer;
-            if (control.hovered) return Theme.surfaceContainerHighest;
-            return control.customColor;
+
+            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+            Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
         }
-
-        border.color: control.variant === "outlined" ? (control.hovered ? Theme.primary : Theme.outlineVariant) : "transparent";
-        border.width: control.activeFocus ? 2 : (control.variant === "outlined" ? 1 : 0)
-
-        Behavior on color { ColorAnimation { duration: Theme.animFast } }
     }
 }

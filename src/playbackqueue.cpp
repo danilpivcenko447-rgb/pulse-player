@@ -76,7 +76,14 @@ void PlaybackQueue::setShuffle(bool enabled)
 
     m_shuffle = enabled;
     if (m_shuffle && !m_items.isEmpty()) {
+        // При включении случайного порядка всегда строим свежий случайный список,
+        // сохраняя текущий звучащий трек во главе (на позиции 0),
+        // чтобы очередь наглядно обновлялась без прерывания текущего звучания
         rebuildShuffleList(m_currentIndex);
+    } else if (!m_shuffle) {
+        // При выключении режима случайного порядка очищаем кэш перемешанных индексов
+        m_shuffledIndices.clear();
+        m_shufflePos = -1;
     }
 
     emit shuffleChanged(m_shuffle);
@@ -106,6 +113,9 @@ void PlaybackQueue::setTracks(const QVariantList &tracks, int startIndex)
 
     if (m_shuffle) {
         rebuildShuffleList(m_currentIndex);
+    } else {
+        m_shuffledIndices.clear();
+        m_shufflePos = -1;
     }
 
     emit queueChanged();
@@ -137,7 +147,23 @@ void PlaybackQueue::insertTrack(int index, const QVariantMap &track)
     }
 
     if (m_shuffle) {
-        rebuildShuffleList(m_currentIndex);
+        if (m_shuffledIndices.isEmpty()) {
+            rebuildShuffleList(m_currentIndex);
+        } else {
+            // Корректируем существующие индексы: сдвигаем все индексы >= index на 1
+            for (int i = 0; i < m_shuffledIndices.size(); ++i) {
+                if (m_shuffledIndices[i] >= index) {
+                    m_shuffledIndices[i]++;
+                }
+            }
+            // Если вставка прямо после текущего трека (Воспроизвести следующим):
+            if (index == m_currentIndex + 1 && m_shufflePos >= 0 && m_shufflePos < m_shuffledIndices.size()) {
+                m_shuffledIndices.insert(m_shufflePos + 1, index);
+            } else {
+                // Иначе добавляем в конец перемешанной очереди (Добавить в очередь)
+                m_shuffledIndices.append(index);
+            }
+        }
     }
 
     emit queueChanged();
@@ -230,7 +256,15 @@ bool PlaybackQueue::moveTrack(int from, int to)
     }
 
     if (m_shuffle) {
-        rebuildShuffleList(m_currentIndex);
+        for (int i = 0; i < m_shuffledIndices.size(); ++i) {
+            if (m_shuffledIndices[i] == from) {
+                m_shuffledIndices[i] = to;
+            } else if (from < to && m_shuffledIndices[i] > from && m_shuffledIndices[i] <= to) {
+                m_shuffledIndices[i]--;
+            } else if (from > to && m_shuffledIndices[i] >= to && m_shuffledIndices[i] < from) {
+                m_shuffledIndices[i]++;
+            }
+        }
     }
 
     emit queueChanged();
@@ -443,17 +477,23 @@ void PlaybackQueue::reshuffle()
     }
 
     m_shuffle = true;
-    // Полное случайное перемешивание без фиксации текущего трека
-    rebuildShuffleList(-1);
-    m_shufflePos = 0;
-    if (!m_shuffledIndices.isEmpty()) {
-        m_currentIndex = m_shuffledIndices.first();
+    if (m_currentIndex >= 0 && m_currentIndex < m_items.size()) {
+        // Перемешиваем очередь заново, оставляя текущий звучащий трек во главе (позиция 0)
+        rebuildShuffleList(m_currentIndex);
+        m_shufflePos = 0;
+    } else {
+        // Если воспроизведение не активно, тасуем со случайным выбором первого трека
+        rebuildShuffleList(-1);
+        m_shufflePos = 0;
+        if (!m_shuffledIndices.isEmpty()) {
+            m_currentIndex = m_shuffledIndices.first();
+            emit currentTrackChanged(currentItem());
+        }
     }
 
     emit shuffleChanged(m_shuffle);
     emit queueChanged();
     emit currentIndexChanged(m_currentIndex);
-    emit currentTrackChanged(currentItem());
 }
 
 void PlaybackQueue::restoreTracks(const QVariantList &tracks, int currentIndex, bool shuffle,

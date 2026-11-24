@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
+import QtQuick.Dialogs
 import MusicPlayer
 
 Item {
@@ -10,33 +11,109 @@ Item {
     property var player
     property var lyricsManager: null
     property var spatialManager: null
+    property var wasapiManager: null
     property bool isOpen: false
     property bool queueOpen: false
-    property bool showLyrics: false
+    property bool showLyrics: true
+    property bool floatingLyricsActive: false
+    property var whisperGenerator: null
+    property var vinylArtManager: null
+    signal toggleFloatingLyricsRequested()
+
+    // Плавная органическая анимация дыхания обложки альбома при воспроизведении (Apple Music style)
+    property real coverBreathScale: 1.0
+    SequentialAnimation on coverBreathScale {
+        running: !!(root.player && root.player.isPlaying && root.isOpen)
+        loops: Animation.Infinite
+        NumberAnimation { from: 1.0; to: 1.026; duration: 2800; easing.type: Easing.InOutSine }
+        NumberAnimation { from: 1.026; to: 1.0; duration: 2800; easing.type: Easing.InOutSine }
+    }
 
     signal closeRequested()
     signal openLyricsRequested()
     signal openQueueRequested()
     signal openTrackPropertiesRequested()
+    signal addToPlaylistRequested(string filePath)
     signal openTagEditorRequested(string filePath)
     signal openEqualizerRequested()
+    signal openLrcFileDialogRequested()
+    signal openArtistRequested(string artist)
+    signal openAlbumRequested(string album)
+    signal showToastRequested(string message)
 
-    visible: opacity > 0.001
-    opacity: isOpen ? 1.0 : 0.0
-    scale: isOpen ? 1.0 : 0.94
+    function showToast(msg) {
+        showToastRequested(msg);
+    }
 
-    // Сбрасываем режим отображения текста при закрытии оверлея
-    onIsOpenChanged: {
-        if (!isOpen) {
-            root.showLyrics = false;
+    property var originItem: null
+
+    property real transitionProgress: isOpen ? 1.0 : 0.0
+    Behavior on transitionProgress {
+        NumberAnimation {
+            duration: root.isOpen ? Theme.duration(440) : Theme.duration(360)
+            easing.type: Easing.OutCubic
         }
     }
 
-    Behavior on opacity { NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: Theme.duration(360); easing.type: Easing.OutCubic } }
+    visible: isOpen || transitionProgress > 0.001
+
+    function getEstimatedTargetRect() {
+        var margin = 24;
+        var splitLeftMargin = (root.width >= 720) ? 36 : 16;
+        var parentWidth = Math.max(320, root.width - margin * 2 - splitLeftMargin * 2);
+        var splitW = Math.min(560, Math.max(300, Math.round(parentWidth * 0.42)));
+        var splitH = Math.max(300, root.height - margin * 2 - 48 - 12);
+        var maxH = Math.max(220, splitH - 120);
+        var maxW = Math.max(220, splitW - 24);
+        var size = Math.min(520, Math.min(maxH, maxW));
+        var targetX = margin + splitLeftMargin + (splitW - size) / 2;
+        var totalColH = size + 12 + 110;
+        var topOffset = Math.max(0, (splitH - totalColH) / 2);
+        var targetY = margin + 48 + 12 + topOffset;
+        return Qt.rect(targetX, targetY, size, size);
+    }
+
+    property rect originCoverRect: Qt.rect(36, root.height - 80, 46, 46)
+    property rect targetCoverRect: getEstimatedTargetRect()
+
+    function updateTargetCoverRect() {
+        if (npCoverContainer && npCoverContainer.parent && npCoverContainer.width > 20 && npCoverContainer.height > 20) {
+            var p = npCoverContainer.mapToItem(root, 0, 0);
+            var curOffsetY = (contentTranslate && contentTranslate.y) ? contentTranslate.y : 0;
+            if (p.x > 0 && p.y > 0) {
+                targetCoverRect = Qt.rect(p.x, p.y - curOffsetY, npCoverContainer.width, npCoverContainer.height);
+                return;
+            }
+        }
+        targetCoverRect = getEstimatedTargetRect();
+    }
+
+    function captureGeometry() {
+        if (originItem && typeof originItem.getCoverGlobalRect === "function") {
+            originCoverRect = originItem.getCoverGlobalRect(root);
+        } else {
+            originCoverRect = Qt.rect(36, Math.max(100, root.height - 80), 46, 46);
+        }
+        updateTargetCoverRect();
+    }
+
+    // При каждом открытии «Сейчас играет» сразу показываем полноэкранный сплит-режим
+    onIsOpenChanged: {
+        if (isOpen) {
+            root.showLyrics = true;
+            captureGeometry();
+        } else {
+            captureGeometry();
+        }
+    }
+    onWidthChanged: if (isOpen) { captureGeometry(); Qt.callLater(updateTargetCoverRect); }
+    onHeightChanged: if (isOpen) { captureGeometry(); Qt.callLater(updateTargetCoverRect); }
 
     // Перехват клавиши Escape для быстрого закрытия
-    Keys.onEscapePressed: root.closeRequested()
+    Keys.onEscapePressed: (event) => {
+        root.closeRequested();
+        event.accepted = true;
+    }
 
     // Блокируем клики под оверлеем
     MouseArea {
@@ -46,16 +123,274 @@ Item {
     }
 
     // ================== ЖИВОЙ АНИМИРОВАННЫЙ MESH GRADIENT ФОН (BITCHORD / APPLE MUSIC) ==================
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.background
+        opacity: root.transitionProgress
+        z: -2
+    }
+
     MeshGradientBackdrop {
         anchors.fill: parent
         player: root.player
+        active: root.isOpen || root.transitionProgress > 0.01
+        opacity: root.transitionProgress
+        z: -1
+    }
+
+    function openActionsMenu(btn) {
+        var p = btn.mapToItem(root, 0, 0);
+        var menuW = trackActionsMenu.implicitWidth > 0 ? trackActionsMenu.implicitWidth : 390;
+        var menuH = trackActionsMenu.contentHeight > 0 ? (trackActionsMenu.contentHeight + 16) : 480;
+        var x = Math.max(16, Math.min(root.width - menuW - 16, p.x + btn.width - menuW));
+        var y = Math.max(16, Math.min(root.height - menuH - 16, p.y + btn.height + 6));
+        trackActionsMenu.popup(root, x, y);
+    }
+
+    // Генерация пословных меток для построчного текста (LRC без Whisper или перевода),
+    // чтобы при переносе на 2+ строк подсветка шла строго последовательно строка за строкой,
+    // а не одновременно с начала обеих строк.
+    function makeSyntheticWords(rawText, startTime, duration) {
+        if (!rawText) return [];
+        var str = ("" + rawText).trim();
+        if (str.length === 0) return [];
+
+        var tokens = str.split(/\s+/);
+        if (tokens.length === 0) return [];
+
+        var totalChars = 0;
+        for (var i = 0; i < tokens.length; i++) {
+            totalChars += Math.max(1, tokens[i].length);
+        }
+        if (totalChars <= 0) totalChars = 1;
+
+        var wordsList = [];
+        var cur = startTime;
+        var dur = Math.max(600, duration);
+
+        for (var j = 0; j < tokens.length; j++) {
+            var wLen = Math.max(1, tokens[j].length);
+            var wDur = (wLen / totalChars) * dur;
+            wDur = Math.max(80, wDur);
+            var nxt = (j === tokens.length - 1) ? (startTime + dur) : Math.round(cur + wDur);
+            wordsList.push({
+                word: tokens[j],
+                startTime: cur,
+                endTime: nxt
+            });
+            cur = nxt;
+        }
+        return wordsList;
+    }
+
+
+    LyricsSourceDialog {
+        id: lyricsSourceDialog
+        lyricsManager: root.lyricsManager
+        player: root.player
+    }
+
+    SmartWhisperDialog {
+        id: smartWhisperDialog
+        lyricsManager: root.lyricsManager
+        player: root.player
+        whisperGenerator: root.whisperGenerator
+        onToastRequested: (msg) => root.showToast(msg)
+    }
+
+    AddLyricsDialog {
+        id: addLyricsDialog
+        lyricsManager: root.lyricsManager
+        onSelectFileRequested: root.openLrcFileDialogRequested()
+    }
+
+    // Вспомогательная функция разделения нескольких авторов
+    function splitArtists(artistStr) {
+        if (!artistStr) return [];
+        var str = ("" + artistStr).trim();
+        if (!str) return [];
+
+        var placeholder = "___COMMA___";
+        var protectedStr = str.replace(/Tyler,\s*The Creator/gi, "Tyler" + placeholder + " The Creator");
+
+        var clean = protectedStr.replace(/\s+(feat\.?|ft\.?)\s+/gi, ", ")
+                                .replace(/\s+&\s+/g, ", ")
+                                .replace(/\s*\/\s*/g, ", ");
+        var parts = clean.split(",");
+        var result = [];
+        var seen = {};
+        for (var i = 0; i < parts.length; ++i) {
+            var a = parts[i].replace(new RegExp(placeholder, "g"), ",").trim();
+            if (a.length > 0 && !seen[a.toLowerCase()]) {
+                seen[a.toLowerCase()] = true;
+                result.push(a);
+            }
+        }
+        return result;
+    }
+
+    // Компонент пункта меню конкретного исполнителя
+    Component {
+        id: npArtistMenuItemComponent
+        MenuItem {
+            property string artistName: ""
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/person.svg"
+            onTriggered: {
+                npArtistSelectMenu.close();
+                root.openArtistRequested(artistName);
+            }
+        }
+    }
+
+    // Меню быстрого выбора конкретного артиста для перехода
+    ExpressiveMenu {
+        id: npArtistSelectMenu
+        implicitWidth: 260
+        transformOrigin: Item.TopLeft
+    }
+
+    function openArtistSelectMenu(sourceItem, artists) {
+        while (npArtistSelectMenu.count > 0) {
+            npArtistSelectMenu.removeItem(npArtistSelectMenu.itemAt(0));
+        }
+        for (var i = 0; i < artists.length; ++i) {
+            var artName = artists[i];
+            var mi = npArtistMenuItemComponent.createObject(npArtistSelectMenu, {
+                "text": artName,
+                "artistName": artName
+            });
+            if (mi) {
+                npArtistSelectMenu.addItem(mi);
+            }
+        }
+        var p = sourceItem.mapToItem(root, 0, sourceItem.height + 4);
+        var menuW = npArtistSelectMenu.implicitWidth > 0 ? npArtistSelectMenu.implicitWidth : 260;
+        var menuX = Math.max(16, Math.min(root.width - menuW - 16, p.x + (sourceItem.width - menuW) / 2));
+        var menuY = Math.max(16, Math.min(root.height - 240, p.y));
+        npArtistSelectMenu.popup(root, menuX, menuY);
     }
 
     // ================== МЕНЮ «...» (MORE ACTIONS) ==================
     ExpressiveMenu {
         id: trackActionsMenu
+        implicitWidth: 390
+        width: implicitWidth
         property string filePath: (root.player && root.player.currentFilePath) ? root.player.currentFilePath : ""
 
+        // 1. Плейлисты и избранное
+        MenuItem {
+            text: qsTr("Добавить в плейлист...")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/playlist_add.svg"
+            enabled: !!(root.player && root.player.hasTrack)
+            onTriggered: root.addToPlaylistRequested(trackActionsMenu.filePath)
+        }
+
+        MenuItem {
+            text: {
+                var _ref = SpotifyManager.likedTracks;
+                var isFav = !!(root.player && (root.player.currentTrackRating === 1 || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)));
+                return isFav ? qsTr("Удалить из избранного") : qsTr("Добавить в избранное");
+            }
+            icon.source: {
+                var _ref = SpotifyManager.likedTracks;
+                var isFav = !!(root.player && (root.player.currentTrackRating === 1 || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)));
+                return isFav ? "qrc:/qt/qml/MusicPlayer/resources/icons/favorite.svg" : "qrc:/qt/qml/MusicPlayer/resources/icons/favorite_border.svg";
+            }
+            onTriggered: {
+                if (!root.player || !root.player.hasTrack) return;
+                var wasLiked = (root.player.currentTrackRating === 1) || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
+                root.player.setRating(wasLiked ? 0 : 1);
+                SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+            }
+        }
+
+        MenuSeparator {}
+
+        // 2. Тексты и караоке
+        MenuItem {
+            text: qsTr("Добавить текст...")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/lyrics.svg"
+            onTriggered: addLyricsDialog.open()
+        }
+
+        MenuItem {
+            text: (root.whisperGenerator && root.whisperGenerator.isGenerating)
+                ? qsTr("Генерация текста... (%1%)").arg(Math.round(root.whisperGenerator.progress * 100))
+                : qsTr("Сгенерировать текст (Whisper)")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/auto_awesome.svg"
+            visible: !!root.whisperGenerator
+            enabled: root.player && root.player.hasTrack && (!root.whisperGenerator || !root.whisperGenerator.isGenerating)
+            onTriggered: {
+                if (root.whisperGenerator && root.player && root.player.hasTrack) {
+                    smartWhisperDialog.open();
+                }
+            }
+        }
+
+        MenuItem {
+            text: qsTr("Сохранить текст в теги аудиофайла")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/save.svg"
+            enabled: !!(root.lyricsManager && root.lyricsManager.hasLyrics)
+            onTriggered: {
+                if (root.lyricsManager) {
+                    root.lyricsManager.saveLyricsToTrackTags();
+                }
+            }
+        }
+
+        MenuItem {
+            text: root.floatingLyricsActive ? qsTr("Плавающий текст на рабочем столе: ВКЛ") : qsTr("Плавающий текст на рабочем столе: ВЫКЛ")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/lyrics.svg"
+            onTriggered: root.toggleFloatingLyricsRequested()
+        }
+
+        MenuItem {
+            text: qsTr("Убрать статус инструментала и найти текст")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/search.svg"
+            visible: !!(root.lyricsManager && root.lyricsManager.isInstrumental)
+            onTriggered: {
+                if (root.lyricsManager) {
+                    root.lyricsManager.unmarkInstrumentalAndSearch();
+                    root.showToast(qsTr("Статус инструментала снят, выполняется поиск текста..."));
+                }
+            }
+        }
+
+        MenuItem {
+            text: qsTr("Пометить как инструментальный трек")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/music_note.svg"
+            visible: !!(root.lyricsManager && !root.lyricsManager.isInstrumental)
+            onTriggered: {
+                if (root.lyricsManager) {
+                    root.lyricsManager.setInstrumental(true);
+                    root.showToast(qsTr("Трек помечен как инструментальный"));
+                }
+            }
+        }
+
+        MenuSeparator {}
+
+        // 3. Звук и эффекты
+        MenuItem {
+            text: qsTr("Эквалайзер")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/equalizer.svg"
+            onTriggered: root.openEqualizerRequested()
+        }
+
+        MenuItem {
+            text: qsTr("Скорость воспроизведения: %1×").arg(Number(root.player ? root.player.playbackRate : 1.0).toFixed(2))
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/play_arrow.svg"
+            onTriggered: {
+                if (root.player) {
+                    root.player.cyclePlaybackRate();
+                    root.showToast(qsTr("Скорость воспроизведения: %1×").arg(Number(root.player.playbackRate).toFixed(2)));
+                }
+            }
+        }
+
+        MenuSeparator {}
+
+        // 4. Файл и оформление винила
         MenuItem {
             text: qsTr("Свойства аудиофайла...")
             icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/info.svg"
@@ -83,27 +418,46 @@ Item {
         }
 
         MenuItem {
-            text: qsTr("Эквалайзер")
-            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/equalizer.svg"
-            onTriggered: root.openEqualizerRequested()
+            text: qsTr("Выбрать скан винила из файла...")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/image.svg"
+            onTriggered: nowPlayingVinylDialog.open()
         }
 
-        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Найти скан винила онлайн (MusicBrainz)")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/search.svg"
+            onTriggered: {
+                if (root.player) {
+                    root.player.searchVinylArt();
+                    root.showToast(qsTr("Поиск скана винила в базах данных..."));
+                }
+            }
+        }
 
         MenuItem {
-            text: (root.player && root.player.currentTrackRating === 1) ? qsTr("Удалить из избранного") : qsTr("Добавить в избранное")
-            icon.source: (root.player && root.player.currentTrackRating === 1)
-                ? "qrc:/qt/qml/MusicPlayer/resources/icons/favorite.svg"
-                : "qrc:/qt/qml/MusicPlayer/resources/icons/favorite_border.svg"
-            onTriggered: if (root.player) root.player.toggleLike()
+            text: qsTr("Сбросить скан винила")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/delete.svg"
+            visible: !!(root.player && root.player.hasVinylLabel)
+            onTriggered: {
+                if (root.player) {
+                    root.player.resetVinylArt();
+                    root.showToast(qsTr("Скан винила сброшен"));
+                }
+            }
         }
     }
 
     // ================== ОСНОВНОЙ КОНТЕНТ ==================
     ColumnLayout {
+        id: contentColumn
         anchors.fill: parent
         anchors.margins: 24
         spacing: 12
+        opacity: Math.max(0.0, Math.min(1.0, (root.transitionProgress - 0.12) / 0.88))
+        transform: Translate {
+            id: contentTranslate
+            y: (1.0 - root.transitionProgress) * 16
+        }
 
         // 1. ВЕРХНЯЯ ПАНЕЛЬ (HEADER)
         Item {
@@ -118,97 +472,148 @@ Item {
                 iconName: "arrow_back"
                 variant: "tonal"
                 tooltipText: qsTr("Свернуть (Esc / Ctrl+L)")
+                Accessible.name: qsTr("Свернуть экран Сейчас играет")
                 onClicked: root.closeRequested()
             }
 
-            // Заголовок в нормальном режиме
+            // Заголовок в центре
             Text {
                 anchors.centerIn: parent
-                visible: !root.showLyrics
                 text: qsTr("Сейчас играет")
                 font.family: Theme.fontDisplay
                 font.pixelSize: Theme.fontHeader
                 font.bold: true
                 color: Theme.textPrimary
-                opacity: (!root.showLyrics) ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             }
 
-            // Компактный заголовок с мини-обложкой и метаданными в режиме текста (Apple Music style)
+            // Правые действия: кнопки сохранения текста в теги, сдвига синхронизации и «...» (действие с треком)
             RowLayout {
-                anchors.left: collapseBtn.right
-                anchors.leftMargin: 16
-                anchors.right: headerMoreBtn.left
-                anchors.rightMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 12
-                visible: root.showLyrics
-                opacity: root.showLyrics ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
-
-                Rectangle {
-                    width: 38
-                    height: 38
-                    radius: 8
-                    color: Theme.surfaceContainerHighest
-                    clip: true
-
-                    RoundedImage {
-                        anchors.fill: parent
-                        radius: 8
-                        source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
-                        fillMode: Image.PreserveAspectCrop
-                        smooth: true
-                        visible: !!(root.player && root.player.hasCover)
-                    }
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "music_note"
-                        size: 20
-                        color: Theme.textTertiary
-                        visible: !root.player || !root.player.hasCover
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 1
-
-                    Text {
-                        text: (root.player && root.player.hasTrack) ? root.player.trackTitle : qsTr("Нет активного трека")
-                        font.family: Theme.fontDisplay
-                        font.pixelSize: 15
-                        font.bold: true
-                        color: Theme.textPrimary
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                    }
-
-                    Text {
-                        text: (root.player && root.player.hasTrack) ? (root.player.artist || qsTr("Неизвестный исполнитель")) : ""
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 13
-                        color: Theme.textSecondary
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                    }
-                }
-            }
-
-            // Кнопка «...» в правом верхнем углу в режиме текстов
-            IconButton {
-                id: headerMoreBtn
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                iconName: "more_horiz"
-                variant: "tonal"
-                visible: root.showLyrics
-                tooltipText: qsTr("Действия с треком")
-                onClicked: {
-                    trackActionsMenu.x = headerMoreBtn.x - trackActionsMenu.width + headerMoreBtn.width;
-                    trackActionsMenu.y = headerMoreBtn.y + headerMoreBtn.height + 6;
-                    trackActionsMenu.open();
+                spacing: 8
+
+
+                // Кнопка сохранения текста в теги аудиофайла (ID3 / FLAC / MP4)
+                IconButton {
+                    id: headerSaveLyricsBtn
+                    iconName: "save"
+                    variant: "tonal"
+                    visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.hasLyrics)
+                    tooltipText: qsTr("Сохранить текст в теги аудиофайла")
+                    onClicked: {
+                        if (root.lyricsManager) {
+                            root.lyricsManager.saveLyricsToTrackTags();
+                        }
+                    }
+                }
+
+                // Кнопка генерации караоке-текста из аудио (Whisper)
+                IconButton {
+                    id: headerWhisperBtn
+                    iconName: "auto_awesome"
+                    variant: (root.whisperGenerator && root.whisperGenerator.isGenerating) ? "filled" : "tonal"
+                    visible: !!root.whisperGenerator
+                    tooltipText: (root.whisperGenerator && root.whisperGenerator.isGenerating)
+                        ? qsTr("Генерация текста... (%1%)").arg(Math.round(root.whisperGenerator.progress * 100))
+                        : qsTr("Сгенерировать караоке-текст из аудио (Whisper)")
+                    enabled: root.player && root.player.hasTrack && (!root.whisperGenerator || !root.whisperGenerator.isGenerating)
+                    onClicked: {
+                        if (root.whisperGenerator && root.player && root.player.hasTrack) {
+                            smartWhisperDialog.open();
+                        }
+                    }
+                }
+
+                // Кнопка точной подстройки синхронизации караоке (Liquid Glass Popover)
+                IconButton {
+                    id: headerSyncTuneBtn
+                    iconName: "tune"
+                    variant: headerOffsetPopup.opened ? "filled" : ((root.lyricsManager && root.lyricsManager.offsetMs !== 0) ? "filled" : "tonal")
+                    visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.isSynced)
+                    tooltipText: qsTr("Сдвиг синхронизации караоке")
+                    onClicked: {
+                        if (headerOffsetPopup.opened) headerOffsetPopup.close();
+                        else headerOffsetPopup.open();
+                    }
+
+                    Popup {
+                        id: headerOffsetPopup
+                        y: parent.height + 8
+                        x: -width + parent.width
+                        padding: 0
+                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                        background: Item {}
+
+                        contentItem: LyricsOffsetBar {
+                            lyricsManager: root.lyricsManager
+                        }
+                    }
+                }
+
+                // Кнопка «...» в правом верхнем углу (доступна во всех режимах)
+                // Liquid Glass капсула «Инструментальный трек»
+                Rectangle {
+                    id: headerInstBadge
+                    visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.isInstrumental)
+                    height: 30
+                    radius: 15
+                    color: Qt.tint(Theme.isDark ? Qt.rgba(20/255, 22/255, 28/255, 0.62) : Qt.rgba(255, 255, 255, 0.65), Theme.alpha(Theme.accent, 0.14))
+                    border.width: 0
+                    implicitWidth: headerInstBadgeRow.implicitWidth + 24
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredHeight: 30
+
+                    RowLayout {
+                        id: headerInstBadgeRow
+                        anchors.centerIn: parent
+                        spacing: 7
+
+                        Icon {
+                            name: "equalizer"
+                            size: 14
+                            color: Theme.accent
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
+                        Text {
+                            text: qsTr("ИНСТРУМЕНТАЛЬНЫЙ ТРЕК")
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 10
+                            font.bold: true
+                            font.letterSpacing: 0.9
+                            color: Theme.textPrimary
+                            verticalAlignment: Text.AlignVCenter
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: headerInstBadgeMouse
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        hoverEnabled: true
+                        onClicked: {
+                            if (root.lyricsManager) {
+                                root.lyricsManager.unmarkInstrumentalAndSearch();
+                                root.showToast(qsTr("Статус инструментала снят, выполняется поиск текста..."));
+                            }
+                        }
+                    }
+
+                    ExpressiveToolTip {
+                        visible: headerInstBadgeMouse.containsMouse
+                        text: qsTr("Нажмите, чтобы убрать статус инструментала и найти текст")
+                    }
+                }
+
+                IconButton {
+                    id: headerMoreBtn
+                    iconName: "more_horiz"
+                    variant: "tonal"
+                    tooltipText: qsTr("Действия с треком")
+                    onClicked: {
+                        root.openActionsMenu(headerMoreBtn);
+                    }
                 }
             }
         }
@@ -218,137 +623,252 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            // РЕЖИМ 1: БОЛЬШАЯ ОБЛОЖКА И МЕТАДАННЫЕ ПО ЦЕНТРУ
+            // ПОСТОЯННЫЙ СПЛИТ-РЕЖИМ (СЛЕВА ОБЛОЖКА И ИНФО, СПРАВА ВИНИЛ ИЛИ КАРАОКЕ)
             Item {
+                id: splitContainer
                 anchors.fill: parent
-                visible: opacity > 0.001
-                opacity: (!root.showLyrics) ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                anchors.leftMargin: (root.width >= 720) ? 36 : 16
+                anchors.rightMargin: (root.width >= 720) ? 36 : 16
 
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width - 48, Math.min(parent.height * 0.72, 420))
-                    spacing: 14
+                // ЛЕВАЯ КОЛОНКА (ОБЛОЖКА, НАЗВАНИЕ, АВТОР, ФОРМАТ, БЫСТРЫЕ КНОПКИ)
+                Item {
+                    id: splitLeftColumn
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: Math.min(560, Math.max(300, Math.round(parent.width * 0.42)))
+                    visible: root.width >= 680
 
-                    // Большая обложка альбома с мягкой тенью и скруглением 24 px
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        spacing: Math.min(12, Math.max(6, Math.round(parent.height * 0.016)))
+
+                    // Обложка с мягкой тенью и анимацией дыхания
                     Item {
+                        id: npCoverContainer
                         Layout.alignment: Qt.AlignHCenter
-                        readonly property real coverSize: Math.min(parent.width, 320)
+                        readonly property real maxCoverByHeight: Math.max(220, splitLeftColumn.height - 120)
+                        readonly property real maxCoverByWidth: Math.max(220, splitLeftColumn.width - 24)
+                        readonly property real coverSize: Math.min(520, Math.min(maxCoverByHeight, maxCoverByWidth))
+                        readonly property real coverRadius: Math.min(32, Math.max(20, Math.round(coverSize * 0.08)))
                         implicitWidth: coverSize
                         implicitHeight: coverSize
+                        Layout.preferredWidth: coverSize
+                        Layout.preferredHeight: coverSize
+                        opacity: root.transitionProgress >= 0.99 ? 1.0 : (root.transitionProgress <= 0.84 ? 0.0 : ((root.transitionProgress - 0.84) / 0.15))
+                        onWidthChanged: root.updateTargetCoverRect()
+                        onHeightChanged: root.updateTargetCoverRect()
+                        onXChanged: root.updateTargetCoverRect()
+                        onYChanged: root.updateTargetCoverRect()
 
-                        // Мягкая объёмная тень под обложкой
                         Rectangle {
-                            anchors.fill: coverInner
+                            anchors.fill: parent
                             anchors.topMargin: 8
-                            radius: 24
+                            radius: npCoverContainer.coverRadius
                             color: Qt.rgba(0, 0, 0, 0.40)
                             z: 1
                         }
 
+                        scale: (root.player && root.player.isPlaying) ? root.coverBreathScale : 1.0
+                        Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+
                         Rectangle {
-                            id: coverInner
                             anchors.fill: parent
-                            radius: 24
+                            radius: npCoverContainer.coverRadius
                             color: Theme.surfaceContainerHighest
                             clip: true
                             z: 2
 
                             RoundedImage {
-                                id: mainCover
                                 anchors.fill: parent
-                                radius: 24
+                                radius: npCoverContainer.coverRadius
                                 source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
+                                sourceSize: Qt.size(Math.min(960, Math.round(npCoverContainer.coverSize * 2)), Math.min(960, Math.round(npCoverContainer.coverSize * 2)))
                                 fillMode: Image.PreserveAspectCrop
                                 smooth: true
                                 mipmap: true
-                                visible: !!(root.player && root.player.hasCover)
+                                visible: !!(root.player && (root.player.hasCover || (root.player.coverArtUrl && root.player.coverArtUrl.length > 0)))
                             }
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "music_note"
-                                size: 80
+                                size: Math.round(npCoverContainer.coverSize * 0.28)
                                 color: Theme.textTertiary
-                                visible: !root.player || !root.player.hasCover
+                                visible: !root.player || (!root.player.hasCover && (!root.player.coverArtUrl || root.player.coverArtUrl.length === 0))
                             }
                         }
                     }
 
-                    // Название трека + Исполнитель (выровнено по левому краю) + Кнопка «...» справа (как в BitChord / Apple Music)
-                    RowLayout {
+                    // Название трека, Исполнитель и Альбом
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 12
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 6
 
-                        ColumnLayout {
+                        Text {
+                            text: (root.player && root.player.hasTrack) ? root.player.trackTitle : qsTr("Нет активного трека")
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 22
+                            font.bold: true
+                            color: Theme.textPrimary
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
                             Layout.fillWidth: true
-                            spacing: 3
-
-                            Text {
-                                text: (root.player && root.player.hasTrack) ? root.player.trackTitle : qsTr("Нет активного трека")
-                                font.family: Theme.fontDisplay
-                                font.pixelSize: 22
-                                font.bold: true
-                                color: Theme.textPrimary
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
-                                text: (root.player && root.player.hasTrack) ? (root.player.artist || qsTr("Неизвестный исполнитель")) : ""
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 16
-                                color: Theme.textSecondary
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
                         }
 
-                        // Круглая кнопка действий «...»
-                        IconButton {
-                            id: centerMoreBtn
-                            implicitWidth: 40
-                            implicitHeight: 40
-                            iconName: "more_horiz"
-                            variant: "tonal"
-                            tooltipText: qsTr("Действия с треком")
-                            onClicked: {
-                                trackActionsMenu.x = centerMoreBtn.x - trackActionsMenu.width + centerMoreBtn.width;
-                                trackActionsMenu.y = centerMoreBtn.y + centerMoreBtn.height + 6;
-                                trackActionsMenu.open();
+                        // Аккуратная центрированная строка с исполнителем и альбомом
+                        Row {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 6
+
+                            // Кнопка перехода к исполнителю
+                            Rectangle {
+                                id: npArtistButton
+                                implicitHeight: 28
+                                implicitWidth: npArtistText.implicitWidth + 14
+                                radius: Theme.radiusPill
+                                color: npArtistMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHighest, 0.65) : "transparent"
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                Text {
+                                    id: npArtistText
+                                    anchors.centerIn: parent
+                                    text: (root.player && root.player.hasTrack) ? (root.player.artist || qsTr("Неизвестный исполнитель")) : ""
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 15
+                                    font.weight: Font.Medium
+                                    color: npArtistMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                                    elide: Text.ElideRight
+                                    width: Math.min(implicitWidth, npAlbumButton.visible ? Math.max(100, Math.floor((splitLeftColumn.width - 64) * 0.45)) : splitLeftColumn.width - 48)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                                }
+
+                                MouseArea {
+                                    id: npArtistMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (!root.player || !root.player.hasTrack) return;
+                                        var arts = root.splitArtists(root.player.artist || "");
+                                        if (arts.length > 1) {
+                                            root.openArtistSelectMenu(npArtistButton, arts);
+                                        } else {
+                                            var target = (arts.length === 1) ? arts[0] : (root.player.artist || "");
+                                            root.openArtistRequested(target);
+                                        }
+                                    }
+                                }
+
+                                ExpressiveToolTip {
+                                    visible: npArtistMouse.containsMouse && npArtistText.text !== ""
+                                    text: {
+                                        var arts = root.splitArtists(root.player ? (root.player.artist || "") : "");
+                                        if (arts.length > 1) {
+                                            return qsTr("Выбрать исполнителя (%1)").arg(arts.join(", "));
+                                        }
+                                        return qsTr("Перейти к исполнителю «%1»").arg(root.player ? (root.player.artist || "") : "");
+                                    }
+                                }
+                            }
+
+                            // Разделитель-точка
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "•"
+                                font.pixelSize: 14
+                                color: Theme.textTertiary
+                                visible: npAlbumButton.visible
+                            }
+
+                            // Кнопка перехода к альбому
+                            Rectangle {
+                                id: npAlbumButton
+                                visible: !!(root.player && root.player.hasTrack && root.player.album && root.player.album.trim() !== "")
+                                implicitHeight: 28
+                                implicitWidth: albumInnerRow.implicitWidth + 14
+                                radius: Theme.radiusPill
+                                color: npAlbumMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHighest, 0.65) : "transparent"
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                Row {
+                                    id: albumInnerRow
+                                    anchors.centerIn: parent
+                                    spacing: 5
+
+                                    Icon {
+                                        name: "album"
+                                        size: 14
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: npAlbumMouse.containsMouse ? Theme.primary : Theme.textSecondary
+                                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                                    }
+
+                                    Text {
+                                        id: npAlbumText
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: (root.player && root.player.hasTrack) ? (root.player.album || "") : ""
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 15
+                                        font.weight: Font.Medium
+                                        color: npAlbumMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        width: Math.min(implicitWidth, Math.max(100, Math.floor((splitLeftColumn.width - 64) * 0.50)))
+                                        horizontalAlignment: Text.AlignLeft
+                                        verticalAlignment: Text.AlignVCenter
+                                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: npAlbumMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (root.player && root.player.hasTrack) {
+                                            root.openAlbumRequested(root.player.album || "");
+                                        }
+                                    }
+                                }
+
+                                ExpressiveToolTip {
+                                    visible: npAlbumMouse.containsMouse && npAlbumText.text !== ""
+                                    text: qsTr("Перейти к альбому «%1»").arg(root.player ? (root.player.album || "") : "")
+                                }
                             }
                         }
                     }
 
-                    // Информационный чип аудио-формата (FLAC / Hi-Res / битрейт)
-                    FormatChip {
-                        Layout.alignment: Qt.AlignLeft
-                        player: root.player
-                        spatialManager: root.spatialManager
-                        formatText: (root.player && root.player.currentFormatInfo) ? root.player.currentFormatInfo : ""
-                        onClicked: root.openTrackPropertiesRequested()
+                    // Чип аудио-формата
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        FormatChip {
+                            player: root.player
+                            spatialManager: root.spatialManager
+                            formatText: (root.player && root.player.currentFormatInfo) ? root.player.currentFormatInfo : ""
+                            onClicked: root.openTrackPropertiesRequested()
+                        }
                     }
+
                 }
-            }
 
-            // РЕЖИМ 2: APPLE MUSIC СТИЛЬ ТЕКСТОВ ПЕСНИ НА ВЕСЬ ЭКРАН
-            Item {
-                anchors.fill: parent
-                visible: opacity > 0.001
-                opacity: root.showLyrics ? 1.0 : 0.0
-                Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                    }
 
-                // Панель быстрой подстройки синхронизации караоке (BitChord style)
-                LyricsOffsetBar {
-                    id: npLyricsOffsetBar
+                // ПРАВАЯ КОЛОНКА (КАРАОКЕ / ТЕКСТ ПЕСНИ)
+                Item {
+                    id: splitRightColumn
                     anchors.top: parent.top
-                    anchors.topMargin: 10
+                    anchors.bottom: parent.bottom
                     anchors.right: parent.right
-                    anchors.rightMargin: 24
-                    z: 30
-                    lyricsManager: root.lyricsManager
-                    visible: !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.hasLyrics && root.lyricsManager.isSynced)
-                }
+                    anchors.left: splitLeftColumn.visible ? splitLeftColumn.right : parent.left
+                    anchors.leftMargin: splitLeftColumn.visible ? 32 : 0
+
+
 
                 // Загрузка текстов
                 ColumnLayout {
@@ -369,51 +889,103 @@ Item {
                     }
                 }
 
-                // Инструментальная композиция
-                EmptyState {
-                    visible: !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.isInstrumental)
-                    iconName: "music_note"
-                    title: qsTr("Инструментальная композиция")
-                    subtitle: qsTr("Для этого трека слова не требуются")
+
+                // Виниловый визуализатор (всегда справа при отсутствии текста, для инструменталов или когда текст скрыт)
+                InstrumentalVisualizer {
+                    anchors.fill: parent
+                    visible: !root.showLyrics || !root.lyricsManager || (!root.lyricsManager.isLoading && !root.lyricsManager.hasLyrics) || (root.lyricsManager && root.lyricsManager.isInstrumental)
+                    player: root.player
+                    lyricsManager: root.lyricsManager
+                    whisperGenerator: root.whisperGenerator
+                    vinylArtManager: root.vinylArtManager
+                    active: root.isOpen && visible
+                    onSelectSourceRequested: lyricsSourceDialog.open()
+                    onShowToastRequested: (msg) => root.showToast(msg)
+                    onRetrySearchRequested: {
+                        if (root.lyricsManager) {
+                            root.lyricsManager.setInstrumental(false);
+                        }
+                    }
                 }
+                // Нижняя панель источника и перевода (Скриншот 1 и Скриншот 5)
+                Item {
+                    id: npLyricsBottomBar
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 8
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 48
+                    z: 35
+                    visible: root.showLyrics && !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.hasLyrics && !root.lyricsManager.isInstrumental)
 
-                // Текст не найден
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 14
-                    width: Math.min(parent.width - 32, 420)
-                    visible: !root.lyricsManager || (!root.lyricsManager.isLoading && !root.lyricsManager.hasLyrics && !root.lyricsManager.isInstrumental)
 
-                    Icon {
-                        Layout.alignment: Qt.AlignHCenter
-                        name: "lyrics"
-                        size: 52
-                        color: Theme.textTertiary
-                    }
-                    Text {
-                        text: qsTr("Текст не найден")
-                        font.family: Theme.fontDisplay
-                        font.pixelSize: Theme.fontTitle
-                        font.bold: true
-                        color: Theme.textPrimary
-                        Layout.alignment: Qt.AlignHCenter
-                    }
-                    Text {
-                        text: (root.lyricsManager && root.lyricsManager.failureReason) ? root.lyricsManager.failureReason : qsTr("Текст не найден локально или в онлайн-базе")
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.textSecondary
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignHCenter
-                    }
-                    ExpressiveButton {
-                        Layout.alignment: Qt.AlignHCenter
-                        variant: "tonal"
-                        iconName: "search"
-                        text: qsTr("Открыть страницу караоке")
-                        onClicked: root.openLyricsRequested()
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Math.max(16, Math.round((parent.width - Math.min(parent.width - 48, 760)) / 2))
+                        anchors.rightMargin: anchors.leftMargin
+                        spacing: 12
+
+                        // Кнопка выбора источника текстов (глобус)
+                        IconButton {
+                            iconName: "public"
+                            variant: "tonal"
+                            implicitWidth: 38
+                            implicitHeight: 38
+                            tooltipText: qsTr("Выбрать источник текста песни")
+                            onClicked: lyricsSourceDialog.open()
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        ColumnLayout {
+                            spacing: 1
+                            Layout.alignment: Qt.AlignHCenter
+
+                            // Ссылка-название источника текстов
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Текст песни: %1").arg(root.lyricsManager ? (root.lyricsManager.sourceName || "LRCLIB") : "LRCLIB")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 13
+                                font.underline: sourceMouseArea.containsMouse
+                                color: sourceMouseArea.containsMouse ? Theme.primary : Theme.textSecondary
+
+                                MouseArea {
+                                    id: sourceMouseArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: lyricsSourceDialog.open()
+                }
+            }
+
+                            // Индикатор перевода (как на Скриншоте 5)
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: !!(root.lyricsManager && root.lyricsManager.isTranslated)
+                                text: qsTr("Переведено на Русский")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                color: "#FFFFFF"
+            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        // Кнопка включения перевода на русский 文A
+                        IconButton {
+                            iconName: "translate"
+                            variant: (root.lyricsManager && root.lyricsManager.isTranslated) ? "filled" : "tonal"
+                            implicitWidth: 38
+                            implicitHeight: 38
+                            tooltipText: qsTr("Перевести текст на русский язык")
+                            onClicked: {
+                                if (root.lyricsManager) {
+                                    root.lyricsManager.toggleTranslation();
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -421,14 +993,15 @@ Item {
                 ListView {
                     id: npLyricsListView
                     anchors.fill: parent
+                    anchors.bottomMargin: 68
                     // Симметричный адаптивный контейнер с достаточным запасом для исключения обрезания
-                    readonly property real maxContentWidth: Math.min(parent.width - 64, 880)
-                    anchors.leftMargin: Math.max(32, Math.round((parent.width - maxContentWidth) / 2))
+                    readonly property real maxContentWidth: Math.min(parent.width - 48, 760)
+                    anchors.leftMargin: Math.max(16, Math.round((parent.width - maxContentWidth) / 2))
                     anchors.rightMargin: anchors.leftMargin
-                    visible: !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.hasLyrics && root.lyricsManager.isSynced)
+                    visible: root.showLyrics && !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.hasLyrics && root.lyricsManager.isSynced && !root.lyricsManager.isInstrumental)
                     clip: true
                     model: root.lyricsManager ? root.lyricsManager.lines : []
-                    spacing: 22
+                    spacing: (root.lyricsManager && root.lyricsManager.isTranslated) ? 36 : 22
                     boundsBehavior: Flickable.StopAtBounds
 
                     highlightRangeMode: (npLyricsListView.moving || npLyricsListView.flicking) ? ListView.NoHighlightRangeSet : ListView.StrictlyEnforceRange
@@ -451,25 +1024,86 @@ Item {
 
                     Connections {
                         target: root.lyricsManager
+                        function onLyricsChanged() {
+                            if (root.lyricsManager && root.lyricsManager.currentLineIndex >= 0) {
+                                Qt.callLater(function() {
+                                    if (npLyricsListView.count > root.lyricsManager.currentLineIndex) {
+                                        npLyricsListView.positionViewAtIndex(root.lyricsManager.currentLineIndex, ListView.Center);
+                    }
+                });
+            }
+                        }
                         function onCurrentLineIndexChanged() {
                             if (root.lyricsManager && root.lyricsManager.currentLineIndex >= 0 && npLyricsListView.count > root.lyricsManager.currentLineIndex) {
                                 if (!npLyricsListView.moving && !npLyricsListView.flicking) {
                                     npLyricsListView.currentIndex = root.lyricsManager.currentLineIndex;
-                                }
-                            }
+                                    npLyricsListView.positionViewAtIndex(root.lyricsManager.currentLineIndex, ListView.Center);
+                }
+            }
                         }
                     }
 
                     delegate: Item {
                         id: lyricLineDelegate
                         width: npLyricsListView.width
-                        height: isInstrumentalLine ? 48 : (npKaraokeWordLine.visible ? Math.max(42, npKaraokeWordLine.implicitHeight + 12) : (lyricLineText.implicitHeight + 12))
+                        readonly property bool hasTranslation: !!(root.lyricsManager && root.lyricsManager.isTranslated && modelData && modelData.translation)
+                        readonly property real mainTextHeight: isCurrent
+                            ? Math.max(npKaraokeWordLine.implicitHeight, npKaraokeWordLine.height)
+                            : lyricLineTextBase.implicitHeight
+
+                        readonly property real transTextHeight: hasTranslation
+                            ? ((isCurrent ? Math.max(lyricLineTransKaraoke.implicitHeight, lyricLineTransKaraoke.height) : lyricLineTransBase.implicitHeight) + 8)
+                            : 0
+
+                        height: isInstrumentalLine ? 48 : (mainTextHeight + transTextHeight + 20)
 
                         readonly property bool isInstrumentalLine: !!modelData.isInstrumental
-                            || (typeof modelData.text === "string" && /^\s*(\.{2,}|…|[\s\.\u2026♪♫♩♬]+)\s*$/.test(modelData.text))
+                            || (typeof modelData.text === "string" && (
+                                modelData.text.trim() === "" ||
+                                modelData.text.trim() === "..." ||
+                                modelData.text.trim() === "…" ||
+                                modelData.text.trim() === ". . ." ||
+                                modelData.text.trim() === "♪ ♪ ♪" ||
+                                modelData.text.trim() === "//" ||
+                                /^\s*(\.{2,}|…|[\s\.\u2026♪♫♩♬]+)\s*$/.test(modelData.text)
+                            ))
                         readonly property bool isCurrent: index === (root.lyricsManager ? root.lyricsManager.currentLineIndex : -1)
                         readonly property int lineDist: Math.abs(index - (root.lyricsManager ? root.lyricsManager.currentLineIndex : 0))
                         readonly property bool isHovered: lineMouse.containsMouse
+
+                        readonly property real lineStartTime: (modelData && modelData.time !== undefined) ? modelData.time : 0
+                        readonly property real nextLineStartTime: {
+                            if (!root.lyricsManager || !root.lyricsManager.lines) return lineStartTime + 4000;
+                            if (index + 1 < root.lyricsManager.lines.length && root.lyricsManager.lines[index + 1].time !== undefined) {
+                                return root.lyricsManager.lines[index + 1].time;
+            }
+                            return lineStartTime + 4000;
+                        }
+                        // Если в строке есть пословные метки (караоке), используем время окончания последнего слова,
+                        // чтобы подсветка не продолжалась во время паузы перед следующей строкой
+                        readonly property real singingEndTime: {
+                            if (modelData && modelData.words && modelData.words.length > 0) {
+                                var lastW = modelData.words[modelData.words.length - 1];
+                                if (lastW && lastW.endTime && lastW.endTime > lineStartTime) {
+                                    return lastW.endTime;
+                }
+            }
+                            return nextLineStartTime;
+                        }
+                        readonly property real lineDuration: Math.max(800, singingEndTime - lineStartTime)
+
+                        readonly property var effectiveWords: {
+                            if (!isCurrent) return [];
+                            if (modelData && modelData.words && modelData.words.length > 0) {
+                                return modelData.words;
+            }
+                            return root.makeSyntheticWords(modelData ? modelData.text : "", lineStartTime, lineDuration);
+                        }
+
+                        readonly property var effectiveTransWords: {
+                            if (!isCurrent || !hasTranslation) return [];
+                            return root.makeSyntheticWords(modelData ? modelData.translation : "", lineStartTime, lineDuration);
+                        }
 
                         // ВАЖНО: точка масштабирования строго слева, чтобы строка расширялась вправо и никогда не срезала начальную букву слева
                         transformOrigin: Item.Left
@@ -494,65 +1128,113 @@ Item {
                                 blurMax: 16
                                 blur: lyricLineDelegate.lineDist === 1 ? 0.28 : (lyricLineDelegate.lineDist === 2 ? 0.58 : 0.85)
                                 blurMultiplier: 1.2
-                            }
+            }
 
-                            // Пословное караоке в стиле Apple Music и BitChord
+                            // Пословное караоке для активной строки (с поддержкой переноса на 2+ строк)
                             KaraokeWordLine {
                                 id: npKaraokeWordLine
                                 visible: !lyricLineDelegate.isInstrumentalLine && lyricLineDelegate.isCurrent
-                                         && AppearanceSettings.wordByWordKaraoke
-                                         && modelData.words !== undefined && modelData.words.length > 0
+                                anchors.top: parent.top
+                                anchors.topMargin: 10
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
                                 anchors.right: parent.right
                                 anchors.rightMargin: Math.round(parent.width * 0.08) + 24
-                                words: (modelData && modelData.words) ? modelData.words : []
+                                words: lyricLineDelegate.effectiveWords
                                 currentPosition: root.player ? root.player.position : 0
-                                accentColor: Theme.primary
-                                primaryColor: Theme.textPrimary
-                                dimColor: Qt.rgba(Theme.textPrimary.r, Theme.textPrimary.g, Theme.textPrimary.b, 0.40)
+                                accentColor: "#FFFFFF"
+                                primaryColor: "#FFFFFF"
+                                dimColor: Qt.rgba(255, 255, 255, 0.45)
                                 fontFamily: Theme.fontDisplay
                                 pixelSize: 23
                                 bold: true
-                            }
+            }
 
-                            // Стандартный текст (для неактивных строк, инструменталов или при отключении пословного режима)
-                            Text {
-                                id: lyricLineText
-                                visible: !lyricLineDelegate.isInstrumentalLine && !npKaraokeWordLine.visible
+                            // Статический текст для неактивных строк (высокая производительность)
+                            Item {
+                                id: lyricLineTextContainer
+                                visible: !lyricLineDelegate.isInstrumentalLine && !lyricLineDelegate.isCurrent
+                                anchors.top: parent.top
+                                anchors.topMargin: 10
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
                                 anchors.right: parent.right
                                 anchors.rightMargin: Math.round(parent.width * 0.08) + 24
-                                textFormat: Text.PlainText
-                                text: modelData.text !== "" ? modelData.text : " "
-                                horizontalAlignment: Text.AlignLeft
-                                wrapMode: Text.WordWrap
-                                font.family: Theme.fontDisplay
-                                font.pixelSize: lyricLineDelegate.isCurrent ? 23 : 19
-                                font.bold: true
-                                color: lyricLineDelegate.isCurrent ? Theme.textPrimary : Theme.textSecondary
-                            }
+                                height: lyricLineTextBase.implicitHeight
+                                implicitHeight: lyricLineTextBase.implicitHeight
 
-                            RowLayout {
+                                Text {
+                                    id: lyricLineTextBase
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    width: parent.width
+                                    text: modelData.text !== "" ? modelData.text : " "
+                                    wrapMode: Text.WordWrap
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: 19
+                                    font.bold: true
+                                    color: Theme.textSecondary
+                }
+            }
+
+                            // Караоке перевода для активной строки (последовательно по словам, исключая одновременную подсветку 2-х строк)
+                            KaraokeWordLine {
+                                id: lyricLineTransKaraoke
+                                visible: lyricLineDelegate.isCurrent && lyricLineDelegate.hasTranslation
+                                anchors.top: npKaraokeWordLine.bottom
+                                anchors.topMargin: 8
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.right: parent.right
+                                anchors.rightMargin: Math.round(parent.width * 0.08) + 24
+                                words: lyricLineDelegate.effectiveTransWords
+                                currentPosition: root.player ? root.player.position : 0
+                                enableScale: false
+                                accentColor: "#FFFFFF"
+                                primaryColor: "#FFFFFF"
+                                dimColor: Qt.rgba(255, 255, 255, 0.50)
+                                fontFamily: Theme.fontFamily
+                                pixelSize: 17
+                                bold: true
+            }
+
+                            // Статический перевод для неактивных строк
+                            Item {
+                                id: lyricLineTranslationContainer
+                                visible: !lyricLineDelegate.isCurrent && lyricLineDelegate.hasTranslation
+                                anchors.top: lyricLineTextContainer.bottom
+                                anchors.topMargin: 8
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.right: parent.right
+                                anchors.rightMargin: Math.round(parent.width * 0.08) + 24
+                                height: lyricLineTransBase.implicitHeight
+                                implicitHeight: lyricLineTransBase.implicitHeight
+
+                                Text {
+                                    id: lyricLineTransBase
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    width: parent.width
+                                    text: (modelData && modelData.translation) ? modelData.translation : ""
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 14
+                                    font.bold: false
+                                    color: Qt.rgba(255, 255, 255, 0.40)
+                                    wrapMode: Text.WordWrap
+                }
+            }
+
+                            // Индикатор инструментального проигрыша (прыгающие ноты волной в паузах песни)
+                            InstrumentalBreakIndicator {
                                 visible: lyricLineDelegate.isInstrumentalLine
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
-                                spacing: 8
-
-                                Icon {
-                                    name: "music_note"
-                                    size: lyricLineDelegate.isCurrent ? 26 : 20
-                                    color: lyricLineDelegate.isCurrent ? Theme.primary : Theme.textTertiary
-                                }
-                                Text {
-                                    text: qsTr("Проигрыш...")
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: lyricLineDelegate.isCurrent ? 18 : 15
-                                    font.italic: true
-                                    color: lyricLineDelegate.isCurrent ? Theme.primary : Theme.textTertiary
-                                }
-                            }
+                                anchors.verticalCenter: parent.verticalCenter
+                                active: lyricLineDelegate.isCurrent
+                                playing: !!(root.player && root.player.isPlaying)
+                                accentColor: "#FFFFFF"
+            }
                         }
 
                         MouseArea {
@@ -564,8 +1246,8 @@ Item {
                                 if (modelData.time !== undefined && root.player) {
                                     root.player.setPosition(modelData.time);
                                     npLyricsListView.currentIndex = index;
-                                }
-                            }
+                }
+            }
                         }
                     }
                 }
@@ -575,7 +1257,8 @@ Item {
                 // Несинхронизированный сплошной текст
                 Flickable {
                     anchors.fill: parent
-                    visible: !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.hasLyrics && !root.lyricsManager.isSynced)
+                    anchors.bottomMargin: 68
+                    visible: root.showLyrics && !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.hasLyrics && !root.lyricsManager.isSynced && !root.lyricsManager.isInstrumental)
                     contentWidth: width
                     contentHeight: plainTextItem.implicitHeight + 60
                     clip: true
@@ -598,6 +1281,7 @@ Item {
                 }
             }
         }
+    }
 
         // 3. НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ И ДОК (CONTROLS & FLOATING DOCK)
         ColumnLayout {
@@ -652,10 +1336,16 @@ Item {
                 }
             }
 
-            // Кнопки управления: [Shuffle] [Prev] [Play/Pause] [Next] [Repeat]
+            // Кнопки управления: [Spacer] [Shuffle] [Prev] [Play/Pause] [Next] [Repeat] [Like]
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 16
+
+                // Спейсер для идеальной симметрии и центрирования кнопки Play/Pause
+                Item {
+                    implicitWidth: 42
+                    implicitHeight: 42
+                }
 
                 IconButton {
                     implicitWidth: 42
@@ -694,13 +1384,15 @@ Item {
                             anchors.centerIn: parent
                             name: (root.player && root.player.isPlaying) ? "pause" : "play_arrow"
                             size: 34
-                            color: Theme.primaryText
+                            color: "#111114"
                         }
                     }
 
                     background: Rectangle {
                         radius: 33
-                        color: npPlayPauseBtn.hovered ? Qt.lighter(Theme.primary, 1.1) : Theme.primary
+                        color: npPlayPauseBtn.pressed
+                            ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
+                            : (npPlayPauseBtn.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF")
                         Behavior on color { ColorAnimation { duration: Theme.animFast } }
                     }
                 }
@@ -731,19 +1423,171 @@ Item {
                     }
                 }
 
-                // Кнопка переключения скорости воспроизведения (0.5×–2.0×)
-                ExpressiveButton {
-                    implicitHeight: 38
-                    implicitWidth: 54
-                    text: Number(root.player ? root.player.playbackRate : 1.0).toFixed(2) + "×"
-                    variant: (root.player && Math.abs(root.player.playbackRate - 1.0) > 0.01) ? "filled" : "tonal"
-                    tooltipText: qsTr("Скорость воспроизведения (нажмите для переключения)")
-                    onClicked: {
-                        if (root.player) {
-                            root.player.cyclePlaybackRate();
+                // Кнопка «Лайк» (в избранное) с тактильной микроанимацией Heart Burst
+                Item {
+                    id: transportLikeContainer
+                    implicitWidth: 42
+                    implicitHeight: 42
+
+                    readonly property bool liked: {
+                        var _sync = SpotifyManager.likedTracks;
+                        return !!(root.player && root.player.hasTrack
+                                  && (root.player.currentTrackRating === 1 || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)));
+                    }
+                    property bool _lastLiked: liked
+
+                    onLikedChanged: {
+                        if (liked && !_lastLiked) {
+                            transportBurstAnim.restart();
+                        } else if (!liked && _lastLiked) {
+                            transportUnlikeAnim.restart();
+                        }
+                        _lastLiked = liked;
+                    }
+
+                    // Расширяющееся световое кольцо при добавлении в избранное
+                    Rectangle {
+                        id: transportBurstRing
+                        anchors.centerIn: parent
+                        width: 42
+                        height: 42
+                        radius: 21
+                        color: "transparent"
+                        border.color: Theme.primary
+                        border.width: 2.5
+                        opacity: 0.0
+                        scale: 0.3
+                        z: 1
+                    }
+
+                    // 8 светящихся микро-искр, разлетающихся по кругу
+                    Repeater {
+                        id: transportSparks
+                        model: 8
+                        delegate: Rectangle {
+                            readonly property real angleRad: (index * 45) * Math.PI / 180.0
+                            readonly property real targetDist: 26
+
+                            width: 3.5
+                            height: 3.5
+                            radius: 1.75
+                            color: (index % 2 === 0) ? Theme.primary : Qt.lighter(Theme.primary, 1.35)
+                            opacity: transportBurstRing.opacity
+                            z: 2
+
+                            x: (transportLikeContainer.width - width) / 2 + Math.cos(angleRad) * (transportBurstRing.scale * targetDist)
+                            y: (transportLikeContainer.height - height) / 2 + Math.sin(angleRad) * (transportBurstRing.scale * targetDist)
+                        }
+                    }
+
+                    // Кнопка «Лайк» (в избранное)
+                    IconButton {
+                        id: transportLikeBtn
+                        anchors.centerIn: parent
+                        implicitWidth: 42
+                        implicitHeight: 42
+                        iconSize: 20
+                        iconName: transportLikeContainer.liked ? "favorite" : "favorite_border"
+                        checked: transportLikeContainer.liked
+                        variant: transportLikeContainer.liked ? "filled" : "tonal"
+                        enabled: !!(root.player && root.player.hasTrack)
+                        tooltipText: transportLikeContainer.liked ? qsTr("Убрать из избранного") : qsTr("Добавить в избранное")
+                        z: 3
+
+                        property real likeScale: 1.0
+                        transform: Scale {
+                            origin.x: transportLikeBtn.width / 2
+                            origin.y: transportLikeBtn.height / 2
+                            xScale: transportLikeBtn.likeScale
+                            yScale: transportLikeBtn.likeScale
+                        }
+
+                        onClicked: {
+                            if (root.player && root.player.hasTrack) {
+                                var wasLiked = transportLikeContainer.liked;
+                                root.player.setRating(wasLiked ? 0 : 1);
+                                SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+                            }
+                        }
+                    }
+
+                    // Всплеск частиц и пружинящая анимация лайка (Heart Burst)
+                    ParallelAnimation {
+                        id: transportBurstAnim
+
+                        SequentialAnimation {
+                            ParallelAnimation {
+                                NumberAnimation {
+                                    target: transportBurstRing
+                                    property: "scale"
+                                    from: 0.3
+                                    to: 1.6
+                                    duration: 380
+                                    easing.type: Easing.OutCubic
+                                }
+                                NumberAnimation {
+                                    target: transportBurstRing
+                                    property: "opacity"
+                                    from: 0.95
+                                    to: 0.0
+                                    duration: 380
+                                    easing.type: Easing.InQuad
+                                }
+                            }
+                        }
+
+                        SequentialAnimation {
+                            NumberAnimation {
+                                target: transportLikeBtn
+                                property: "likeScale"
+                                from: 1.0
+                                to: 0.65
+                                duration: 80
+                                easing.type: Easing.InQuad
+                            }
+                            NumberAnimation {
+                                target: transportLikeBtn
+                                property: "likeScale"
+                                from: 0.65
+                                to: 1.38
+                                duration: 160
+                                easing.type: Easing.OutBack
+                                easing.overshoot: 2.2
+                            }
+                            NumberAnimation {
+                                target: transportLikeBtn
+                                property: "likeScale"
+                                from: 1.38
+                                to: 1.0
+                                duration: 110
+                                easing.type: Easing.OutQuad
+                            }
+                        }
+                    }
+
+                    // Мягкий отклик при снятии лайка
+                    SequentialAnimation {
+                        id: transportUnlikeAnim
+                        NumberAnimation {
+                            target: transportLikeBtn
+                            property: "likeScale"
+                            from: 1.0
+                            to: 0.82
+                            duration: 75
+                            easing.type: Easing.InQuad
+                        }
+                        NumberAnimation {
+                            target: transportLikeBtn
+                            property: "likeScale"
+                            from: 0.82
+                            to: 1.0
+                            duration: 110
+                            easing.type: Easing.OutQuad
                         }
                     }
                 }
+
+
             }
 
             // Ползунок громкости с мини-иконками колонок и поддержкой колеса мыши с шагом 3%
@@ -754,13 +1598,25 @@ Item {
                 Layout.maximumWidth: 380
                 spacing: 10
 
-                Icon {
-                    name: "volume_off"
-                    size: 16
-                    color: Theme.textTertiary
+                IconButton {
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    iconSize: 18
+                    iconName: (root.player && root.player.volume === 0) ? "volume_off" : "volume_down"
+                    variant: "standard"
+                    tooltipText: (root.player && root.player.volume === 0) ? qsTr("Включить звук") : qsTr("Выключить звук")
+                    onClicked: {
+                        if (root.player) {
+                            if (root.player.volume > 0) {
+                                root.player.setVolume(0.0);
+            } else {
+                                root.player.setVolume(1.0);
+            }
+                        }
+                    }
                 }
 
-                Slider {
+                ExpressiveSlider {
                     id: npVolSlider
                     Layout.fillWidth: true
                     from: 0.0
@@ -777,15 +1633,19 @@ Item {
                             if (root.player) {
                                 var newVol = Math.max(0.0, Math.min(1.0, root.player.volume + delta));
                                 root.player.setVolume(Math.round(newVol * 100) / 100.0);
-                            }
+            }
                         }
                     }
                 }
 
-                Icon {
-                    name: "volume_up"
-                    size: 16
-                    color: Theme.textTertiary
+                IconButton {
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    iconSize: 18
+                    iconName: "volume_up"
+                    variant: "standard"
+                    tooltipText: qsTr("Максимальная громкость")
+                    onClicked: if (root.player) root.player.setVolume(1.0)
                 }
 
                 IconButton {
@@ -799,184 +1659,355 @@ Item {
                 }
             }
 
-            // ПЛАВАЮЩИЙ ДОК НАВИГАЦИИ (FLOATING PILL DOCK) — эталон Apple Music
-            Rectangle {
+            // ПЛАВАЮЩИЙ ДОК НАВИГАЦИИ (LIQUID GLASS FLOATING DOCK — В ЕДИНОМ СТИЛЕ С БОКОВЫМ МЕНЮ)
+            GlassSurface {
+                id: pillDockSurface
                 Layout.alignment: Qt.AlignHCenter
-                width: 220
-                height: 44
-                radius: 22
-                color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.65)
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10)
+                implicitWidth: pillDockRow.implicitWidth + 16
+                implicitHeight: 46
+                width: implicitWidth
+                height: 46
+                radius: Theme.radiusPill
+                surfaceColor: Theme.surfaceContainerLow
+                dynamicTint: "transparent"
                 border.width: 1
+                border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(0, 0, 0, 0.10)
+                clip: true
+
+                readonly property int activeDockIndex: {
+                    if (root.queueOpen) return 2;
+                    if (npOutputPicker.visible) return 3;
+                    if (!root.showLyrics) return 1;
+                    return 0; // Текст песни
+                }
+
+                // Скользящая жидкостекольная капсула активного пункта (BitChord / Apple Liquid Glass style)
+                Rectangle {
+                    id: slidingDockPill
+                    z: 0
+                    width: 58
+                    height: 38
+                    radius: Theme.radiusPill
+                    anchors.verticalCenter: parent.verticalCenter
+                    property real targetX: 8
+
+                    x: targetX
+                    Behavior on x {
+                        NumberAnimation {
+                            duration: Theme.duration(280)
+                            easing.type: Easing.OutBack
+                            easing.overshoot: 1.15
+                        }
+                    }
+
+                    // Чистое нейтральное жидкое стекло: прозрачная капсула без привязки к цвету трека
+                    color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.65)
+                    border.width: 1
+                    border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.24) : Qt.rgba(255, 255, 255, 0.85)
+
+                    // Внутренний ободок рассеянного света
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        radius: Math.max(0, parent.radius - 1)
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.16) : Qt.rgba(255, 255, 255, 0.45)
+                    }
+
+                    // Верхний стеклянный блик (Gloss) по плавному контуру капсулы
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        radius: Math.max(0, parent.radius - 1)
+                        color: "transparent"
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.rgba(255, 255, 255, Theme.isDark ? 0.32 : 0.60) }
+                            GradientStop { position: 0.45; color: "transparent" }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                    }
+                }
+
+                function updateDockPillPosition() {
+                    var targetBtn = lyricsPillBtn;
+                    if (pillDockSurface.activeDockIndex === 1) targetBtn = vinylPillBtn;
+                    else if (pillDockSurface.activeDockIndex === 2) targetBtn = queuePillBtn;
+                    else if (pillDockSurface.activeDockIndex === 3) targetBtn = devicePillBtn;
+                    else if (pillDockSurface.activeDockIndex === 4) targetBtn = profilePillBtn;
+
+                    if (targetBtn && targetBtn.parent) {
+                        var pt = targetBtn.mapToItem(pillDockSurface, 0, 0);
+                        slidingDockPill.targetX = pt.x + (targetBtn.width - slidingDockPill.width) / 2;
+                    }
+                }
+
+                onActiveDockIndexChanged: Qt.callLater(pillDockSurface.updateDockPillPosition)
+                onWidthChanged: Qt.callLater(pillDockSurface.updateDockPillPosition)
+                Component.onCompleted: Qt.callLater(pillDockSurface.updateDockPillPosition)
 
                 RowLayout {
+                    id: pillDockRow
                     anchors.centerIn: parent
-                    spacing: 8
+                    spacing: 6
+                    z: 1
 
-                    // 1. Кнопка «Текст песни» — мягкая подсветка без кричащих заливок
+                    // 1. Кнопка «Текст песни»
                     Button {
                         id: lyricsPillBtn
                         implicitWidth: 58
-                        implicitHeight: 34
+                        implicitHeight: 38
                         padding: 0
                         scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
 
+                        readonly property bool isInstrumental: !!(root.lyricsManager && root.lyricsManager.isInstrumental)
+                        readonly property bool isActive: pillDockSurface.activeDockIndex === 0
+
                         contentItem: Item {
                             Icon {
                                 anchors.centerIn: parent
-                                name: "lyrics"
+                                name: lyricsPillBtn.isInstrumental ? "music_note" : "lyrics"
                                 size: 20
-                                color: root.showLyrics ? Theme.primary : (lyricsPillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                color: lyricsPillBtn.isActive ? Theme.textPrimary : (lyricsPillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 
                         background: Rectangle {
-                            radius: 17
-                            color: root.showLyrics
-                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
-                                : (lyricsPillBtn.hovered ? Qt.rgba(1, 1, 1, 0.10) : "transparent")
-                            border.color: root.showLyrics
-                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.40)
+                            radius: Theme.radiusPill
+                            color: (lyricsPillBtn.hovered && !lyricsPillBtn.isActive)
+                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
                                 : "transparent"
-                            border.width: 1
+                            border.width: 0
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
                         }
 
-                        Accessible.name: qsTr("Текст песни")
-                        onClicked: root.showLyrics = !root.showLyrics
+                        Accessible.name: lyricsPillBtn.isInstrumental ? qsTr("Инструментальный трек") : qsTr("Текст песни")
+                        onClicked: {
+                            if (lyricsPillBtn.isInstrumental) {
+                                root.showToast(qsTr("Инструментальный трек — композиция исполняется без слов"));
+                                return;
+                            }
+                            if (!root.lyricsManager || !root.lyricsManager.hasLyrics) {
+                                root.showToast(qsTr("Текст песни отсутствует — отображается винил"));
+                                return;
+                            }
+                            root.showLyrics = true;
+                        }
                     }
 
-                    // 2. Кнопка «Пространственный звук (Spatial Audio)» — лаконичный значок
+                    // 2. Кнопка «Винил на весь экран»
                     Button {
-                        id: spatialPillBtn
+                        id: vinylPillBtn
                         implicitWidth: 58
-                        implicitHeight: 34
+                        implicitHeight: 38
                         padding: 0
                         scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
 
-                        readonly property bool isActive: !!(root.spatialManager && root.spatialManager.enabled)
+                        readonly property bool isActive: pillDockSurface.activeDockIndex === 1
 
                         contentItem: Item {
                             Icon {
                                 anchors.centerIn: parent
-                                name: "auto_awesome"
-                                size: 19
-                                color: spatialPillBtn.isActive ? Theme.primary : (spatialPillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                name: "album"
+                                size: 20
+                                color: vinylPillBtn.isActive ? Theme.textPrimary : (vinylPillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 
                         background: Rectangle {
-                            radius: 17
-                            color: spatialPillBtn.isActive
-                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
-                                : (spatialPillBtn.hovered ? Qt.rgba(1, 1, 1, 0.10) : "transparent")
-                            border.color: spatialPillBtn.isActive
-                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.40)
+                            radius: Theme.radiusPill
+                            color: (vinylPillBtn.hovered && !vinylPillBtn.isActive)
+                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
                                 : "transparent"
-                            border.width: 1
+                            border.width: 0
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
                         }
 
-                        Accessible.name: root.spatialManager
-                            ? qsTr("Пространственный звук: %1 (клик — переключить, ПКМ — меню)").arg(root.spatialManager.modeName)
-                            : qsTr("Пространственный звук")
-
-                        onClicked: {
-                            if (root.spatialManager) {
-                                root.spatialManager.cycleMode();
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            acceptedButtons: Qt.RightButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: spatialQuickMenu.open()
-                        }
-
-                        ExpressiveMenu {
-                            id: spatialQuickMenu
-                            y: -height - 8
-                            x: -width / 2 + spatialPillBtn.width / 2
-
-                            MenuItem {
-                                text: qsTr("Выключено")
-                                checkable: true
-                                checked: !root.spatialManager || !root.spatialManager.enabled
-                                onTriggered: if (root.spatialManager) root.spatialManager.setEnabled(false)
-                            }
-                            MenuItem {
-                                text: qsTr("Широкая стерео-сцена")
-                                checkable: true
-                                checked: !!(root.spatialManager && root.spatialManager.enabled && root.spatialManager.mode === 1)
-                                onTriggered: {
-                                    if (root.spatialManager) {
-                                        root.spatialManager.setEnabled(true);
-                                        root.spatialManager.setMode(1);
-                                    }
-                                }
-                            }
-                            MenuItem {
-                                text: qsTr("Наушники 3D (Crossfeed)")
-                                checkable: true
-                                checked: !!(root.spatialManager && root.spatialManager.enabled && root.spatialManager.mode === 2)
-                                onTriggered: {
-                                    if (root.spatialManager) {
-                                        root.spatialManager.setEnabled(true);
-                                        root.spatialManager.setMode(2);
-                                    }
-                                }
-                            }
-                            MenuItem {
-                                text: qsTr("Концертный зал (Ambience)")
-                                checkable: true
-                                checked: !!(root.spatialManager && root.spatialManager.enabled && root.spatialManager.mode === 3)
-                                onTriggered: {
-                                    if (root.spatialManager) {
-                                        root.spatialManager.setEnabled(true);
-                                        root.spatialManager.setMode(3);
-                                    }
-                                }
-                            }
-                        }
+                        Accessible.name: qsTr("Винил на весь экран")
+                        onClicked: root.showLyrics = false
                     }
 
                     // 3. Кнопка «Очередь воспроизведения»
                     Button {
                         id: queuePillBtn
                         implicitWidth: 58
-                        implicitHeight: 34
+                        implicitHeight: 38
                         padding: 0
                         scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+
+                        readonly property bool isActive: pillDockSurface.activeDockIndex === 2
 
                         contentItem: Item {
                             Icon {
                                 anchors.centerIn: parent
                                 name: "queue"
                                 size: 20
-                                color: root.queueOpen ? Theme.primary : (queuePillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                color: queuePillBtn.isActive ? Theme.textPrimary : (queuePillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 
                         background: Rectangle {
-                            radius: 17
-                            color: root.queueOpen
-                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
-                                : (queuePillBtn.hovered ? Qt.rgba(1, 1, 1, 0.10) : "transparent")
-                            border.color: root.queueOpen
-                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.40)
+                            radius: Theme.radiusPill
+                            color: (queuePillBtn.hovered && !queuePillBtn.isActive)
+                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
                                 : "transparent"
-                            border.width: 1
+                            border.width: 0
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
                         }
 
                         Accessible.name: qsTr("Очередь воспроизведения")
                         onClicked: root.openQueueRequested()
                     }
+
+                    // 4. Кнопка «Устройство вывода»
+                    Button {
+                        id: devicePillBtn
+                        implicitWidth: 58
+                        implicitHeight: 38
+                        padding: 0
+                        scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+
+                        readonly property bool isActive: pillDockSurface.activeDockIndex === 3
+
+                        contentItem: Item {
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "devices"
+                                size: 18
+                                color: devicePillBtn.isActive ? Theme.textPrimary : (devicePillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                            }
+                        }
+
+                        background: Rectangle {
+                            radius: Theme.radiusPill
+                            color: (devicePillBtn.hovered && !devicePillBtn.isActive)
+                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
+                                : "transparent"
+                            border.width: 0
+                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                        }
+
+                        Accessible.name: qsTr("Выбор аудиоустройства")
+                        onClicked: npOutputPicker.open()
+                    }
+
+                    // 5. Кнопка «Профиль исполнителя»
+                    Button {
+                        id: profilePillBtn
+                        implicitWidth: 58
+                        implicitHeight: 38
+                        padding: 0
+                        scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+
+                        readonly property bool isActive: pillDockSurface.activeDockIndex === 4
+
+                        contentItem: Item {
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "person"
+                                size: 18
+                                color: profilePillBtn.isActive ? Theme.textPrimary : (profilePillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                            }
+                        }
+
+                        background: Rectangle {
+                            radius: Theme.radiusPill
+                            color: (profilePillBtn.hovered && !profilePillBtn.isActive)
+                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
+                                : "transparent"
+                            border.width: 0
+                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                        }
+
+                        Accessible.name: qsTr("Профиль исполнителя")
+                        onClicked: {
+                            if (root.player && root.player.hasTrack) {
+                                var artistName = root.player.artist || "";
+                                root.openArtistRequested(artistName);
+                                root.showToast(artistName ? qsTr("Исполнитель: %1").arg(artistName) : qsTr("Неизвестный исполнитель"));
+                            } else {
+                                root.showToast(qsTr("Нет активного трека"));
+                            }
+                        }
+                    }
                 }
+            }
+        }
+    }
+
+
+
+    // ================== МОРФИНГ-ОБЛОЖКА HERO ДЛЯ ПЛАВНОГО РАСКРЫТИЯ ИЗ НИЖНЕЙ ПАНЕЛИ ==================
+    Item {
+        id: heroCoverItem
+        z: 25
+        visible: root.transitionProgress > 0.001 && root.transitionProgress < 1.0
+        opacity: root.transitionProgress >= 0.99 ? 0.0 : (root.transitionProgress <= 0.84 ? 1.0 : (1.0 - (root.transitionProgress - 0.84) / 0.15))
+
+        readonly property real easeT: root.transitionProgress
+
+        x: root.originCoverRect.x + (root.targetCoverRect.x - root.originCoverRect.x) * easeT
+        y: root.originCoverRect.y + (root.targetCoverRect.y - root.originCoverRect.y) * easeT
+        width: Math.max(20, root.originCoverRect.width + (root.targetCoverRect.width - root.originCoverRect.width) * easeT)
+        height: Math.max(20, root.originCoverRect.height + (root.targetCoverRect.height - root.originCoverRect.height) * easeT)
+        readonly property real heroRadius: Theme.radiusMedium + (npCoverContainer.coverRadius - Theme.radiusMedium) * easeT
+
+        scale: 1.0
+
+        // Мягкая рассеянная тень обложки в процессе полёта (плавно затухает при посадке)
+        Rectangle {
+            anchors.fill: parent
+            anchors.topMargin: Math.round(6 * heroCoverItem.easeT)
+            radius: heroCoverItem.heroRadius
+            color: Qt.rgba(0, 0, 0, 0.45 * heroCoverItem.easeT)
+            z: 0
+        }
+
+        // Неоновое свечение в тон трека, проявляющееся по мере приближения к нижней панели
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width + 6
+            height: parent.height + 6
+            radius: heroCoverItem.heroRadius + 2
+            color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35 * (1.0 - heroCoverItem.easeT))
+            visible: !!(root.player && root.player.isPlaying && (root.player.hasCover || (root.player.coverArtUrl && root.player.coverArtUrl.length > 0)))
+            z: 0
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: heroCoverItem.heroRadius
+            color: Theme.surfaceContainerHighest
+            clip: true
+            z: 1
+
+            RoundedImage {
+                anchors.fill: parent
+                radius: heroCoverItem.heroRadius
+                source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
+                sourceSize: Qt.size(600, 600)
+                fillMode: Image.PreserveAspectCrop
+                smooth: true
+                mipmap: true
+                visible: !!(root.player && (root.player.hasCover || (root.player.coverArtUrl && root.player.coverArtUrl.length > 0)))
+            }
+
+            Icon {
+                anchors.centerIn: parent
+                name: "music_note"
+                size: Math.round(heroCoverItem.width * 0.28)
+                color: Theme.textTertiary
+                visible: !root.player || (!root.player.hasCover && (!root.player.coverArtUrl || root.player.coverArtUrl.length === 0))
             }
         }
     }
@@ -984,7 +2015,26 @@ Item {
     AudioOutputPicker {
         id: npOutputPicker
         player: root.player
+        wasapiManager: root.wasapiManager
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
+    }
+
+
+    FileDialog {
+        id: nowPlayingVinylDialog
+        title: qsTr("Выберите изображение скана винила или диска")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Файлы изображений (*.png *.jpg *.jpeg *.webp)"), qsTr("Все файлы (*.*)")]
+        onAccepted: {
+            if (root.player && selectedFile) {
+                const ok = root.player.setCustomVinylArt(selectedFile);
+                if (ok) {
+                    root.showToast(qsTr("Скан винила успешно применён"));
+                } else {
+                    root.showToast(qsTr("Не удалось применить изображение"));
+                }
+            }
+        }
     }
 }

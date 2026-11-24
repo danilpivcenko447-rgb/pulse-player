@@ -12,10 +12,10 @@ import "pages"
 ApplicationWindow {
     id: root
 
-    width: 1240
-    height: 800
-    minimumWidth: isMiniPlayer ? 320 : 800
-    minimumHeight: isMiniPlayer ? 100 : 600
+    width: 1300
+    height: 900
+    minimumWidth: isMiniPlayer ? 320 : 1300
+    minimumHeight: isMiniPlayer ? 100 : 900
     flags: isMiniPlayer ? (Qt.Window | Qt.WindowStaysOnTopHint) : Qt.Window
     visible: true
     title: qsTr("Music Player")
@@ -34,16 +34,25 @@ ApplicationWindow {
     palette.mid: Theme.outlineVariant
     palette.dark: Theme.surfaceContainerLow
 
+    // Отслеживание сворачивания окна в панель задач или трей для заморозки фоновых шейдеров и таймеров
+    readonly property bool isWindowMinimizedOrHidden: root.visibility === Window.Minimized || !root.visible
+    onIsWindowMinimizedOrHiddenChanged: {
+        if (player) {
+            player.windowMinimized = root.isWindowMinimizedOrHidden;
+        }
+    }
+
     AmbientBackdrop {
         id: appBackdrop
         anchors.fill: parent
+        player: player
         z: -2
         Component.onCompleted: Theme.backdropItem = appBackdrop
     }
 
     property bool isMiniPlayer: false
-    property int normalWidth: 1240
-    property int normalHeight: 800
+    property int normalWidth: 1300
+    property int normalHeight: 900
 
     // Режим фокуса: только активный трек с обложкой и караоке рядом
     property bool focusTrackKaraokeMode: false
@@ -120,10 +129,68 @@ ApplicationWindow {
         onActivated: root.toggleMiniPlayer()
     }
 
-    // Горячая клавиша Ctrl+K для режима фокуса «Трек + Караоке»
+    function toggleNowPlaying() {
+        if (root.focusTrackKaraokeMode) {
+            root.focusTrackKaraokeMode = false;
+            root.currentSection = savedSectionBeforeFocus !== undefined ? savedSectionBeforeFocus : 0;
+        }
+        root.nowPlayingOpen = !root.nowPlayingOpen;
+        if (root.nowPlayingOpen) {
+            nowPlayingOverlay.showLyrics = true;
+        }
+    }
+
+    // Горячая клавиша Ctrl+K для экрана «Сейчас играет» (Now Playing / Караоке)
     Shortcut {
         sequence: "Ctrl+K"
-        onActivated: root.toggleFocusTrackKaraoke()
+        onActivated: root.toggleNowPlaying()
+    }
+
+    // Перехват боковых кнопок мыши (BackButton / ForwardButton) на уровне окна
+    TapHandler {
+        acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        gesturePolicy: TapHandler.DragThreshold
+        onTapped: (eventPoint, button) => {
+            if (button === Qt.BackButton) {
+                root.navigateBack();
+            } else if (button === Qt.ForwardButton) {
+                root.navigateForward();
+            }
+        }
+    }
+
+    // Клавиатурные сокращения для навигации по истории
+    Shortcut {
+        sequences: [StandardKey.Back, "Alt+Left"]
+        onActivated: root.navigateBack()
+    }
+    Shortcut {
+        sequences: [StandardKey.Forward, "Alt+Right"]
+        onActivated: root.navigateForward()
+    }
+
+    // Связка с C++ GlobalKeyFilter для 100% перехвата Ctrl+K на любой раскладке клавиатуры,
+    // а также боковых кнопок мыши для перемещения назад и вперёд
+    Connections {
+        target: (typeof globalKeyFilter !== "undefined") ? globalKeyFilter : null
+        function onNowPlayingRequested() {
+            root.toggleNowPlaying();
+        }
+        function onNavigateBackRequested() {
+            root.navigateBack();
+        }
+        function onNavigateForwardRequested() {
+            root.navigateForward();
+        }
+        function onSpotlightRequested() {
+            root.openSpotlight();
+        }
+        function onFavoriteRequested() {
+            root.toggleCurrentFavorite();
+        }
+        function onShuffleRequested() {
+            root.shuffleAllTracks();
+        }
     }
 
     // Горячая клавиша Ctrl+Q для открытия/закрытия очереди воспроизведения
@@ -132,13 +199,17 @@ ApplicationWindow {
         onActivated: root.toggleQueueDrawer()
     }
 
-    // Выход из режима фокуса или закрытие панели очереди по Escape
+    // Выход из полноэкранных оверлеев («Сейчас играет», Pulse Wrapped, режим фокуса) или закрытие очереди по Escape
     Shortcut {
         sequence: "Escape"
-        enabled: root.focusTrackKaraokeMode || root.queueDrawerOpen
+        enabled: (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay.isOpen) || root.nowPlayingOpen || root.focusTrackKaraokeMode || root.queueDrawerOpen
         onActivated: {
-            if (root.queueDrawerOpen) {
+            if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay.isOpen) {
+                pulseWrappedOverlay.close();
+            } else if (root.queueDrawerOpen) {
                 root.queueDrawerOpen = false;
+            } else if (root.nowPlayingOpen) {
+                root.nowPlayingOpen = false;
             } else if (root.focusTrackKaraokeMode) {
                 root.toggleFocusTrackKaraoke();
             }
@@ -158,11 +229,372 @@ ApplicationWindow {
 
     // 0: Треки, 1: Альбомы, 2: Исполнители, 3: Папки
     property int currentSection: 0
+    onCurrentSectionChanged: Qt.callLater(root.recordNavState)
+
+    // История навигации для поддержки кнопок Назад / Вперёд (включая боковые кнопки мыши)
+    property var navHistory: []
+    property int navHistoryIndex: -1
+    property bool isNavigatingHistory: false
+
+    function currentNavState() {
+        return {
+            section: root.currentSection,
+            nowPlaying: root.nowPlayingOpen,
+            playlistId: (typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) ? playlistsPage.selectedPlaylistId : -1,
+            playlistData: (typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) ? playlistsPage.selectedPlaylistData : null,
+            albumId: (albumsPage && albumsPage.selectedAlbumId !== -1) ? albumsPage.selectedAlbumId : -1,
+            albumData: (albumsPage && albumsPage.selectedAlbumId !== -1) ? albumsPage.selectedAlbumData : null,
+            returnSection: albumsPage ? albumsPage.returnSection : -1,
+            returnArtistId: albumsPage ? albumsPage.returnArtistId : -1,
+            returnArtistData: albumsPage ? albumsPage.returnArtistData : null,
+            artistId: (artistsPage && artistsPage.selectedArtistId !== -1) ? artistsPage.selectedArtistId : -1,
+            artistData: (artistsPage && artistsPage.selectedArtistData) ? artistsPage.selectedArtistData : null,
+            artistTab: artistsPage ? artistsPage.artistDetailTab : "albums",
+            smartFilter: trackModel ? trackModel.smartFilter : "all",
+            settingsCategory: (typeof settingsPage !== "undefined" && settingsPage) ? settingsPage.currentCategory : 0,
+            spotifyTab: (typeof spotifyPage !== "undefined" && spotifyPage) ? spotifyPage.activeTab : 0,
+            spotifyPreviewId: (typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.id) ? SpotifyManager.urlPlaylistInfo.id : "",
+            searchText: searchInput ? searchInput.text : ""
+        };
+    }
+
+    function recordNavState() {
+        if (root.isNavigatingHistory) return;
+        var st = root.currentNavState();
+        if (root.navHistory.length > 0 && root.navHistoryIndex >= 0 && root.navHistoryIndex < root.navHistory.length) {
+            var top = root.navHistory[root.navHistoryIndex];
+            if (top.section === st.section &&
+                top.nowPlaying === st.nowPlaying &&
+                top.playlistId === st.playlistId &&
+                top.albumId === st.albumId &&
+                top.artistId === st.artistId &&
+                top.artistTab === st.artistTab &&
+                top.smartFilter === st.smartFilter &&
+                top.settingsCategory === st.settingsCategory &&
+                top.spotifyTab === st.spotifyTab &&
+                top.spotifyPreviewId === st.spotifyPreviewId &&
+                top.searchText === st.searchText) {
+                return;
+            }
+        }
+        var newHist = root.navHistory.slice(0, root.navHistoryIndex + 1);
+        newHist.push(st);
+        if (newHist.length > 60) newHist.shift();
+        root.navHistory = newHist;
+        root.navHistoryIndex = root.navHistory.length - 1;
+    }
+
+    function applyNavState(st) {
+        if (!st) return;
+        root.isNavigatingHistory = true;
+        try {
+            if (st.nowPlaying !== undefined && root.nowPlayingOpen !== st.nowPlaying) {
+                root.nowPlayingOpen = st.nowPlaying;
+            }
+
+            if (st.searchText !== undefined && searchInput && searchInput.text !== st.searchText) {
+                searchInput.text = st.searchText;
+            }
+
+            if (st.smartFilter && trackModel && trackModel.smartFilter !== st.smartFilter) {
+                trackModel.smartFilter = st.smartFilter;
+            }
+
+            // Переключаем раздел приложения
+            root.currentSection = st.section;
+
+            // Настраиваем категорию настроек
+            if (st.settingsCategory !== undefined && typeof settingsPage !== "undefined" && settingsPage && settingsPage.currentCategory !== st.settingsCategory) {
+                settingsPage.currentCategory = st.settingsCategory;
+            }
+
+            // Настраиваем состояние раздела артистов
+            if (st.artistId !== undefined && st.artistId !== 0 && st.artistId !== -1 && artistsPage) {
+                artistsPage.openArtistById(st.artistId, st.artistData);
+                if (st.artistTab) artistsPage.artistDetailTab = st.artistTab;
+            } else if (artistsPage && artistsPage.selectedArtistId !== -1) {
+                if (st.section === 2) {
+                    artistsPage.resetSelection();
+                }
+            }
+
+            // Настраиваем состояние раздела альбомов
+            if (st.albumId > 0 && albumsPage) {
+                albumsPage.openAlbumById(st.albumId, st.albumData, st.returnSection, st.returnArtistId, st.returnArtistData);
+            } else if (albumsPage && albumsPage.selectedAlbumId !== -1) {
+                // Если остаёмся в разделе альбомов (st.section === 1), сразу сбрасываем выбор в сетку альбомов.
+                // Если переходим в другой раздел (st.section !== 1), НЕ сбрасываем selectedAlbumId прямо сейчас,
+                // чтобы во время 250мс затухания альбомов не проскакивала сетка всех альбомов!
+                // Сброс выполнится автоматически по albumsPage.onOpacityChanged, когда opacity упадет до 0.
+                if (st.section === 1) {
+                    albumsPage.resetSelectionDirect();
+                }
+            }
+
+            // Настраиваем состояние раздела плейлистов
+            if (st.playlistId > 0 && typeof playlistsPage !== "undefined" && playlistsPage) {
+                playlistsPage.openPlaylist(st.playlistId, st.playlistData);
+            } else if (typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) {
+                if (st.section === 10) {
+                    playlistsPage.resetSelection();
+                }
+            }
+
+            // Настраиваем состояние раздела Spotify
+            if (st.section === 11) {
+                if (typeof spotifyPage !== "undefined" && spotifyPage && st.spotifyTab !== undefined) {
+                    spotifyPage.activeTab = st.spotifyTab;
+                }
+                if (!st.spotifyPreviewId && typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.id) {
+                    SpotifyManager.clearUrlPreview();
+                }
+            }
+        } finally {
+            Qt.callLater(() => {
+                root.isNavigatingHistory = false;
+            });
+        }
+    }
+
+    // Вспомогательная функция разделения нескольких авторов (с защитой имён вроде Tyler, The Creator)
+    function splitArtists(artistStr) {
+        if (!artistStr) return [];
+        var str = ("" + artistStr).trim();
+        if (!str) return [];
+
+        var placeholder = "___COMMA___";
+        var protectedStr = str.replace(/Tyler,\s*The Creator/gi, "Tyler" + placeholder + " The Creator");
+
+        var clean = protectedStr.replace(/\s+(feat\.?|ft\.?)\s+/gi, ", ")
+                                .replace(/\s+&\s+/g, ", ")
+                                .replace(/\s*\/\s*/g, ", ");
+        var parts = clean.split(",");
+        var result = [];
+        var seen = {};
+        for (var i = 0; i < parts.length; ++i) {
+            var a = parts[i].replace(new RegExp(placeholder, "g"), ",").trim();
+            if (a.length > 0 && !seen[a.toLowerCase()]) {
+                seen[a.toLowerCase()] = true;
+                result.push(a);
+            }
+        }
+        return result;
+    }
+
+    // Универсальный переход к исполнителю: если найден в медиатеке — открывает локальную страницу,
+    // если онлайн или не найден — ищет в Spotify
+    function navigateToArtist(artistName, preferSpotify) {
+        const name = (artistName || "").trim();
+        if (!name) {
+            root.showToast(qsTr("Неизвестный исполнитель"));
+            return;
+        }
+
+        var isOnlineTrack = !!(player && (player.isOnline ||
+                                          (player.currentFilePath && (player.currentFilePath.startsWith("online:") ||
+                                                                      player.currentFilePath.startsWith("http://") ||
+                                                                      player.currentFilePath.startsWith("https://")))));
+        var isSpotify = (preferSpotify === true) || ((preferSpotify === undefined) && ((root.currentSection === 11) || isOnlineTrack));
+
+        if (isSpotify) {
+            root.recordNavState();
+            root.currentSection = 11;
+            if (typeof spotifyPage !== "undefined" && spotifyPage) {
+                spotifyPage.openArtistSearch(name);
+            }
+            root.nowPlayingOpen = false;
+            Qt.callLater(root.recordNavState);
+            return;
+        }
+
+        const data = artistModel.getArtistByName(name);
+        if (!data || data.id === undefined || data.id === null) {
+            root.recordNavState();
+            root.currentSection = 11;
+            if (typeof spotifyPage !== "undefined" && spotifyPage) {
+                spotifyPage.openArtistSearch(name);
+            }
+            root.nowPlayingOpen = false;
+            Qt.callLater(root.recordNavState);
+            return;
+        }
+        root.recordNavState();
+        root.currentSection = 2;
+        artistsPage.openArtistById(data.id, data);
+        root.nowPlayingOpen = false;
+        Qt.callLater(root.recordNavState);
+    }
+
+    // Универсальный переход к альбому: если найден в медиатеке — открывает локальный альбом,
+    // если онлайн или не найден — ищет в Spotify
+    function navigateToAlbum(albumName, artistName, trackId, preferSpotify) {
+        const name = (albumName || "").trim();
+        if (!name) {
+            root.showToast(qsTr("Неизвестный альбом"));
+            return;
+        }
+
+        var isOnlineTrack = !!(player && (player.isOnline ||
+                                          (player.currentFilePath && (player.currentFilePath.startsWith("online:") ||
+                                                                      player.currentFilePath.startsWith("http://") ||
+                                                                      player.currentFilePath.startsWith("https://")))));
+        var isSpotify = (preferSpotify === true) || ((preferSpotify === undefined) && ((root.currentSection === 11) || isOnlineTrack));
+
+        if (isSpotify) {
+            root.recordNavState();
+            root.currentSection = 11;
+            if (typeof SpotifyManager !== "undefined" && SpotifyManager) {
+                SpotifyManager.searchSpotify(name);
+            }
+            root.nowPlayingOpen = false;
+            Qt.callLater(root.recordNavState);
+            return;
+        }
+
+        root.recordNavState();
+        var data = (trackId && trackId > 0 && albumModel.getAlbumByTrackId)
+            ? albumModel.getAlbumByTrackId(trackId)
+            : null;
+        if (!data || data.id === undefined || data.id === null) {
+            data = albumModel.getAlbumByName(name, artistName || "");
+        }
+        if (!data || data.id === undefined || data.id === null) {
+            root.currentSection = 11;
+            if (typeof SpotifyManager !== "undefined" && SpotifyManager) {
+                SpotifyManager.searchSpotify(name);
+            }
+            root.nowPlayingOpen = false;
+            Qt.callLater(root.recordNavState);
+            return;
+        }
+        root.currentSection = 1;
+        albumsPage.openAlbumById(data.id, data, 0);
+        root.nowPlayingOpen = false;
+        Qt.callLater(root.recordNavState);
+    }
+
+    // Порядковый визуальный номер вкладки в боковом меню (для плавного направленного слайда при смене разделов)
+    function sectionOrder(sec) {
+        switch (sec) {
+            case 9: return 0;  // Главная
+            case 0: return 1;  // Треки
+            case 8: return 2;  // Избранное
+            case 10: return 3; // Плейлисты
+            case 7: return 4;  // Плейлист дня
+            case 1: return 5;  // Альбомы
+            case 2: return 6;  // Исполнители
+            case 3: return 7;  // Папки
+            case 11: return 8; // Spotify Клиент
+            case 5: return 9;  // Статистика
+            case 6: return 10; // Настройки
+            case 4: return 11; // Тексты (Focus mode)
+            default: return sec;
+        }
+    }
+
+    property real lastNavTime: 0
+
+    function navigateBack() {
+        var now = Date.now();
+        if (now - root.lastNavTime < 180) return;
+        root.lastNavTime = now;
+
+        // Если открыт полноэкранный фокус караоке, выходим из него
+        if (root.focusTrackKaraokeMode) {
+            root.toggleFocusTrackKaraoke();
+            return;
+        }
+        // Если открыт диалог выбора исполнителя в Spotify, закрываем его
+        if (typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.isSelectArtistDialogOpen) {
+            spotifyPage.closeSelectArtistDialog();
+            return;
+        }
+        // Если открыты итоги Pulse Wrapped, закрываем их
+        if (pulseWrappedOverlay && pulseWrappedOverlay.isOpen) {
+            pulseWrappedOverlay.close();
+            return;
+        }
+        // Если открыта выезжающая очередь, закрываем её
+        if (root.queueDrawerOpen) {
+            root.queueDrawerOpen = false;
+            return;
+        }
+        // Навигация назад по стеку истории
+        if (root.navHistoryIndex > 0) {
+            root.navHistoryIndex--;
+            root.applyNavState(root.navHistory[root.navHistoryIndex]);
+            return;
+        }
+        // Если стек истории в начале, но открыт экран «Сейчас играет», закрываем его
+        if (root.nowPlayingOpen) {
+            root.nowPlayingOpen = false;
+            return;
+        }
+        // Если активен поиск в библиотеке и мы уже в начале истории, очищаем его
+        if (searchInput && searchInput.text.length > 0) {
+            searchInput.text = "";
+            return;
+        }
+        // Fallback внутри разделов, если стек пуст
+        if (root.currentSection === 0 && trackModel && trackModel.smartFilter !== "all") {
+            trackModel.smartFilter = "all";
+            return;
+        } else if (root.currentSection === 1 && albumsPage && albumsPage.selectedAlbumId !== -1) {
+            if (albumsPage.returnSection !== -1) {
+                var rSec = albumsPage.returnSection;
+                var rArtId = albumsPage.returnArtistId;
+                var rArtData = albumsPage.returnArtistData;
+                root.currentSection = rSec;
+                if (rSec === 2 && rArtId !== undefined && rArtId !== 0 && rArtId !== -1 && artistsPage) {
+                    artistsPage.openArtistById(rArtId, rArtData);
+                }
+                albumsPage.resetSelectionDirect();
+                root.recordNavState();
+            } else {
+                albumsPage.resetSelectionDirect();
+            }
+            return;
+        } else if (root.currentSection === 2 && artistsPage && artistsPage.selectedArtistId !== -1) {
+            artistsPage.resetSelection();
+            return;
+        } else if (root.currentSection === 6 && typeof settingsPage !== "undefined" && settingsPage && settingsPage.currentCategory !== 0) {
+            settingsPage.currentCategory = 0;
+            return;
+        } else if (root.currentSection === 10 && typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) {
+            playlistsPage.resetSelection();
+            return;
+        } else if (root.currentSection === 11) {
+            if (typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.id) {
+                SpotifyManager.clearUrlPreview();
+                return;
+            }
+            if (typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.activeTab !== 0) {
+                spotifyPage.activeTab = 0;
+                return;
+            }
+        }
+    }
+
+    function navigateForward() {
+        var now = Date.now();
+        if (now - root.lastNavTime < 180) return;
+        root.lastNavTime = now;
+
+        if (root.navHistoryIndex + 1 < root.navHistory.length) {
+            root.navHistoryIndex++;
+            root.applyNavState(root.navHistory[root.navHistoryIndex]);
+        }
+    }
 
     // Сворачиваемая боковая панель и карточка текущего трека (в стиле Spotify)
     property bool sidebarCollapsed: false
     property bool nowPlayingCollapsed: !player.hasTrack
     property bool nowPlayingOpen: false
+    onNowPlayingOpenChanged: {
+        if (!root.isNavigatingHistory) {
+            Qt.callLater(root.recordNavState);
+        }
+    }
 
     // Выбранный альбом для детального просмотра (-1 = сетка альбомов)
     property int selectedAlbumId: -1
@@ -174,10 +606,31 @@ ApplicationWindow {
 
     AudioPlayer {
         id: player
+        objectName: "audioPlayer"
+    }
+
+    // Интеграция с Windows System Media Transport Controls (IslandApp, системный оверлей, медиакнопки)
+    SmtcManager {
+        id: smtcManager
+        player: player
+        window: root
     }
 
     IntegrationManager {
         id: integrationManager
+        player: player
+    }
+
+    // Управление из превью на панели задач Windows (Taskbar Thumbnails - ITaskbarList3)
+    TaskbarManager {
+        id: taskbarManager
+        player: player
+        window: root
+    }
+
+    // WASAPI Exclusive Mode (Бит-в-бит прямой вывод для аудиофилов)
+    WasapiManager {
+        id: wasapiManager
         player: player
     }
 
@@ -187,7 +640,7 @@ ApplicationWindow {
         function onCoverArtUrlChanged() {
             if (player.hasCover && player.coverArtUrl !== "") {
                 PaletteExtractor.extractFromUrl(player.coverArtUrl);
-            } else {
+            } else if (!player.hasCover) {
                 PaletteExtractor.resetToDefault();
             }
         }
@@ -313,11 +766,12 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Ctrl+L"
-        onActivated: root.nowPlayingOpen = !root.nowPlayingOpen
+        onActivated: root.toggleNowPlaying()
     }
 
     TrackListModel {
         id: trackModel
+        onSmartFilterChanged: Qt.callLater(root.recordNavState)
     }
 
     TrackListModel { id: libraryTotals }
@@ -329,6 +783,10 @@ ApplicationWindow {
 
     TrackListModel {
         id: artistTrackModel
+    }
+
+    AlbumListModel {
+        id: artistAlbumModel
     }
 
     TrackListModel {
@@ -378,13 +836,27 @@ ApplicationWindow {
                 d.hasPhoto = true;
                 root.selectedArtistData = d;
             }
+            if (artistsPage && artistsPage.selectedArtistId === artistId && artistsPage.selectedArtistData) {
+                var d2 = Object.assign({}, artistsPage.selectedArtistData);
+                d2.coverUri = coverUri;
+                d2.hasPhoto = true;
+                artistsPage.selectedArtistData = d2;
+            }
         }
+    }
+
+    ArtistBioManager {
+        id: artistBioManager
     }
 
     EqualizerManager {
         id: eqManager
         onPreampFactorChanged: (factor) => player.setPreampFactor(factor)
-        Component.onCompleted: player.setPreampFactor(eqManager.effectivePreampFactor())
+        onEqChanged: (enabled, preampDb, gains) => player.updateEqualizer(enabled, preampDb, gains)
+        Component.onCompleted: {
+            player.setPreampFactor(eqManager.effectivePreampFactor())
+            player.updateEqualizer(eqManager.enabled, eqManager.preamp, eqManager.gainsList())
+        }
     }
 
     SpatialAudioManager {
@@ -393,6 +865,20 @@ ApplicationWindow {
 
     WhisperGenerator {
         id: whisperGenerator
+    }
+
+    Connections {
+        target: whisperGenerator
+        function onGenerationFinished(lrcPath, success) {
+            if (success) {
+                root.showToast(qsTr("Караоке-текст успешно создан!"));
+                if (lyricsManager && player && player.hasTrack && lrcPath !== "") {
+                    lyricsManager.loadLrcFromFile("file:///" + lrcPath);
+                }
+            } else {
+                root.showToast(whisperGenerator.statusText || qsTr("Не удалось сгенерировать текст песни"));
+            }
+        }
     }
 
     Connections {
@@ -411,18 +897,8 @@ ApplicationWindow {
             }
         }
         function onHasTrackChanged() {
-            if (player.hasTrack && player.currentFilePath !== "") {
-                lyricsManager.loadLyricsForTrack(
-                    player.currentFilePath,
-                    player.artist,
-                    player.trackTitle,
-                    player.album,
-                    player.duration
-                );
-                // При старте первого воспроизведения плавно раскрываем панель «Сейчас играет»
-                if (root.nowPlayingCollapsed) {
-                    root.nowPlayingCollapsed = false;
-                }
+            if (player.hasTrack && root.nowPlayingCollapsed) {
+                root.nowPlayingCollapsed = false;
             } else if (!player.hasTrack) {
                 lyricsManager.clear();
             }
@@ -470,10 +946,13 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "m3u8"
         property int playlistIdToExport: 1
+        property string suggestedFileName: "playlist.m3u8"
+        currentFile: suggestedFileName
         onAccepted: {
             if (playlistManager.exportPlaylistToM3u(playlistIdToExport, selectedFile)) {
-                dailyPlaylistSection.statusMessage = qsTr("Плейлист успешно экспортирован в .m3u8!");
-                statusTimer.restart();
+                root.showToast(qsTr("Плейлист успешно экспортирован в .m3u8!"));
+            } else {
+                root.showToast(qsTr("Не удалось экспортировать плейлист"));
             }
         }
     }
@@ -490,17 +969,26 @@ ApplicationWindow {
         onAccepted: {
             var newId = playlistManager.importPlaylistFromM3u(selectedFile);
             if (newId > 0) {
-                dailyPlaylistSection.statusMessage = qsTr("Плейлист успешно импортирован!");
-                statusTimer.restart();
+                root.showToast(qsTr("Плейлист успешно импортирован!"));
+                if (typeof playlistsPage !== "undefined" && playlistsPage) {
+                    playlistsPage.openPlaylist(newId, playlistManager.getPlaylistDetails(newId));
+                    root.currentSection = 10;
+                }
+            } else {
+                root.showToast(qsTr("Не удалось импортировать плейлист"));
             }
         }
     }
 
     Component.onCompleted: {
+        Qt.callLater(root.recordNavState);
         if (folderModel.count > 0) {
             scanner.rescanAll();
         }
         artistImageManager.fetchPhotosForAllArtists();
+        if (player.hasCover && player.coverArtUrl !== "") {
+            PaletteExtractor.extractFromUrl(player.coverArtUrl);
+        }
     }
 
     Component.onDestruction: {
@@ -533,14 +1021,48 @@ ApplicationWindow {
         }
     }
 
+    // Компонент пункта меню конкретного исполнителя для локального трека
+    Component {
+        id: localArtistItemComponent
+        MenuItem {
+            property string artistName: ""
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/person.svg"
+            onTriggered: {
+                trackContextMenu.close();
+                root.navigateToArtist(artistName, false);
+            }
+        }
+    }
+
     // ================== ГЛОБАЛЬНОЕ КОНТЕКСТНОЕ МЕНЮ ТРЕКА (ПКМ) ==================
-    Menu {
+    ExpressiveMenu {
         id: trackContextMenu
         property var targetTrack: null
+        property var artistsList: []
+        implicitWidth: 280
         transformOrigin: Item.TopLeft
+
+        function updateArtistsSubMenu(arts) {
+            while (localArtistSubMenu.count > 0) {
+                localArtistSubMenu.removeItem(localArtistSubMenu.itemAt(0));
+            }
+            if (!arts || arts.length <= 1) return;
+            for (var i = 0; i < arts.length; ++i) {
+                var artName = arts[i];
+                var mi = localArtistItemComponent.createObject(localArtistSubMenu, {
+                    "text": artName,
+                    "artistName": artName
+                });
+                if (mi) {
+                    localArtistSubMenu.addItem(mi);
+                }
+            }
+        }
 
         function openForTrack(trackData, arg1, arg2, arg3) {
             targetTrack = trackData;
+            artistsList = root.splitArtists(trackData ? trackData.artist : "");
+            updateArtistsSubMenu(artistsList);
             var overlayItem = Overlay.overlay || root.contentItem;
             // Если передан sourceItem и относительные координаты (x, y)
             if (arg1 && typeof arg1 === "object" && typeof arg2 === "number" && typeof arg3 === "number") {
@@ -553,120 +1075,52 @@ ApplicationWindow {
             }
         }
 
-        enter: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(180); easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.93; to: 1.0; duration: Theme.duration(180); easing.type: Easing.OutCubic }
-            }
-        }
-        exit: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(120); easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.96; duration: Theme.duration(120); easing.type: Easing.InCubic }
-            }
-        }
-
-        background: Rectangle {
-            implicitWidth: 280
-            color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
-            radius: Theme.radiusLarge
-
-            // Тонкий внутренний блик для эффекта полупрозрачного стекла
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                radius: Theme.radiusLarge - 1
-                color: "transparent"
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(255, 255, 255, 0.45)
-                border.width: 1
-            }
-        }
-
-        delegate: MenuItem {
-            id: menuItem
-            implicitWidth: 280
-            implicitHeight: 38
-
-            contentItem: RowLayout {
-                spacing: 10
-                anchors.leftMargin: 10
-                anchors.rightMargin: 12
-
-                AppIcon {
-                    name: (menuItem.icon && menuItem.icon.name) ? menuItem.icon.name : (menuItem.action && menuItem.action.icon ? menuItem.action.icon.name : "")
-                    size: 16
-                    iconColor: menuItem.highlighted ? Theme.accent : Theme.textSecondary
-                    visible: name !== ""
-                    Behavior on iconColor { ColorAnimation { duration: Theme.duration(120) } }
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: menuItem.text
-                    font.pixelSize: Theme.fontBody
-                    font.family: Theme.fontFamily
-                    color: menuItem.highlighted ? Theme.accent : Theme.textPrimary
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-
-                    Behavior on color { ColorAnimation { duration: Theme.duration(120) } }
-                }
-            }
-
-            background: Rectangle {
-                anchors.fill: parent
-                anchors.margins: 2
-                radius: Theme.radiusSmall
-                color: menuItem.highlighted
-                    ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08))
-                    : "transparent"
-
-                Behavior on color { ColorAnimation { duration: Theme.duration(120) } }
-            }
-        }
-
-        Action {
+        MenuItem {
             text: qsTr("Воспроизвести сейчас")
-            icon.name: "play_arrow"
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/play_arrow.svg"
             onTriggered: {
-                if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
-                    player.playTrack(trackContextMenu.targetTrack.filePath);
+                if (!trackContextMenu.targetTrack) return;
+                var tr = trackContextMenu.targetTrack;
+                if (tr.filePath) {
+                    player.playTrack(tr.filePath);
+                    root.showToast(qsTr("Играет «%1»").arg(tr.title || qsTr("Трек")));
                 }
             }
         }
 
-        Action {
+        MenuItem {
             text: qsTr("Воспроизвести следующим")
-            icon.name: "skip_next"
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/skip_next.svg"
             onTriggered: {
-                if (trackContextMenu.targetTrack) {
-                    player.playNextInQueue(trackContextMenu.targetTrack);
-                }
+                if (!trackContextMenu.targetTrack) return;
+                var tr = trackContextMenu.targetTrack;
+                player.playNextInQueue(tr);
+                root.showToast(qsTr("«%1» будет сыгран следующим").arg(tr.title || qsTr("Трек")));
             }
         }
 
-        Action {
+        MenuItem {
             text: qsTr("Добавить в очередь")
-            icon.name: "queue"
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/queue.svg"
             onTriggered: {
-                if (trackContextMenu.targetTrack) {
-                    player.addToQueue(trackContextMenu.targetTrack);
-                }
+                if (!trackContextMenu.targetTrack) return;
+                var tr = trackContextMenu.targetTrack;
+                player.addToQueue(tr);
+                root.showToast(qsTr("«%1» добавлен в очередь").arg(tr.title || qsTr("Трек")));
             }
         }
 
-        Action {
-            text: qsTr("Трек и караоке · Ctrl+K")
-            icon.name: "lyrics"
+        MenuItem {
+            text: qsTr("Сейчас играет · Текст песни")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/lyrics.svg"
             onTriggered: {
-                if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
-                    player.playTrack(trackContextMenu.targetTrack.filePath);
+                if (!trackContextMenu.targetTrack) return;
+                var tr = trackContextMenu.targetTrack;
+                if (tr.filePath) {
+                    player.playTrack(tr.filePath);
                 }
-                if (!root.focusTrackKaraokeMode) {
-                    root.toggleFocusTrackKaraoke();
-                }
+                root.nowPlayingOpen = true;
+                nowPlayingOverlay.showLyrics = true;
             }
         }
 
@@ -677,9 +1131,83 @@ ApplicationWindow {
             }
         }
 
-        Action {
+        // Избранное / Любимые треки
+        MenuItem {
+            text: (trackContextMenu.targetTrack && trackContextMenu.targetTrack.rating === 1)
+                  ? qsTr("Удалить из любимых")
+                  : qsTr("Добавить в любимые треки")
+            icon.source: (trackContextMenu.targetTrack && trackContextMenu.targetTrack.rating === 1)
+                  ? "qrc:/qt/qml/MusicPlayer/resources/icons/favorite_border.svg"
+                  : "qrc:/qt/qml/MusicPlayer/resources/icons/favorite.svg"
+            onTriggered: {
+                if (!trackContextMenu.targetTrack || !trackContextMenu.targetTrack.filePath) return;
+                var tr = trackContextMenu.targetTrack;
+                var newRating = (tr.rating === 1) ? 0 : 1;
+                player.setTrackRating(tr.filePath, newRating);
+                tr.rating = newRating;
+                root.showToast(newRating === 1 ? qsTr("Добавлено в любимые треки") : qsTr("Удалено из любимых"));
+            }
+        }
+
+        // Пункт «Перейти к исполнителю»: если один автор
+        MenuItem {
+            id: localSingleArtistMenuItem
+            visible: !trackContextMenu.artistsList || trackContextMenu.artistsList.length <= 1
+            text: {
+                var arts = trackContextMenu.artistsList;
+                var singleName = (arts && arts.length === 1) ? arts[0] : (trackContextMenu.targetTrack ? trackContextMenu.targetTrack.artist : "");
+                var disp = (singleName || "").trim();
+                if (disp.length > 28) {
+                    disp = disp.substring(0, 26) + "…";
+                }
+                return disp ? qsTr("Перейти к исполнителю: %1").arg(disp) : qsTr("Перейти к исполнителю");
+            }
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/person.svg"
+            onTriggered: {
+                if (!trackContextMenu.targetTrack) return;
+                var arts = trackContextMenu.artistsList;
+                var singleName = (arts && arts.length === 1) ? arts[0] : (trackContextMenu.targetTrack.artist || "");
+                root.navigateToArtist(singleName, false);
+            }
+        }
+
+        // Если авторов несколько — каскадное подменю с выбором
+        ExpressiveMenu {
+            id: localArtistSubMenu
+            title: qsTr("Перейти к исполнителю")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/person.svg"
+            visible: trackContextMenu.artistsList && trackContextMenu.artistsList.length > 1
+        }
+
+        // Переход к альбому
+        MenuItem {
+            id: localAlbumMenuItem
+            visible: !!(trackContextMenu.targetTrack && trackContextMenu.targetTrack.album && trackContextMenu.targetTrack.album.trim().length > 0)
+            text: {
+                var alb = trackContextMenu.targetTrack ? (trackContextMenu.targetTrack.album || "").trim() : "";
+                if (alb.length > 28) {
+                    alb = alb.substring(0, 26) + "…";
+                }
+                return alb ? qsTr("Перейти к альбому: %1").arg(alb) : qsTr("Перейти к альбому");
+            }
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/album.svg"
+            onTriggered: {
+                if (!trackContextMenu.targetTrack) return;
+                var tr = trackContextMenu.targetTrack;
+                root.navigateToAlbum(tr.album, tr.artist, tr.id, false);
+            }
+        }
+
+        MenuSeparator {
+            contentItem: Rectangle {
+                implicitHeight: 1
+                color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+            }
+        }
+
+        MenuItem {
             text: qsTr("Добавить в плейлист...")
-            icon.name: "add"
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/playlist_add.svg"
             onTriggered: {
                 if (trackContextMenu.targetTrack) {
                     addToPlaylistDialog.trackToAdd = trackContextMenu.targetTrack;
@@ -695,9 +1223,9 @@ ApplicationWindow {
             }
         }
 
-        Action {
+        MenuItem {
             text: qsTr("Показать в Проводнике")
-            icon.name: "folder"
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/folder.svg"
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
                     player.showInExplorer(trackContextMenu.targetTrack.filePath);
@@ -705,9 +1233,9 @@ ApplicationWindow {
             }
         }
 
-        Action {
+        MenuItem {
             text: qsTr("Свойства файла...")
-            icon.name: "audio_file"
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/audio_file.svg"
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
                     propertiesDialog.trackData = player.getTrackProperties(trackContextMenu.targetTrack.filePath);
@@ -716,12 +1244,161 @@ ApplicationWindow {
             }
         }
 
-        Action {
+        MenuItem {
             text: qsTr("Редактировать теги...")
-            icon.name: "edit"
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/edit.svg"
             onTriggered: {
                 if (trackContextMenu.targetTrack && trackContextMenu.targetTrack.filePath) {
                     root.openTagEditorForTrack(trackContextMenu.targetTrack.filePath);
+                }
+            }
+        }
+
+        MenuSeparator {
+            contentItem: Rectangle {
+                implicitHeight: 1
+                color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+            }
+        }
+
+        MenuItem {
+            text: qsTr("Удалить трек...")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/delete.svg"
+            onTriggered: {
+                if (trackContextMenu.targetTrack) {
+                    deleteTrackDialog.targetTrack = trackContextMenu.targetTrack;
+                    deleteTrackDialog.open();
+                }
+            }
+        }
+    }
+
+    // Диалог подтверждения удаления трека
+    Dialog {
+        id: deleteTrackDialog
+        property var targetTrack: null
+
+        anchors.centerIn: parent
+        modal: true
+        width: 440
+        header: null
+        footer: null
+
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+            }
+        }
+        exit: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
+            }
+        }
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(0, 0, 0, 0.55)
+            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
+        }
+
+        background: Rectangle {
+            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.96)
+            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+            border.width: 1
+            radius: Theme.radiusLarge
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 16
+
+            RowLayout {
+                spacing: 14
+                Rectangle {
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
+                    radius: 21
+                    color: Qt.rgba(255/255, 82/255, 82/255, 0.16)
+                    Icon {
+                        anchors.centerIn: parent
+                        name: "delete"
+                        size: 22
+                        color: "#FF5252"
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text {
+                        text: qsTr("Удалить трек")
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeTitle
+                        font.bold: true
+                        color: Theme.textPrimary
+                    }
+                    Text {
+                        text: deleteTrackDialog.targetTrack ? ((deleteTrackDialog.targetTrack.artist || qsTr("Неизвестный исполнитель")) + " — " + (deleteTrackDialog.targetTrack.title || qsTr("Трек"))) : ""
+                        font.pixelSize: Theme.fontSizeCaption
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
+            Text {
+                text: qsTr("Вы действительно хотите удалить этот трек из медиатеки?")
+                font.pixelSize: Theme.fontSizeBody
+                color: Theme.textPrimary
+            }
+
+            // Чекбокс удаления файла в корзину Windows
+            RowLayout {
+                spacing: 8
+                CheckBox {
+                    id: deleteDiskCheck
+                    checked: false
+                }
+                Text {
+                    text: qsTr("Также удалить файл с диска (в корзину Windows)")
+                    font.pixelSize: Theme.fontSizeCaption
+                    color: Theme.textSecondary
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: deleteDiskCheck.checked = !deleteDiskCheck.checked
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+
+                ExpressiveButton {
+                    variant: "tonal"
+                    text: qsTr("Отмена")
+                    onClicked: deleteTrackDialog.close()
+                }
+
+                ExpressiveButton {
+                    variant: "filled"
+                    text: qsTr("Удалить")
+                    onClicked: {
+                        if (deleteTrackDialog.targetTrack) {
+                            var tr = deleteTrackDialog.targetTrack;
+                            var tId = tr.id !== undefined ? tr.id : (tr.trackId !== undefined ? tr.trackId : 0);
+                            var ok = false;
+                            if (tId > 0) {
+                                ok = player.deleteTrack(tId, deleteDiskCheck.checked);
+                            }
+                            if (ok) {
+                                root.showToast(deleteDiskCheck.checked 
+                                    ? qsTr("Трек удалён из медиатеки и отправлен в корзину")
+                                    : qsTr("Трек удалён из медиатеки"));
+                            }
+                        }
+                        deleteTrackDialog.close();
+                    }
                 }
             }
         }
@@ -1491,6 +2168,8 @@ ApplicationWindow {
                                 id: bandSlider
                                 Layout.alignment: Qt.AlignHCenter
                                 Layout.fillHeight: true
+                                Layout.preferredWidth: 32
+                                implicitWidth: 32
                                 orientation: Qt.Vertical
                                 from: 12.0
                                 to: -12.0
@@ -1498,9 +2177,12 @@ ApplicationWindow {
                                 value: modelData.gain
                                 onMoved: eqManager.setBandGain(index, value)
 
-                                MouseArea {
-                                    anchors.fill: parent
-                                    acceptedButtons: Qt.NoButton
+                                HoverHandler {
+                                    cursorShape: Qt.PointingHandCursor
+                                }
+
+                                WheelHandler {
+                                    target: bandSlider
                                     onWheel: (wheel) => {
                                         var step = 0.5;
                                         var delta = (wheel.angleDelta.y > 0) ? step : -step;
@@ -1510,6 +2192,7 @@ ApplicationWindow {
                                 }
 
                                 background: Rectangle {
+                                    implicitWidth: 4
                                     x: bandSlider.leftPadding + bandSlider.availableWidth / 2 - width / 2
                                     y: bandSlider.topPadding
                                     width: 4
@@ -1528,6 +2211,8 @@ ApplicationWindow {
                                 }
 
                                 handle: Rectangle {
+                                    implicitWidth: 16
+                                    implicitHeight: 16
                                     x: bandSlider.leftPadding + bandSlider.availableWidth / 2 - width / 2
                                     y: bandSlider.topPadding + bandSlider.visualPosition * (bandSlider.availableHeight - height)
                                     width: 16
@@ -1579,15 +2264,19 @@ ApplicationWindow {
                 Slider {
                     id: preampSlider
                     Layout.fillWidth: true
+                    implicitHeight: 28
                     from: -6.0
                     to: 6.0
                     stepSize: 0.5
                     value: eqManager.preamp
                     onMoved: eqManager.preamp = value
 
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.NoButton
+                    HoverHandler {
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
+                    WheelHandler {
+                        target: preampSlider
                         onWheel: (wheel) => {
                             var step = 0.5;
                             var delta = (wheel.angleDelta.y > 0) ? step : -step;
@@ -1613,11 +2302,13 @@ ApplicationWindow {
                     }
 
                     handle: Rectangle {
+                        implicitWidth: 16
+                        implicitHeight: 16
                         x: preampSlider.leftPadding + preampSlider.visualPosition * (preampSlider.availableWidth - width)
                         y: preampSlider.topPadding + preampSlider.availableHeight / 2 - height / 2
-                        width: 14
-                        height: 14
-                        radius: 7
+                        width: 16
+                        height: 16
+                        radius: 8
                         color: preampSlider.hovered ? Theme.textOnAccent : Theme.accent
                     }
                 }
@@ -1674,12 +2365,10 @@ ApplicationWindow {
                 GradientStop {
                     position: 0.0
                     color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                    Behavior on color { ColorAnimation { duration: Theme.duration(500) } }
                 }
                 GradientStop {
                     position: 0.55
                     color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.04)
-                    Behavior on color { ColorAnimation { duration: Theme.duration(500) } }
                 }
                 GradientStop {
                     position: 1.0
@@ -1709,6 +2398,28 @@ ApplicationWindow {
                 }
             }
 
+            // Кнопки навигации назад и вперёд по истории
+            Row {
+                spacing: 4
+                Layout.alignment: Qt.AlignVCenter
+
+                IconButton {
+                    iconName: "arrow_back"
+                    iconSize: 18
+                    tooltipText: qsTr("Назад (Боковая кнопка мыши / Alt+←)")
+                    enabled: root.navHistoryIndex > 0 || (root.currentSection === 0 && trackModel && trackModel.smartFilter !== "all") || (root.currentSection === 1 && albumsPage && albumsPage.selectedAlbumId !== -1) || (root.currentSection === 2 && artistsPage && artistsPage.selectedArtistId !== -1)
+                    onClicked: root.navigateBack()
+                }
+
+                IconButton {
+                    iconName: "arrow_forward"
+                    iconSize: 18
+                    tooltipText: qsTr("Вперёд (Боковая кнопка мыши / Alt+→)")
+                    enabled: root.navHistoryIndex + 1 < root.navHistory.length
+                    onClicked: root.navigateForward()
+                }
+            }
+
             // Пружинный разделитель слева для центрирования строки поиска
             Item {
                 Layout.fillWidth: true
@@ -1725,18 +2436,6 @@ ApplicationWindow {
                 border.width: 1
 
                 Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
-
-                // Верхний оптический блик по краю поиска
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.topMargin: 1
-                    width: parent.width * 0.75
-                    height: 1
-                    radius: 0.5
-                    color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.16 : 0.40)
-                    visible: Theme.liquidGlass
-                }
 
                 RowLayout {
                     anchors.fill: parent
@@ -1782,8 +2481,14 @@ ApplicationWindow {
                             albumModel.filterText = text;
                             artistModel.filterText = text;
                             favoriteTrackModel.filterText = text;
+                            albumTrackModel.filterText = text;
+                            artistTrackModel.filterText = text;
+                            artistAlbumModel.filterText = text;
                             if (text.trim().length > 0) {
-                                root.currentSection = 0;
+                                if (root.currentSection !== 1 && root.currentSection !== 2 &&
+                                    root.currentSection !== 8 && root.currentSection !== 0) {
+                                    root.currentSection = 0;
+                                }
                             }
                         }
                     }
@@ -1801,7 +2506,12 @@ ApplicationWindow {
                         Text {
                             id: resultCountText
                             anchors.centerIn: parent
-                            text: trackModel.count
+                            text: {
+                                if (root.currentSection === 1) return albumModel.count;
+                                if (root.currentSection === 2) return artistModel.count;
+                                if (root.currentSection === 8) return favoriteTrackModel.count;
+                                return trackModel.count;
+                            }
                             font.pixelSize: 10
                             font.bold: true
                             color: Theme.accent
@@ -1901,6 +2611,7 @@ ApplicationWindow {
                 readonly property bool autoCompact: root.width < 900
                 readonly property bool effectivelyCollapsed: root.sidebarCollapsed || autoCompact
                 readonly property real targetWidth: root.focusTrackKaraokeMode ? 0 : (effectivelyCollapsed ? 68 : 200)
+                readonly property real collapseProgress: Math.max(0.0, Math.min(1.0, (200 - width) / (200 - 68)))
 
                 Layout.preferredWidth: targetWidth
                 Layout.fillHeight: true
@@ -1909,181 +2620,345 @@ ApplicationWindow {
                 visible: opacity > 0.001 || Layout.preferredWidth > 0
                 clip: true
 
-                Behavior on Layout.preferredWidth { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-                Behavior on Layout.rightMargin { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+                Behavior on Layout.preferredWidth { NumberAnimation { duration: Theme.duration(300); easing.type: Easing.OutCubic } }
+                Behavior on Layout.rightMargin { NumberAnimation { duration: Theme.duration(300); easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: Theme.duration(300); easing.type: Easing.OutCubic } }
 
-                elevationShadow: true
-                dynamicTint: (player && player.hasTrack) ? Theme.primary : "transparent"
+                elevationShadow: false
+                dynamicTint: "transparent"
                 radius: Theme.radiusCard
                 surfaceColor: Theme.surfaceContainerLow
 
                 Item {
                     id: sidebarContentWrapper
-                    // Фиксированная ширина внутреннего содержимого исключает сдавливание текста и дерганье при сворачивании
-                    width: sidebarRect.effectivelyCollapsed ? 68 : 200
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.left: parent.left
+                    anchors.fill: parent
                     clip: true
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: sidebarRect.effectivelyCollapsed ? 6 : 10
+                        anchors.leftMargin: Math.round(Theme.lerp(10, 6, sidebarRect.collapseProgress))
+                        anchors.rightMargin: Math.round(Theme.lerp(10, 6, sidebarRect.collapseProgress))
+                        anchors.topMargin: 8
+                        anchors.bottomMargin: 8
                         spacing: 4
 
-                    // Шапка боковой панели с кнопкой сворачивания
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: sidebarRect.effectivelyCollapsed ? 0 : 8
-                        Layout.rightMargin: 0
-                        Layout.topMargin: 4
-                        Layout.bottomMargin: 4
-
-                        Text {
-                            text: qsTr("МЕНЮ")
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: Theme.textTertiary
-                            visible: !sidebarRect.effectivelyCollapsed
+                        // Шапка боковой панели с кнопкой сворачивания
+                        Item {
                             Layout.fillWidth: true
-                        }
+                            Layout.preferredHeight: 32
 
-                        IconButton {
-                            implicitWidth: 32
-                            implicitHeight: 32
-                            iconSize: 18
-                            iconName: sidebarRect.effectivelyCollapsed ? "skip_next" : "skip_previous"
-                            tooltipText: sidebarRect.effectivelyCollapsed ? qsTr("Развернуть меню") : qsTr("Свернуть меню")
-                            Layout.alignment: sidebarRect.effectivelyCollapsed ? Qt.AlignHCenter : Qt.AlignRight
-                            onClicked: root.sidebarCollapsed = !root.sidebarCollapsed
-                        }
-                    }
-
-                    Repeater {
-                        model: [
-                            { name: qsTr("Главная"), icon: "home", index: 9 },
-                            { name: qsTr("Треки"), icon: "music_note", index: 0 },
-                            { name: qsTr("Избранное"), icon: "favorite", index: 8 },
-                            { name: qsTr("Плейлист дня"), icon: "auto_awesome", index: 7 },
-                            { name: qsTr("Альбомы"), icon: "album", index: 1 },
-                            { name: qsTr("Исполнители"), icon: "person", index: 2 },
-                            { name: qsTr("Папки"), icon: "folder", index: 3 },
-                            { name: qsTr("Текст песни"), icon: "lyrics", index: 4 },
-                            { name: qsTr("Статистика"), icon: "bar_chart", index: 5 },
-                            { name: qsTr("Настройки"), icon: "settings", index: 6 }
-                        ]
-
-                        delegate: Rectangle {
-                            id: navItem
-                            activeFocusOnTab: true
-                            Accessible.role: Accessible.Button
-                            Accessible.name: modelData.name
-                            Accessible.checkable: true
-                            Accessible.checked: root.currentSection === modelData.index
-                            Accessible.onPressAction: navigate()
-                            Keys.onReturnPressed: navigate()
-                            Keys.onSpacePressed: navigate()
-                            function navigate() {
-                                root.currentSection = modelData.index;
-                                if (modelData.index === 1) albumsPage.resetSelection();
-                                if (modelData.index === 2) artistsPage.resetSelection();
-                            }
-                            border.width: activeFocus ? 2 : 0
-                            border.color: Theme.primary
-                            Layout.fillWidth: true
-                            implicitHeight: 44
-                            radius: Theme.radiusPill
-                            color: root.currentSection === modelData.index
-                                ? Theme.primaryContainer
-                                : (navMouse.containsMouse ? Theme.alpha(Theme.surfaceContainerHighest, 0.65) : "transparent")
-
-                            scale: navMouse.pressed ? 0.97 : (navMouse.containsMouse && root.currentSection !== modelData.index ? 1.01 : 1.0)
-                            Behavior on scale { NumberAnimation { duration: Theme.duration(120); easing.type: Easing.OutQuad } }
-                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-                            // Верхний оптический блик выбранного таба (Apple Music / BitChord floating pill)
-                            Rectangle {
-                                anchors.top: parent.top
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.topMargin: 1
-                                width: parent.width * 0.72
-                                height: 1
-                                radius: 0.5
-                                color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.22 : 0.45)
-                                visible: root.currentSection === modelData.index
+                            Text {
+                                text: qsTr("МЕНЮ")
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: Theme.textTertiary
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                opacity: Math.max(0.0, Math.min(1.0, 1.0 - sidebarRect.collapseProgress * 2.2))
+                                visible: opacity > 0.01
                             }
 
-                            MouseArea {
-                                id: navMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.currentSection = modelData.index;
-                                    if (modelData.index === 1 && albumsPage) {
-                                        albumsPage.resetSelection();
-                                    } else if (modelData.index === 2 && artistsPage) {
-                                        artistsPage.resetSelection();
+                            IconButton {
+                                implicitWidth: 32
+                                implicitHeight: 32
+                                iconSize: 18
+                                iconName: sidebarRect.effectivelyCollapsed ? "skip_next" : "skip_previous"
+                                tooltipText: sidebarRect.effectivelyCollapsed ? qsTr("Развернуть меню") : qsTr("Свернуть меню")
+                                anchors.right: parent.right
+                                anchors.rightMargin: Math.round(Theme.lerp(0, (parent.width - 32) / 2, sidebarRect.collapseProgress))
+                                anchors.verticalCenter: parent.verticalCenter
+                                onClicked: root.sidebarCollapsed = !root.sidebarCollapsed
+                            }
+                        }
+
+                        // Прокручиваемый список пунктов меню (для небольших экранов и окон)
+                        ScrollView {
+                            id: sidebarScroll
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            contentWidth: availableWidth
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                            ScrollBar.vertical: ScrollBar {
+                                parent: sidebarScroll
+                                anchors.right: sidebarScroll.right
+                                anchors.top: sidebarScroll.top
+                                anchors.bottom: sidebarScroll.bottom
+                                width: 3
+                                policy: ScrollBar.AsNeeded
+                                contentItem: Rectangle {
+                                    implicitWidth: 3
+                                    radius: 1.5
+                                    color: Theme.alpha(Theme.textTertiary, 0.35)
+                                }
+                                background: null
+                            }
+
+                            Item {
+                                id: sidebarNavContainer
+                                width: sidebarScroll.availableWidth
+                                implicitHeight: sidebarNavLayout.implicitHeight
+
+                                // Жидкостекольный скользящий индикатор активного раздела (BitChord / Apple Liquid Glass style)
+                                Rectangle {
+                                    id: slidingNavPill
+                                    z: 0
+                                    width: sidebarNavContainer.width
+                                    height: sidebarRect.height < 540 ? 36 : (sidebarRect.height < 640 ? 38 : 42)
+                                    radius: Theme.radiusPill
+                                    visible: [9, 0, 8, 10, 7, 1, 2, 3, 11, 5, 6].indexOf(root.currentSection) !== -1
+
+                                    property real targetY: 0
+                                    y: targetY
+                                    Behavior on y {
+                                        NumberAnimation {
+                                            duration: Theme.duration(280)
+                                            easing.type: Easing.OutBack
+                                            easing.overshoot: 1.15
+                                        }
+                                    }
+
+                                    // Чистое нейтральное жидкое стекло: прозрачная капсула без привязки к цвету трека
+                                    color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.65)
+                                    border.width: 1
+                                    border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.24) : Qt.rgba(255, 255, 255, 0.85)
+
+                                    // Тонкий внутренний ободок рассеянного света
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        anchors.margins: 1
+                                        radius: Math.max(0, parent.radius - 1)
+                                        color: "transparent"
+                                        border.width: 1
+                                        border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.16) : Qt.rgba(255, 255, 255, 0.45)
+                                    }
+
+                                    // Верхний стеклянный блик (Gloss) по плавному контуру капсулы без обрезков
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        anchors.margins: 1
+                                        radius: Math.max(0, parent.radius - 1)
+                                        color: "transparent"
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: Qt.rgba(255, 255, 255, Theme.isDark ? 0.32 : 0.60) }
+                                            GradientStop { position: 0.45; color: "transparent" }
+                                            GradientStop { position: 1.0; color: "transparent" }
+                                        }
+                                    }
+                                }
+
+                                    ColumnLayout {
+                                    id: sidebarNavLayout
+                                    anchors.fill: parent
+                                    spacing: sidebarRect.height < 620 ? 2 : 4
+                                    z: 1
+
+                                    Repeater {
+                                        model: [
+                                            // СЕКЦИЯ: МЕДИАТЕКА
+                                            { name: qsTr("Главная"), icon: "home", index: 9 },
+                                            { name: qsTr("Треки"), icon: "music_note", index: 0 },
+                                            { name: qsTr("Избранное"), icon: "favorite", index: 8 },
+                                            { name: qsTr("Плейлисты"), icon: "queue", index: 10 },
+                                            { name: qsTr("Плейлист дня"), icon: "auto_awesome", index: 7 },
+                                            { name: qsTr("Альбомы"), icon: "album", index: 1 },
+                                            { name: qsTr("Исполнители"), icon: "person", index: 2 },
+                                            { name: qsTr("Папки"), icon: "folder", index: 3 },
+                                            // СЕКЦИЯ: SPOTIFY
+                                            { name: qsTr("Spotify"), icon: "spotify", index: 11, header: qsTr("SPOTIFY ОНЛАЙН"), isSpotify: true },
+                                            // СЕКЦИЯ: СИСТЕМА
+                                            { name: qsTr("Статистика"), icon: "bar_chart", index: 5, header: qsTr("СИСТЕМА") },
+                                            { name: qsTr("Настройки"), icon: "settings", index: 6 }
+                                        ]
+
+                                        delegate: ColumnLayout {
+                                            id: navDelegate
+                                            Layout.fillWidth: true
+                                            spacing: 2
+                                            onYChanged: navItem.updatePillPosition()
+
+                                            // Разделитель и заголовок категории
+                                            Item {
+                                                id: sectionHeaderItem
+                                                Layout.fillWidth: true
+                                                Layout.topMargin: modelData.header ? 6 : 0
+                                                Layout.bottomMargin: modelData.header ? 2 : 0
+                                                implicitHeight: modelData.header ? Math.round(Theme.lerp(18, 6, sidebarRect.collapseProgress)) : 0
+                                                visible: !!modelData.header
+
+                                                // Разделительная черта
+                                                Rectangle {
+                                                    anchors.top: parent.top
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.leftMargin: Math.round(Theme.lerp(8, 4, sidebarRect.collapseProgress))
+                                                    anchors.rightMargin: Math.round(Theme.lerp(8, 4, sidebarRect.collapseProgress))
+                                                    height: 1
+                                                    color: Theme.outlineVariant
+                                                    opacity: 0.35
+                                                }
+
+                                                // Текст категории (только в развернутом меню)
+                                                RowLayout {
+                                                    anchors.bottom: parent.bottom
+                                                    anchors.left: parent.left
+                                                    anchors.leftMargin: 8
+                                                    spacing: 5
+                                                    opacity: Math.max(0.0, Math.min(1.0, 1.0 - sidebarRect.collapseProgress * 2.2))
+                                                    visible: opacity > 0.01
+
+                                                    Rectangle {
+                                                        implicitWidth: 6
+                                                        implicitHeight: 6
+                                                        radius: 3
+                                                        color: "#1DB954"
+                                                        visible: !!modelData.isSpotify
+                                                    }
+
+                                                    Text {
+                                                        text: modelData.header || ""
+                                                        font.pixelSize: 10
+                                                        font.bold: true
+                                                        color: modelData.isSpotify ? "#1DB954" : Theme.textTertiary
+                                                    }
+                                                }
+                                            }
+
+                                            // Кнопка пункта меню
+                                            Rectangle {
+                                                id: navItem
+                                                activeFocusOnTab: true
+                                                Accessible.role: Accessible.Button
+                                                Accessible.name: modelData.name
+                                                Accessible.checkable: true
+                                                Accessible.checked: root.currentSection === modelData.index
+                                                Accessible.onPressAction: navigate()
+                                                Keys.onReturnPressed: navigate()
+                                                Keys.onSpacePressed: navigate()
+                                                function navigate() {
+                                                    root.currentSection = modelData.index;
+                                                    if (modelData.index === 1 && albumsPage) albumsPage.resetSelectionDirect();
+                                                    if (modelData.index === 2 && artistsPage) artistsPage.resetSelection();
+                                                    if (modelData.index === 10 && playlistsPage) playlistsPage.resetSelection();
+                                                }
+
+                                                function updatePillPosition() {
+                                                    if (root.currentSection === modelData.index) {
+                                                        slidingNavPill.targetY = navDelegate.y + navItem.y;
+                                                    }
+                                                }
+                                                onYChanged: updatePillPosition()
+                                                Component.onCompleted: updatePillPosition()
+                                                Connections {
+                                                    target: root
+                                                    function onCurrentSectionChanged() {
+                                                        navItem.updatePillPosition();
+                                                    }
+                                                }
+
+                                                border.width: activeFocus ? 2 : 0
+                                                border.color: Theme.primary
+                                                Layout.fillWidth: true
+                                                implicitHeight: sidebarRect.height < 540 ? 36 : (sidebarRect.height < 640 ? 38 : 42)
+                                                radius: Theme.radiusPill
+                                                color: navMouse.containsMouse && root.currentSection !== modelData.index
+                                                    ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
+                                                    : "transparent"
+
+                                                scale: navMouse.pressed ? 0.97 : (navMouse.containsMouse && root.currentSection !== modelData.index ? 1.01 : 1.0)
+                                                Behavior on scale { NumberAnimation { duration: Theme.duration(120); easing.type: Easing.OutQuad } }
+                                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                                                MouseArea {
+                                                    id: navMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        root.currentSection = modelData.index;
+                                                        if (modelData.index === 1 && albumsPage) {
+                                                            albumsPage.resetSelectionDirect();
+                                                        } else if (modelData.index === 2 && artistsPage) {
+                                                            artistsPage.resetSelection();
+                                                        } else if (modelData.index === 10 && playlistsPage) {
+                                                            playlistsPage.resetSelection();
+                                                        }
+                                                    }
+                                                }
+
+                                                Item {
+                                                    id: iconHolder
+                                                    width: 32
+                                                    height: parent.height
+                                                    anchors.left: parent.left
+                                                    anchors.leftMargin: Math.round(Theme.lerp(12, (navItem.width - 32) / 2, sidebarRect.collapseProgress))
+
+                                                    Icon {
+                                                        anchors.centerIn: parent
+                                                        name: modelData.icon
+                                                        size: sidebarRect.height < 540 ? 18 : 20
+                                                        color: modelData.isSpotify
+                                                            ? (root.currentSection === modelData.index ? "#1DB954" : (navMouse.containsMouse ? "#1DB954" : Qt.rgba(29/255, 185/255, 84/255, 0.85)))
+                                                            : (root.currentSection === modelData.index ? Theme.textPrimary : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary))
+                                                    }
+                                                }
+
+                                                Text {
+                                                    text: modelData.name
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: sidebarRect.height < 540 ? 12 : Theme.fontBody
+                                                    font.bold: root.currentSection === modelData.index
+                                                    color: modelData.isSpotify
+                                                        ? (root.currentSection === modelData.index ? "#1DB954" : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary))
+                                                        : (root.currentSection === modelData.index
+                                                            ? Theme.textPrimary
+                                                            : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary))
+                                                    anchors.left: iconHolder.right
+                                                    anchors.leftMargin: 8
+                                                    anchors.right: parent.right
+                                                    anchors.rightMargin: 10
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    opacity: Math.max(0.0, Math.min(1.0, 1.0 - sidebarRect.collapseProgress * 2.2))
+                                                    visible: opacity > 0.01
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    elide: Text.ElideRight
+                                                    clip: true
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
+                        }
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: sidebarRect.effectivelyCollapsed ? 0 : 12
-                                anchors.rightMargin: sidebarRect.effectivelyCollapsed ? 0 : 12
-                                spacing: sidebarRect.effectivelyCollapsed ? 0 : 12
+                        Item {
+                            implicitHeight: 4
+                        }
 
-                                Icon {
-                                    name: modelData.icon
-                                    size: 20
-                                    Layout.alignment: sidebarRect.effectivelyCollapsed ? Qt.AlignHCenter : Qt.AlignVCenter
-                                    color: root.currentSection === modelData.index ? Theme.primaryContainerText : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
-                                }
+                        // Краткая статистика внизу боковой панели
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.topMargin: 4
+                            Layout.bottomMargin: 4
+                            spacing: 2
+                            opacity: Math.max(0.0, Math.min(1.0, 1.0 - sidebarRect.collapseProgress * 2.2))
+                            visible: opacity > 0.01
 
-                                Text {
-                                    text: modelData.name
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: root.currentSection === modelData.index
-                                    color: root.currentSection === modelData.index
-                                        ? Theme.primaryContainerText
-                                        : (navMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
-                                    Layout.fillWidth: true
-                                    visible: !sidebarRect.effectivelyCollapsed
-                                    opacity: sidebarRect.effectivelyCollapsed ? 0.0 : 1.0
-                                    Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
-                                    verticalAlignment: Text.AlignVCenter
-                                }
+                            Text {
+                                text: Theme.tracks(libraryTotals.count)
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textTertiary
+                            }
+                            Text {
+                                text: Theme.albums(albumTotals.count)
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textTertiary
                             }
                         }
                     }
-
-                    Item { Layout.fillHeight: true }
-
-                    // Краткая статистика внизу боковой панели
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 8
-                        spacing: 2
-                        visible: !sidebarRect.effectivelyCollapsed
-                        opacity: sidebarRect.effectivelyCollapsed ? 0.0 : 1.0
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
-
-                        Text {
-                            text: Theme.tracks(libraryTotals.count)
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textTertiary
-                        }
-                        Text {
-                            text: Theme.albums(albumTotals.count)
-                            font.pixelSize: Theme.fontCaption
-                            color: Theme.textTertiary
-                        }
-                    }
                 }
-            }
             }
 
             // ОСНОВНАЯ ОБЛАСТЬ КОНТЕНТА (Разделы)
@@ -2111,10 +2986,15 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 9 ? 1.0 : 0.0
                         enabled: root.currentSection === 9
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 9 ? 0 : (root.sectionOrder(9) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
                         onOpenDailyPlaylist: root.currentSection = 7
                         onOpenTracks: root.currentSection = 0
                         onOpenFavorites: root.currentSection = 8
+                        onOpenPulseWrapped: root.openPulseWrapped()
                     }
 
                     TracksPage {
@@ -2122,14 +3002,25 @@ ApplicationWindow {
                         anchors.fill: parent
                         player: player
                         trackModel: trackModel
+                        albumModel: albumModel
                         trackContextMenu: trackContextMenu
                         onClearSearch: searchInput.text = ""
                         onAddFolder: folderDialog.open()
                         onOpenFiles: fileDialog.open()
+                        onOpenAlbumRequested: (albumId, albumData) => {
+                            root.recordNavState();
+                            albumsPage.openAlbumById(albumId, albumData, 0);
+                            root.currentSection = 1;
+                            Qt.callLater(root.recordNavState);
+                        }
                         visible: opacity > 0.01
                         opacity: root.currentSection === 0 ? 1.0 : 0.0
                         enabled: root.currentSection === 0
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 0 ? 0 : (root.sectionOrder(0) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
                     }
 
                     FavoritesPage {
@@ -2140,7 +3031,11 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 8 ? 1.0 : 0.0
                         enabled: root.currentSection === 8
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 8 ? 0 : (root.sectionOrder(8) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
                     }
 
                     DailyPlaylistPage {
@@ -2153,7 +3048,36 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 7 ? 1.0 : 0.0
                         enabled: root.currentSection === 7
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 7 ? 0 : (root.sectionOrder(7) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                    }
+
+                    PlaylistsPage {
+                        id: playlistsPage
+                        anchors.fill: parent
+                        player: player
+                        playlistManager: playlistManager
+                        trackContextMenu: trackContextMenu
+                        exportPlaylistDialog: exportPlaylistDialog
+                        importPlaylistDialog: importPlaylistDialog
+                        onShowToastRequested: (msg) => root.showToast(msg)
+                        onRecordNavStateRequested: Qt.callLater(root.recordNavState)
+                        visible: opacity > 0.01
+                        opacity: root.currentSection === 10 ? 1.0 : 0.0
+                        enabled: root.currentSection === 10
+                        transform: Translate {
+                            x: root.currentSection === 10 ? 0 : (root.sectionOrder(10) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        onOpacityChanged: {
+                            if (opacity <= 0.01 && root.currentSection !== 10 && selectedPlaylistId !== -1) {
+                                resetSelection();
+                            }
+                        }
                     }
 
                     AlbumsPage {
@@ -2163,10 +3087,38 @@ ApplicationWindow {
                         albumModel: albumModel
                         albumTrackModel: albumTrackModel
                         trackContextMenu: trackContextMenu
+                        onShowToastRequested: (msg) => root.showToast(msg)
+                        onRecordNavStateRequested: Qt.callLater(root.recordNavState)
+                        onReturnRequested: (targetSection, targetArtistId, targetArtistData) => {
+                            if (targetSection === 2 && targetArtistId !== undefined && targetArtistId !== 0 && targetArtistId !== -1 && artistsPage) {
+                                root.currentSection = 2;
+                                artistsPage.openArtistById(targetArtistId, targetArtistData);
+                                albumsPage.resetSelectionDirect();
+                                root.recordNavState();
+                            } else if (root.navHistoryIndex > 0) {
+                                root.navigateBack();
+                            } else if (targetSection !== -1) {
+                                root.currentSection = targetSection;
+                                albumsPage.resetSelectionDirect();
+                                root.recordNavState();
+                            } else {
+                                albumsPage.resetSelectionDirect();
+                                root.recordNavState();
+                            }
+                        }
                         visible: opacity > 0.01
                         opacity: root.currentSection === 1 ? 1.0 : 0.0
                         enabled: root.currentSection === 1
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 1 ? 0 : (root.sectionOrder(1) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        onOpacityChanged: {
+                            if (opacity <= 0.01 && root.currentSection !== 1 && selectedAlbumId !== -1) {
+                                resetSelectionDirect();
+                            }
+                        }
                     }
 
                     ArtistsPage {
@@ -2175,12 +3127,26 @@ ApplicationWindow {
                         player: player
                         artistModel: artistModel
                         artistTrackModel: artistTrackModel
+                        artistAlbumModel: artistAlbumModel
                         artistImageManager: artistImageManager
+                        artistBioManager: artistBioManager
                         trackContextMenu: trackContextMenu
+                        onRecordNavStateRequested: Qt.callLater(root.recordNavState)
+                        onOpenAlbumRequested: (albumId, albumData) => {
+                            root.recordNavState();
+                            albumsPage.openAlbumById(albumId, albumData, 2, artistsPage.selectedArtistId, artistsPage.selectedArtistData);
+                            root.currentSection = 1;
+                            Qt.callLater(root.recordNavState);
+                        }
+                        onShowToastRequested: (msg) => root.showToast(msg)
                         visible: opacity > 0.01
                         opacity: root.currentSection === 2 ? 1.0 : 0.0
                         enabled: root.currentSection === 2
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 2 ? 0 : (root.sectionOrder(2) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
                     }
 
                     FoldersPage {
@@ -2191,7 +3157,11 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 3 ? 1.0 : 0.0
                         enabled: root.currentSection === 3
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 3 ? 0 : (root.sectionOrder(3) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
                     }
 
                     LyricsPage {
@@ -2206,7 +3176,11 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 4 ? 1.0 : 0.0
                         enabled: root.currentSection === 4
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 4 ? 0 : (root.sectionOrder(4) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
                     }
 
                     StatsPage {
@@ -2217,22 +3191,24 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 5 ? 1.0 : 0.0
                         enabled: root.currentSection === 5
+                        transform: Translate {
+                            x: root.currentSection === 5 ? 0 : (root.sectionOrder(5) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
                         Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                         onOpenArtist: (id, data) => {
                             root.currentSection = 2;
-                            artistsPage.selectedArtistId = id;
-                            artistsPage.selectedArtistData = data;
-                            artistTrackModel.showArtistTracks(id);
+                            artistsPage.openArtistById(id, data);
                         }
                         onOpenAlbum: (id, data) => {
+                            albumsPage.openAlbumById(id, data, 5);
                             root.currentSection = 1;
-                            albumsPage.selectedAlbumId = id;
-                            albumsPage.selectedAlbumData = data;
-                            albumTrackModel.showAlbumTracks(id);
                         }
+                        onOpenWrappedRequested: root.openPulseWrapped()
                     }
 
                     SettingsPage {
+                        id: settingsPage
                         anchors.fill: parent
                         player: player
                         scanner: scanner
@@ -2240,16 +3216,50 @@ ApplicationWindow {
                         eqManager: eqManager
                         spatialManager: spatialManager
                         integrationManager: integrationManager
+                        taskbarManager: taskbarManager
+                        wasapiManager: wasapiManager
                         lyricsManager: lyricsManager
                         statsManager: statsManager
                         folderDialog: folderDialog
                         fileDialog: fileDialog
                         clearStatsConfirmDialog: clearStatsConfirmDialog
                         onShowToastRequested: (msg) => root.showToast(msg)
+                        onRecordNavStateRequested: Qt.callLater(root.recordNavState)
+                        onOpenSpotifyRequested: {
+                            root.recordNavState();
+                            root.currentSection = 11;
+                        }
                         visible: opacity > 0.01
                         opacity: root.currentSection === 6 ? 1.0 : 0.0
                         enabled: root.currentSection === 6
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        transform: Translate {
+                            x: root.currentSection === 6 ? 0 : (root.sectionOrder(6) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                    }
+
+                    SpotifyPage {
+                        id: spotifyPage
+                        anchors.fill: parent
+                        player: player
+                        playlistManager: playlistManager
+                        onShowToastRequested: (msg) => root.showToast(msg)
+                        onRecordNavStateRequested: Qt.callLater(root.recordNavState)
+                        onNavigateBackRequested: root.navigateBack()
+                        onNavigateForwardRequested: root.navigateForward()
+                        onOpenNowPlayingRequested: {
+                            root.nowPlayingOpen = true;
+                            nowPlayingOverlay.showLyrics = true;
+                        }
+                        visible: opacity > 0.01
+                        opacity: root.currentSection === 11 ? 1.0 : 0.0
+                        enabled: root.currentSection === 11
+                        transform: Translate {
+                            x: root.currentSection === 11 ? 0 : (root.sectionOrder(11) > root.sectionOrder(root.currentSection) ? 36 : -36)
+                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
+                        }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -2259,22 +3269,29 @@ ApplicationWindow {
         BottomPlayerBar {
             id: bottomPlayer
             Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
-            Layout.bottomMargin: 12
-            implicitHeight: 104
+            Layout.leftMargin: 0
+            Layout.rightMargin: 0
+            Layout.bottomMargin: 0
+            implicitHeight: 96
             player: player
+            coverHidden: root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.001)
             eqManager: eqManager
             spatialManager: spatialManager
             queueDrawerOpen: root.queueDrawerOpen
             focusMode: root.focusTrackKaraokeMode
-            lyricsActive: root.currentSection === 4
+            lyricsActive: root.nowPlayingOpen && nowPlayingOverlay && nowPlayingOverlay.showLyrics
             isAlwaysOnTop: (root.flags & Qt.WindowStaysOnTopHint) !== 0
-            onOpenNowPlaying: root.nowPlayingOpen = true
+            floatingLyricsActive: desktopFloatingLyrics.visible
+            onToggleFloatingLyrics: root.toggleDesktopFloatingLyrics()
+            onOpenNowPlaying: root.toggleNowPlaying()
             onToggleQueueDrawer: root.toggleQueueDrawer()
             onOpenLyrics: {
-                root.nowPlayingOpen = false;
-                root.currentSection = 4;
+                if (root.nowPlayingOpen && nowPlayingOverlay && nowPlayingOverlay.showLyrics) {
+                    root.nowPlayingOpen = false;
+                } else {
+                    if (nowPlayingOverlay) nowPlayingOverlay.showLyrics = true;
+                    root.nowPlayingOpen = true;
+                }
             }
             onExitFocusMode: root.toggleFocusTrackKaraoke()
             onOpenEqualizer: equalizerDialog.open()
@@ -2295,6 +3312,21 @@ ApplicationWindow {
             onOpenTagEditor: {
                 if (player.hasTrack) {
                     root.openTagEditorForTrack(player.currentFilePath);
+                }
+            }
+            onAddCurrentTrackToPlaylist: {
+                if (player && player.hasTrack) {
+                    var tr = player.getTrackProperties(player.currentFilePath);
+                    if (!tr || !tr.id || tr.id <= 0) {
+                        tr = {
+                            id: player.currentTrackId,
+                            title: player.trackTitle,
+                            artist: player.artist,
+                            filePath: player.currentFilePath
+                        };
+                    }
+                    addToPlaylistDialog.trackToAdd = tr;
+                    addToPlaylistDialog.open();
                 }
             }
         }
@@ -2473,16 +3505,6 @@ ApplicationWindow {
                         radius: 16
                         color: miniPlayBtn.hovered ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
                         Behavior on color { ColorAnimation { duration: Theme.animFast } }
-
-                        Rectangle {
-                            anchors.top: parent.top
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.topMargin: 1
-                            width: parent.width * 0.70
-                            height: 1
-                            radius: 0.5
-                            color: Qt.rgba(1, 1, 1, 0.40)
-                        }
                     }
                 }
 
@@ -2511,9 +3533,12 @@ ApplicationWindow {
                         }
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.NoButton
+                    HoverHandler {
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
+                    WheelHandler {
+                        target: miniProgressSlider
                         onWheel: (wheel) => {
                             if (!player || player.duration <= 0) return;
                             const step = 5000;
@@ -2704,7 +3729,7 @@ ApplicationWindow {
         id: globalToast
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 92
+        anchors.bottomMargin: root.nowPlayingOpen ? 180 : 92
         z: 10001
     }
 
@@ -2717,18 +3742,41 @@ ApplicationWindow {
         id: nowPlayingOverlay
         anchors.fill: parent
         z: 90
+        originItem: bottomPlayer
         player: player
         lyricsManager: lyricsManager
+        whisperGenerator: whisperGenerator
         spatialManager: spatialManager
         isOpen: root.nowPlayingOpen
         queueOpen: root.queueDrawerOpen
+        onShowToastRequested: (msg) => root.showToast(msg)
         onCloseRequested: root.nowPlayingOpen = false
         onOpenLyricsRequested: {
-            root.nowPlayingOpen = false;
-            root.currentSection = 4;
+            nowPlayingOverlay.showLyrics = true;
         }
         onOpenQueueRequested: {
             root.toggleQueueDrawer();
+        }
+        onAddToPlaylistRequested: (path) => {
+            var tr = player.getTrackProperties(path);
+            if (!tr || !tr.id || tr.id <= 0) {
+                tr = {
+                    id: player.currentTrackId,
+                    title: player.trackTitle,
+                    artist: player.artist,
+                    filePath: path
+                };
+            }
+            addToPlaylistDialog.trackToAdd = tr;
+            addToPlaylistDialog.open();
+        }
+        // Переход в раздел «Исполнители» к автору трека
+        onOpenArtistRequested: (artistName) => {
+            root.navigateToArtist(artistName);
+        }
+        // Переход в раздел «Альбомы» к альбому трека
+        onOpenAlbumRequested: (albumName) => {
+            root.navigateToAlbum(albumName, player.artist, player.currentTrackId);
         }
         onOpenTrackPropertiesRequested: {
             if (player.hasTrack) {
@@ -2742,6 +3790,33 @@ ApplicationWindow {
         onOpenEqualizerRequested: {
             equalizerDialog.open();
         }
+        floatingLyricsActive: desktopFloatingLyrics.visible
+        onToggleFloatingLyricsRequested: root.toggleDesktopFloatingLyrics()
+    }
+
+    // Плавающий текст караоке на рабочем столе Windows (Desktop Floating Lyrics)
+    DesktopFloatingLyrics {
+        id: desktopFloatingLyrics
+        player: player
+        lyricsManager: lyricsManager
+        visible: false
+        onOpenMainWindowRequested: {
+            root.show();
+            root.raise();
+            root.requestActivate();
+        }
+    }
+
+    // Функция переключения плавающего текста
+    function toggleDesktopFloatingLyrics() {
+        desktopFloatingLyrics.visible = !desktopFloatingLyrics.visible;
+        if (desktopFloatingLyrics.visible) {
+            desktopFloatingLyrics.raise();
+            desktopFloatingLyrics.requestActivate();
+            root.showToast(qsTr("Плавающий текст на рабочем столе включён"));
+        } else {
+            root.showToast(qsTr("Плавающий текст скрыт"));
+        }
     }
 
     // Выдвижная панель «Очередь воспроизведения» (Queue Drawer)
@@ -2750,5 +3825,17 @@ ApplicationWindow {
         z: 100
         isOpen: root.queueDrawerOpen
         onCloseRequested: root.queueDrawerOpen = false
+    }
+
+    // Полноэкранный режим историй Pulse Wrapped (Итоги прослушиваний)
+    PulseWrappedOverlay {
+        id: pulseWrappedOverlay
+        anchors.fill: parent
+        z: 110
+        statsManager: statsManager
+    }
+
+    function openPulseWrapped() {
+        pulseWrappedOverlay.open();
     }
 }
