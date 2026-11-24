@@ -470,6 +470,7 @@ Item {
             displayMarginBeginning: 200
             displayMarginEnd: 200
             reuseItems: true
+            bottomMargin: 140
 
             ScrollBar.vertical: ScrollBar {
                 active: tracksListView.moving || hovered

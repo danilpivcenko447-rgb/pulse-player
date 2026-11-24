@@ -42,13 +42,7 @@ ApplicationWindow {
         }
     }
 
-    AmbientBackdrop {
-        id: appBackdrop
-        anchors.fill: parent
-        player: player
-        z: -2
-        Component.onCompleted: Theme.backdropItem = appBackdrop
-    }
+    // appBackdrop объявлен внутри pageContent для захвата шейдером Liquid Glass
 
     property bool isMiniPlayer: false
     property int normalWidth: 1300
@@ -2350,39 +2344,52 @@ ApplicationWindow {
         }
     }
 
-    // Мягкий эмбиент-градиент от цвета обложки (PixelPlayer ambient backdrop glow)
-    Rectangle {
+    // ================== ФОНОВЫЙ КОНТЕНТ (ПОДЛОЖКА ДЛЯ LIQUID GLASS ПАНЕЛЕЙ) ==================
+    Item {
+        id: pageContent
         anchors.fill: parent
-        color: "transparent"
-        z: -1
+        visible: !root.isMiniPlayer
 
+        AmbientBackdrop {
+            id: appBackdrop
+            anchors.fill: parent
+            player: player
+            z: -2
+            Component.onCompleted: Theme.backdropItem = appBackdrop
+        }
+
+        // Мягкий эмбиент-градиент от цвета обложки (PixelPlayer ambient backdrop glow)
         Rectangle {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: parent.height * 0.7
-            gradient: Gradient {
-                GradientStop {
-                    position: 0.0
-                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                }
-                GradientStop {
-                    position: 0.55
-                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.04)
-                }
-                GradientStop {
-                    position: 1.0
-                    color: "transparent"
+            anchors.fill: parent
+            color: "transparent"
+            z: -1
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: parent.height * 0.7
+                gradient: Gradient {
+                    GradientStop {
+                        position: 0.0
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                    }
+                    GradientStop {
+                        position: 0.55
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.04)
+                    }
+                    GradientStop {
+                        position: 1.0
+                        color: "transparent"
+                    }
                 }
             }
         }
-    }
 
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 14
-        spacing: 12
-        visible: !root.isMiniPlayer
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 12
 
         // ================== ВЕРХНЯЯ ПАНЕЛЬ ==================
         RowLayout {
@@ -3266,13 +3273,15 @@ ApplicationWindow {
         }
 
         // ================== НИЖНЯЯ ПАНЕЛЬ ПЛЕЕРА (MATERIAL 3) ==================
+        // Старая док-панель скрыта, заменена на плавающий Liquid Glass мини-плеер и таб-бар
         BottomPlayerBar {
             id: bottomPlayer
+            visible: false
             Layout.fillWidth: true
             Layout.leftMargin: 0
             Layout.rightMargin: 0
             Layout.bottomMargin: 0
-            implicitHeight: 96
+            implicitHeight: 0
             player: player
             coverHidden: root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.001)
             eqManager: eqManager
@@ -3328,6 +3337,374 @@ ApplicationWindow {
                     addToPlaylistDialog.trackToAdd = tr;
                     addToPlaylistDialog.open();
                 }
+            }
+        }
+    }
+}
+
+    // ================== ПЛАВАЮЩИЙ МИНИ-ПЛЕЕР LIQUID GLASS (APPLE STYLE) ==================
+    GlassPanel {
+        id: floatingMiniPlayer
+        backdrop: pageContent
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: floatingBottomControls.top
+        anchors.bottomMargin: 10
+        width: Math.min(parent.width - 48, 540)
+        height: 64
+        cornerRadius: height / 2
+        visible: !root.isMiniPlayer && !root.nowPlayingOpen
+        z: 25
+
+        blurMax: 48
+        blurAmount: 1.0
+        saturationBoost: 0.60
+        brightnessBoost: 0.0
+        tint: Theme.isDark ? Qt.rgba(24/255, 28/255, 34/255, 0.40) : Qt.rgba(1, 1, 1, 0.25)
+        edgeColor: Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.40)
+        highlightColor: Theme.isDark ? Qt.rgba(1, 1, 1, 0.25) : Qt.rgba(1, 1, 1, 0.50)
+
+        function getCoverGlobalRect(targetItem) {
+            if (!targetItem || !miniCoverContainer) return Qt.rect(x + 10, y + 10, 44, 44);
+            var p = miniCoverContainer.mapToItem(targetItem, 0, 0);
+            return Qt.rect(p.x, p.y, miniCoverContainer.width, miniCoverContainer.height);
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 16
+            spacing: 12
+
+            // Левая часть: обложка альбома + инфо о треке (кликабельно для открытия NowPlayingView)
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.toggleNowPlaying()
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 10
+
+                    // Скруглённая обложка альбома
+                    Item {
+                        id: miniCoverContainer
+                        implicitWidth: 44
+                        implicitHeight: 44
+                        Layout.alignment: Qt.AlignVCenter
+
+                        RoundedImage {
+                            id: miniCoverImage
+                            anchors.fill: parent
+                            radius: 10
+                            source: (player && player.hasCover) ? player.coverArtUrl : ""
+                            fillMode: Image.PreserveAspectCrop
+                            visible: player && player.hasCover && status === Image.Ready
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 10
+                            color: Qt.rgba(1, 1, 1, 0.10)
+                            border.color: Qt.rgba(1, 1, 1, 0.15)
+                            border.width: 1
+                            visible: !miniCoverImage.visible
+
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "music_note"
+                                size: 22
+                                color: Theme.isDark ? "#FFFFFF" : Theme.textSecondary
+                            }
+                        }
+                    }
+
+                    // Название и артист
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 2
+
+                        Text {
+                            text: (player && player.hasTrack) ? player.trackTitle : qsTr("Pulse")
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 14
+                            font.bold: true
+                            color: Theme.isDark ? "#FFFFFF" : Theme.textPrimary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+
+                        Text {
+                            text: (player && player.hasTrack) ? (player.artist || qsTr("Неизвестный исполнитель")) : qsTr("Выберите трек")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.68) : Theme.textSecondary
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+
+            // Правая часть: кнопки Play/Pause и Next
+            Row {
+                spacing: 4
+                Layout.alignment: Qt.AlignVCenter
+
+                Button {
+                    id: miniPlayButton
+                    implicitWidth: 40
+                    implicitHeight: 40
+                    padding: 0
+                    background: Rectangle {
+                        color: "transparent"
+                        radius: 20
+                    }
+                    contentItem: Item {
+                        Icon {
+                            anchors.centerIn: parent
+                            name: (player && player.isPlaying) ? "pause" : "play_arrow"
+                            size: 26
+                            color: Theme.isDark ? "#FFFFFF" : Theme.textPrimary
+                        }
+                    }
+                    scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                    onClicked: {
+                        if (player) player.togglePlayPause();
+                    }
+                }
+
+                Button {
+                    id: miniNextButton
+                    implicitWidth: 40
+                    implicitHeight: 40
+                    padding: 0
+                    background: Rectangle {
+                        color: "transparent"
+                        radius: 20
+                    }
+                    contentItem: Item {
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "skip_next"
+                            size: 26
+                            color: Theme.isDark ? "#FFFFFF" : Theme.textPrimary
+                        }
+                    }
+                    scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                    onClicked: {
+                        if (player) player.playNext();
+                    }
+                }
+            }
+        }
+    }
+
+    // ================== НИЖНИЕ ЭЛЕМЕНТЫ: ТАБ-БАР И КНОПКА ПОИСКА ==================
+    Item {
+        id: floatingBottomControls
+        width: floatingTabBar.width + 12 + floatingSearchButton.width
+        height: 56
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        visible: !root.isMiniPlayer && !root.nowPlayingOpen
+        z: 25
+
+        // ТАБ-БАР (Liquid Glass пилюля)
+        GlassPanel {
+            id: floatingTabBar
+            backdrop: pageContent
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: 320
+            height: 56
+            cornerRadius: height / 2
+
+            blurMax: 48
+            blurAmount: 1.0
+            saturationBoost: 0.60
+            brightnessBoost: 0.0
+            tint: Theme.isDark ? Qt.rgba(24/255, 28/255, 34/255, 0.40) : Qt.rgba(1, 1, 1, 0.25)
+            edgeColor: Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.40)
+            highlightColor: Theme.isDark ? Qt.rgba(1, 1, 1, 0.25) : Qt.rgba(1, 1, 1, 0.50)
+
+            readonly property int activeTab: {
+                if (root.currentSection === 9) return 0; // Home
+                if (root.currentSection === 6) return 2; // Settings
+                return 1; // Library
+            }
+
+            // Полупрозрачная акцентная капсула под активной вкладкой
+            Rectangle {
+                id: activeTabCapsule
+                y: 8
+                height: 40
+                width: 90
+                radius: height / 2
+                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
+                border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.40)
+                border.width: 1
+
+                x: {
+                    if (floatingTabBar.activeTab === 0) return 12;
+                    if (floatingTabBar.activeTab === 1) return (floatingTabBar.width - width) / 2;
+                    return floatingTabBar.width - width - 12;
+                }
+
+                Behavior on x {
+                    NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic }
+                }
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                spacing: 0
+
+                // Вкладка 1: Home
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.currentSection = 9
+                    }
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        Icon {
+                            Layout.alignment: Qt.AlignHCenter
+                            name: "home"
+                            size: 20
+                            color: floatingTabBar.activeTab === 0 ? Theme.accent : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.75) : Theme.textSecondary)
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Home")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.bold: floatingTabBar.activeTab === 0
+                            color: floatingTabBar.activeTab === 0 ? Theme.accent : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.75) : Theme.textSecondary)
+                        }
+                    }
+                }
+
+                // Вкладка 2: Library
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.currentSection !== 0 && root.currentSection !== 1 && root.currentSection !== 2 && root.currentSection !== 8 && root.currentSection !== 11) {
+                                root.currentSection = 0;
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        Icon {
+                            Layout.alignment: Qt.AlignHCenter
+                            name: "library_music"
+                            size: 20
+                            color: floatingTabBar.activeTab === 1 ? Theme.accent : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.75) : Theme.textSecondary)
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Library")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.bold: floatingTabBar.activeTab === 1
+                            color: floatingTabBar.activeTab === 1 ? Theme.accent : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.75) : Theme.textSecondary)
+                        }
+                    }
+                }
+
+                // Вкладка 3: Settings
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.currentSection = 6
+                    }
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        Icon {
+                            Layout.alignment: Qt.AlignHCenter
+                            name: "tune"
+                            size: 20
+                            color: floatingTabBar.activeTab === 2 ? Theme.accent : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.75) : Theme.textSecondary)
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Settings")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.bold: floatingTabBar.activeTab === 2
+                            color: floatingTabBar.activeTab === 2 ? Theme.accent : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.75) : Theme.textSecondary)
+                        }
+                    }
+                }
+            }
+        }
+
+        // КНОПКА ПОИСКА (Отдельная круглая GlassPanel справа от таб-бара)
+        GlassPanel {
+            id: floatingSearchButton
+            backdrop: pageContent
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: 56
+            height: 56
+            cornerRadius: 28
+
+            blurMax: 48
+            blurAmount: 1.0
+            saturationBoost: 0.60
+            brightnessBoost: 0.0
+            tint: Theme.isDark ? Qt.rgba(24/255, 28/255, 34/255, 0.40) : Qt.rgba(1, 1, 1, 0.25)
+            edgeColor: Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.40)
+            highlightColor: Theme.isDark ? Qt.rgba(1, 1, 1, 0.25) : Qt.rgba(1, 1, 1, 0.50)
+
+            MouseArea {
+                id: searchMouse
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                hoverEnabled: true
+                onClicked: root.openSpotlight()
+            }
+
+            Icon {
+                anchors.centerIn: parent
+                name: "search"
+                size: 24
+                color: searchMouse.containsMouse ? Theme.accent : (Theme.isDark ? "#FFFFFF" : Theme.textPrimary)
+                Behavior on color { ColorAnimation { duration: Theme.animFast } }
             }
         }
     }
@@ -3742,7 +4119,7 @@ ApplicationWindow {
         id: nowPlayingOverlay
         anchors.fill: parent
         z: 90
-        originItem: bottomPlayer
+        originItem: floatingMiniPlayer
         player: player
         lyricsManager: lyricsManager
         whisperGenerator: whisperGenerator
@@ -3837,5 +4214,52 @@ ApplicationWindow {
 
     function openPulseWrapped() {
         pulseWrappedOverlay.open();
+    }
+
+    // Быстрый поиск и палитра команд Spotlight (Command Palette)
+    SpotlightDialog {
+        id: spotlightDialog
+        player: player
+        playlistManager: playlistManager
+        onPlayTrackRequested: (trackData) => {
+            if (trackData) {
+                player.setQueue([trackData], 0);
+                player.play();
+            }
+        }
+        onOpenAlbumRequested: (albumId, albumData) => {
+            albumsPage.openAlbumById(albumId, albumData, 0);
+            root.currentSection = 1;
+        }
+        onOpenArtistRequested: (artistId, artistData) => {
+            artistsPage.openArtistById(artistId, artistData);
+            root.currentSection = 2;
+        }
+        onExecuteCommandRequested: (commandId) => {
+            if (commandId === "shuffle_all") {
+                root.shuffleAllTracks();
+            } else if (commandId === "floating_lyrics") {
+                root.toggleDesktopFloatingLyrics();
+            } else if (commandId === "equalizer") {
+                equalizerDialog.open();
+            } else if (commandId === "focus_mode") {
+                root.toggleFocusTrackKaraoke();
+            } else if (commandId === "queue_drawer") {
+                root.toggleQueueDrawer();
+            } else if (commandId === "mini_player") {
+                root.toggleMiniPlayer();
+            } else if (commandId === "settings_page") {
+                root.currentSection = 6;
+            }
+        }
+    }
+
+    function openSpotlight() {
+        if (spotlightDialog) {
+            spotlightDialog.open();
+        } else if (searchInput) {
+            searchInput.forceActiveFocus();
+            searchInput.selectAll();
+        }
     }
 }
