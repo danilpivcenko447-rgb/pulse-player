@@ -208,6 +208,7 @@ Item {
             cellHeight: cellWidth + 56
             clip: true
             reuseItems: true
+            bottomMargin: 140
 
             ScrollBar.vertical: ScrollBar { active: artistsGrid.moving || hovered }
 
@@ -521,6 +522,7 @@ Item {
             spacing: 2
             clip: true
             reuseItems: true
+            bottomMargin: 140
 
             ScrollBar.vertical: ScrollBar { active: artistTracksListView.moving || hovered }
 

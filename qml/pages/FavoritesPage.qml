@@ -288,6 +288,7 @@ Item {
             spacing: 2
             clip: true
             reuseItems: true
+            bottomMargin: 140
 
             ScrollBar.vertical: ScrollBar {
                 active: favoriteListView.moving || hovered

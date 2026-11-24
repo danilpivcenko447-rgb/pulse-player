@@ -952,6 +952,7 @@ Item {
                                 Layout.fillHeight: true
                                 clip: true
                                 spacing: 2
+                                bottomMargin: 140
                                 model: (SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.tracks) || []
                                 boundsBehavior: Flickable.StopAtBounds
 
@@ -1694,6 +1695,7 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             spacing: 2
+                            bottomMargin: 140
                             model: SpotifyManager.likedTracks
 
                                 delegate: SpotifyTrackRow {
