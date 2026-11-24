@@ -3362,7 +3362,8 @@ ApplicationWindow {
         width: Math.min(parent.width - 48, 788)
         height: 64
         cornerRadius: height / 2
-        visible: !root.isMiniPlayer && !root.nowPlayingOpen
+        visible: !root.isMiniPlayer && (!root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress < 0.99))
+        opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.0) ? Math.max(0.0, 1.0 - nowPlayingOverlay.transitionProgress * 3.0) : 1.0
         z: 25
 
         blurMax: 48
@@ -3376,7 +3377,11 @@ ApplicationWindow {
         function getCoverGlobalRect(targetItem) {
             if (!targetItem || !miniCoverContainer) return Qt.rect(x + 10, y + 10, 44, 44);
             var p = miniCoverContainer.mapToItem(targetItem, 0, 0);
-            return Qt.rect(p.x, p.y, miniCoverContainer.width, miniCoverContainer.height);
+            if (p.x > 0 && p.y > 0) {
+                return Qt.rect(p.x, p.y, miniCoverContainer.width, miniCoverContainer.height);
+            }
+            var fp = floatingMiniPlayer.mapToItem(targetItem, 0, 0);
+            return Qt.rect(fp.x + 10, fp.y + (floatingMiniPlayer.height - 44) / 2, 44, 44);
         }
 
         RowLayout {
@@ -3406,6 +3411,7 @@ ApplicationWindow {
                         implicitWidth: 44
                         implicitHeight: 44
                         Layout.alignment: Qt.AlignVCenter
+                        opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.001) ? 0.0 : 1.0
 
                         RoundedImage {
                             id: miniCoverImage
@@ -3600,7 +3606,8 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
-        visible: !root.isMiniPlayer && !root.nowPlayingOpen
+        visible: !root.isMiniPlayer && (!root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress < 0.99))
+        opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.0) ? Math.max(0.0, 1.0 - nowPlayingOverlay.transitionProgress * 3.0) : 1.0
         z: 25
 
         // Всплывающее меню «Ещё» (Папки, Статистика, Плейлист дня)

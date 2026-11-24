@@ -62,12 +62,14 @@ Item {
         var splitLeftMargin = (root.width >= 720) ? 36 : 16;
         var parentWidth = Math.max(320, root.width - margin * 2 - splitLeftMargin * 2);
         var splitW = Math.min(560, Math.max(300, Math.round(parentWidth * 0.42)));
-        var splitH = Math.max(300, root.height - margin * 2 - 48 - 12);
+        // Нижняя панель управления и док занимают около 230px:
+        var bottomControlsH = 230;
+        var splitH = Math.max(220, root.height - margin * 2 - 48 - 12 - bottomControlsH - 12);
         var maxH = Math.max(220, splitH - 120);
         var maxW = Math.max(220, splitW - 24);
         var size = Math.min(520, Math.min(maxH, maxW));
         var targetX = margin + splitLeftMargin + (splitW - size) / 2;
-        var totalColH = size + 12 + 110;
+        var totalColH = size + 12 + 100;
         var topOffset = Math.max(0, (splitH - totalColH) / 2);
         var targetY = margin + 48 + 12 + topOffset;
         return Qt.rect(targetX, targetY, size, size);
@@ -102,8 +104,14 @@ Item {
         if (isOpen) {
             root.showLyrics = true;
             captureGeometry();
+            Qt.callLater(updateTargetCoverRect);
         } else {
             captureGeometry();
+        }
+    }
+    onTransitionProgressChanged: {
+        if (transitionProgress > 0.01 && transitionProgress < 0.35) {
+            updateTargetCoverRect();
         }
     }
     onWidthChanged: if (isOpen) { captureGeometry(); Qt.callLater(updateTargetCoverRect); }
@@ -652,11 +660,13 @@ Item {
                         readonly property real maxCoverByWidth: Math.max(220, splitLeftColumn.width - 24)
                         readonly property real coverSize: Math.min(520, Math.min(maxCoverByHeight, maxCoverByWidth))
                         readonly property real coverRadius: Math.min(32, Math.max(20, Math.round(coverSize * 0.08)))
+                        width: coverSize
+                        height: coverSize
                         implicitWidth: coverSize
                         implicitHeight: coverSize
                         Layout.preferredWidth: coverSize
                         Layout.preferredHeight: coverSize
-                        opacity: root.transitionProgress >= 0.99 ? 1.0 : (root.transitionProgress <= 0.84 ? 0.0 : ((root.transitionProgress - 0.84) / 0.15))
+                        opacity: root.transitionProgress >= 0.99 ? 1.0 : 0.0
                         onWidthChanged: root.updateTargetCoverRect()
                         onHeightChanged: root.updateTargetCoverRect()
                         onXChanged: root.updateTargetCoverRect()
@@ -1951,8 +1961,8 @@ Item {
     Item {
         id: heroCoverItem
         z: 25
-        visible: root.transitionProgress > 0.001 && root.transitionProgress < 1.0
-        opacity: root.transitionProgress >= 0.99 ? 0.0 : (root.transitionProgress <= 0.84 ? 1.0 : (1.0 - (root.transitionProgress - 0.84) / 0.15))
+        visible: root.transitionProgress > 0.001 && root.transitionProgress < 0.999
+        opacity: root.transitionProgress >= 0.99 ? 0.0 : 1.0
 
         readonly property real easeT: root.transitionProgress
 
@@ -1962,7 +1972,7 @@ Item {
         height: Math.max(20, root.originCoverRect.height + (root.targetCoverRect.height - root.originCoverRect.height) * easeT)
         readonly property real heroRadius: Theme.radiusMedium + (npCoverContainer.coverRadius - Theme.radiusMedium) * easeT
 
-        scale: 1.0
+        scale: (root.player && root.player.isPlaying) ? (1.0 + (root.coverBreathScale - 1.0) * easeT) : 1.0
 
         // Мягкая рассеянная тень обложки в процессе полёта (плавно затухает при посадке)
         Rectangle {
