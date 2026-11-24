@@ -396,20 +396,29 @@ GlassSurface {
                 visible: root.player && root.player.hasTrack
                 buttonSize: 36
                 iconSize: 20
-                isFavorite: {
-                    var _sync = SpotifyManager.likedTracks;
-                    return !!(root.player && (
-                        root.player.currentTrackRating === 1 ||
-                        SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)
-                    ));
+                readonly property bool isSpotifyTrack: {
+                    if (!root.player || !root.player.hasTrack) return false;
+                    if (root.player.isSpotifyTrack) return true;
+                    if (root.player.isOnline) return true;
+                    var fp = root.player.currentFilePath || "";
+                    return fp.indexOf("spotify:") === 0 || fp.indexOf("online:") === 0 || fp.indexOf("http://") === 0 || fp.indexOf("https://") === 0;
                 }
-                activeColor: Theme.primary
+                isFavorite: {
+                    if (isSpotifyTrack) {
+                        var _sync = SpotifyManager.likedTracks;
+                        return typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
+                    }
+                    return !!(root.player && root.player.currentTrackRating === 1);
+                }
+                activeColor: isSpotifyTrack ? Theme.spotifyGreen : Theme.primary
                 onClicked: {
                     if (!root.player) return;
-                    var wasLiked = (root.player.currentTrackRating === 1) ||
-                                   SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
-                    root.player.setRating(wasLiked ? 0 : 1);
-                    SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+                    if (isSpotifyTrack) {
+                        SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+                    } else {
+                        var wasLiked = (root.player.currentTrackRating === 1);
+                        root.player.setRating(wasLiked ? 0 : 1);
+                    }
                 }
             }
         }

@@ -2067,6 +2067,7 @@ void SpotifyManager::playPlaylistTrack(int spotifyTrackIndex, AudioPlayer *playe
             item[QStringLiteral("filePath")] = QStringLiteral("online:") + artist + QStringLiteral(" - ") + title;
             item[QStringLiteral("isOnline")] = true;
         }
+        item[QStringLiteral("isSpotify")] = true;
         queueList.append(item);
     }
 
@@ -2121,6 +2122,7 @@ void SpotifyManager::playAllPlaylistTracks(AudioPlayer *player, bool shuffle)
             item[QStringLiteral("filePath")] = QStringLiteral("online:") + artist + QStringLiteral(" - ") + title;
             item[QStringLiteral("isOnline")] = true;
         }
+        item[QStringLiteral("isSpotify")] = true;
         queueList.append(item);
     }
 
@@ -2171,6 +2173,7 @@ void SpotifyManager::playSearchResultTrack(int searchTrackIndex, AudioPlayer *pl
             item[QStringLiteral("filePath")] = QStringLiteral("online:") + artist + QStringLiteral(" - ") + title;
             item[QStringLiteral("isOnline")] = true;
         }
+        item[QStringLiteral("isSpotify")] = true;
         queueList.append(item);
     }
 
@@ -2270,9 +2273,7 @@ void SpotifyManager::streamOnlineTrack(const QString &artist,
     if (!localPath.isEmpty() && QFile::exists(localPath)) {
         cancelOngoingStreamResolve();
         player->playTrack(localPath);
-        if (isSpotifyTrackLiked(QString(), artist, title)) {
-            player->setRating(1);
-        }
+        player->setIsSpotifyTrack(true);
         return;
     }
 
@@ -2283,9 +2284,6 @@ void SpotifyManager::streamOnlineTrack(const QString &artist,
         cancelOngoingStreamResolve();
         const QString cachedUrl = m_resolvedStreamUrls.value(key);
         player->playStream(QUrl(cachedUrl), artist, title, album, coverUrl, durationMs);
-        if (isSpotifyTrackLiked(QString(), artist, title)) {
-            player->setRating(1);
-        }
         return;
     }
 
@@ -2361,9 +2359,6 @@ void SpotifyManager::streamOnlineTrack(const QString &artist,
         if (!streamUrl.isEmpty()) {
             m_resolvedStreamUrls[key] = streamUrl;
             player->playStream(QUrl(streamUrl), artist, title, album, coverUrl, resolvedDuration);
-            if (isSpotifyTrackLiked(QString(), artist, title)) {
-                player->setRating(1);
-            }
             setStatus(tr("Сейчас играет (онлайн): %1 — %2").arg(artist, title));
         } else {
             setStatus(tr("Поток не найден в сети"));
@@ -2681,6 +2676,7 @@ void SpotifyManager::playAllLikedTracks(AudioPlayer *player, bool shuffle)
             item[QStringLiteral("filePath")] = QStringLiteral("online:") + artist + QStringLiteral(" - ") + title;
             item[QStringLiteral("isOnline")] = true;
         }
+        item[QStringLiteral("isSpotify")] = true;
         queueList.append(item);
     }
 
@@ -2734,6 +2730,7 @@ void SpotifyManager::playLikedTrack(int index, AudioPlayer *player)
             item[QStringLiteral("filePath")] = QStringLiteral("online:") + artist + QStringLiteral(" - ") + title;
             item[QStringLiteral("isOnline")] = true;
         }
+        item[QStringLiteral("isSpotify")] = true;
         queueList.append(item);
     }
 

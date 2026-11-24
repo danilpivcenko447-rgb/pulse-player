@@ -49,6 +49,7 @@ class AudioPlayer : public QObject
     Q_PROPERTY(int repeatMode READ repeatMode WRITE setRepeatMode NOTIFY repeatModeChanged)
     Q_PROPERTY(QString currentFilePath READ currentFilePath NOTIFY currentFilePathChanged)
     Q_PROPERTY(bool isOnline READ isOnline NOTIFY currentFilePathChanged)
+    Q_PROPERTY(bool isSpotifyTrack READ isSpotifyTrack NOTIFY isSpotifyTrackChanged)
     Q_PROPERTY(int queueIndex READ queueIndex NOTIFY queueIndexChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueCountChanged)
     Q_PROPERTY(QVariantList queueTracks READ queueTracks NOTIFY queueTracksChanged)
@@ -124,6 +125,8 @@ public:
     PlaybackQueue* playbackQueue();
     QString currentFilePath() const;
     bool isOnline() const;
+    bool isSpotifyTrack() const { return m_isSpotifyTrack; }
+    void setIsSpotifyTrack(bool spotify);
     int queueIndex() const;
     int queueCount() const;
     QVariantList queueTracks() const;
@@ -271,6 +274,7 @@ signals:
     void shuffleChanged();
     void repeatModeChanged();
     void currentFilePathChanged();
+    void isSpotifyTrackChanged();
     void queueIndexChanged();
     void queueCountChanged();
     void queueTracksChanged();
@@ -431,6 +435,7 @@ private:
 
     // Настройки окна
     bool m_closeToTray{true};
+    bool m_isSpotifyTrack{false};
 
     // Устройства вывода звука
     void updateAudioDevicesList();

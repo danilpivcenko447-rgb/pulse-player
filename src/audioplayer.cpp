@@ -178,6 +178,9 @@ AudioPlayer::AudioPlayer(QObject *parent)
             || filePath.startsWith(QLatin1String("http://"), Qt::CaseInsensitive)
             || filePath.startsWith(QLatin1String("https://"), Qt::CaseInsensitive);
 
+        const bool isSpotify = item.value(QStringLiteral("isSpotify")).toBool() || isOnline;
+        setIsSpotifyTrack(isSpotify);
+
         if (isOnline) {
             const QString artist = item.value(QStringLiteral("artist")).toString();
             const QString title = item.value(QStringLiteral("title")).toString();
@@ -334,6 +337,14 @@ bool AudioPlayer::isOnline() const
            m_currentFilePath.startsWith(QLatin1String("https://"), Qt::CaseInsensitive);
 }
 
+void AudioPlayer::setIsSpotifyTrack(bool spotify)
+{
+    if (m_isSpotifyTrack != spotify) {
+        m_isSpotifyTrack = spotify;
+        emit isSpotifyTrackChanged();
+    }
+}
+
 int AudioPlayer::queueIndex() const
 {
     return m_playbackQueue.displayIndex();
@@ -461,6 +472,7 @@ void AudioPlayer::openFile(const QUrl &fileUrl)
     }
 
     const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+    setIsSpotifyTrack(false);
     loadTrack(localPath, 0, true);
 }
 
@@ -793,6 +805,7 @@ void AudioPlayer::playStream(const QUrl &streamUrl,
     // Завершаем текущую сессию прослушивания и отменяем кроссфейд
     flushCurrentPlaySession(true);
     cancelCrossfade();
+    setIsSpotifyTrack(true);
 
     m_currentFilePath = streamUrl.toString();
     m_currentTrackId = 0;
@@ -862,6 +875,7 @@ void AudioPlayer::prepareForOnlineTrack(const QString &artist,
         m_player->pause();
     }
     cancelCrossfade();
+    setIsSpotifyTrack(true);
 
     m_currentFilePath = QStringLiteral("online:") + artist + QStringLiteral(" - ") + title;
     m_currentTrackId = 0;

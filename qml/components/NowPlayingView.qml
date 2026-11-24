@@ -325,21 +325,30 @@ Item {
         }
 
         MenuItem {
-            text: {
-                var _ref = SpotifyManager.likedTracks;
-                var isFav = !!(root.player && (root.player.currentTrackRating === 1 || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)));
-                return isFav ? qsTr("Удалить из избранного") : qsTr("Добавить в избранное");
+            readonly property bool isSpotifyTrack: {
+                if (!root.player || !root.player.hasTrack) return false;
+                if (root.player.isSpotifyTrack) return true;
+                if (root.player.isOnline) return true;
+                var fp = root.player.currentFilePath || "";
+                return fp.indexOf("spotify:") === 0 || fp.indexOf("online:") === 0 || fp.indexOf("http://") === 0 || fp.indexOf("https://") === 0;
             }
-            icon.source: {
-                var _ref = SpotifyManager.likedTracks;
-                var isFav = !!(root.player && (root.player.currentTrackRating === 1 || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)));
-                return isFav ? "qrc:/qt/qml/MusicPlayer/resources/icons/favorite.svg" : "qrc:/qt/qml/MusicPlayer/resources/icons/favorite_border.svg";
+            readonly property bool isFav: {
+                if (isSpotifyTrack) {
+                    var _ref = SpotifyManager.likedTracks;
+                    return typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
+                }
+                return !!(root.player && root.player.currentTrackRating === 1);
             }
+            text: isFav ? qsTr("Удалить из избранного") : qsTr("Добавить в избранное")
+            icon.source: isFav ? "qrc:/qt/qml/MusicPlayer/resources/icons/favorite.svg" : "qrc:/qt/qml/MusicPlayer/resources/icons/favorite_border.svg"
             onTriggered: {
                 if (!root.player || !root.player.hasTrack) return;
-                var wasLiked = (root.player.currentTrackRating === 1) || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
-                root.player.setRating(wasLiked ? 0 : 1);
-                SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+                if (isSpotifyTrack) {
+                    SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+                } else {
+                    var wasFav = (root.player.currentTrackRating === 1);
+                    root.player.setRating(wasFav ? 0 : 1);
+                }
             }
         }
 
@@ -1473,17 +1482,19 @@ Item {
                     implicitWidth: 42
                     implicitHeight: 42
 
-                    readonly property bool liked: {
-                        var _sync = SpotifyManager.likedTracks;
-                        return !!(root.player && root.player.hasTrack
-                                  && (root.player.currentTrackRating === 1 || SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle)));
-                    }
                     readonly property bool isSpotifyTrack: {
                         if (!root.player || !root.player.hasTrack) return false;
+                        if (root.player.isSpotifyTrack) return true;
                         if (root.player.isOnline) return true;
                         var fp = root.player.currentFilePath || "";
-                        if (fp.indexOf("spotify:") === 0 || fp.indexOf("online:") === 0 || fp.indexOf("http://") === 0 || fp.indexOf("https://") === 0) return true;
-                        return typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
+                        return fp.indexOf("spotify:") === 0 || fp.indexOf("online:") === 0 || fp.indexOf("http://") === 0 || fp.indexOf("https://") === 0;
+                    }
+                    readonly property bool liked: {
+                        if (isSpotifyTrack) {
+                            var _sync = SpotifyManager.likedTracks;
+                            return typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.isSpotifyTrackLiked("", root.player.artist, root.player.trackTitle);
+                        }
+                        return !!(root.player && root.player.hasTrack && root.player.currentTrackRating === 1);
                     }
                     property bool _lastLiked: liked
 
@@ -1560,9 +1571,12 @@ Item {
 
                         onClicked: {
                             if (root.player && root.player.hasTrack) {
-                                var wasLiked = transportLikeContainer.liked;
-                                root.player.setRating(wasLiked ? 0 : 1);
-                                SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+                                if (transportLikeContainer.isSpotifyTrack) {
+                                    SpotifyManager.toggleSpotifyTrackLiked("", root.player.artist, root.player.trackTitle, root.player.album, root.player.coverArtUrl, root.player.duration);
+                                } else {
+                                    var wasLiked = (root.player.currentTrackRating === 1);
+                                    root.player.setRating(wasLiked ? 0 : 1);
+                                }
                             }
                         }
                     }

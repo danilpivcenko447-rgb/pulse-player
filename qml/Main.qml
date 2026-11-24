@@ -3518,19 +3518,19 @@ ApplicationWindow {
                         color: "transparent"
                         radius: 19
                     }
-                    property bool isFavorite: {
-                        var _sync = SpotifyManager.likedTracks;
-                        return !!(player && (
-                            player.currentTrackRating === 1 ||
-                            SpotifyManager.isSpotifyTrackLiked("", player.artist, player.trackTitle)
-                        ));
-                    }
-                    property bool isSpotifyTrack: {
+                    readonly property bool isSpotifyTrack: {
                         if (!player || !player.hasTrack) return false;
+                        if (player.isSpotifyTrack) return true;
                         if (player.isOnline) return true;
                         var fp = player.currentFilePath || "";
-                        if (fp.indexOf("spotify:") === 0 || fp.indexOf("online:") === 0 || fp.indexOf("http://") === 0 || fp.indexOf("https://") === 0) return true;
-                        return typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.isSpotifyTrackLiked("", player.artist, player.trackTitle);
+                        return fp.indexOf("spotify:") === 0 || fp.indexOf("online:") === 0 || fp.indexOf("http://") === 0 || fp.indexOf("https://") === 0;
+                    }
+                    property bool isFavorite: {
+                        if (isSpotifyTrack) {
+                            var _sync = SpotifyManager.likedTracks;
+                            return typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.isSpotifyTrackLiked("", player.artist, player.trackTitle);
+                        }
+                        return !!(player && player.currentTrackRating === 1);
                     }
                     contentItem: Item {
                         Icon {
@@ -3544,10 +3544,12 @@ ApplicationWindow {
                     Behavior on scale { NumberAnimation { duration: Theme.animFast } }
                     onClicked: {
                         if (!player) return;
-                        var wasLiked = (player.currentTrackRating === 1) ||
-                                       SpotifyManager.isSpotifyTrackLiked("", player.artist, player.trackTitle);
-                        player.setRating(wasLiked ? 0 : 1);
-                        SpotifyManager.toggleSpotifyTrackLiked("", player.artist, player.trackTitle, player.album, player.coverArtUrl, player.duration);
+                        if (isSpotifyTrack) {
+                            SpotifyManager.toggleSpotifyTrackLiked("", player.artist, player.trackTitle, player.album, player.coverArtUrl, player.duration);
+                        } else {
+                            var wasLiked = (player.currentTrackRating === 1);
+                            player.setRating(wasLiked ? 0 : 1);
+                        }
                     }
                 }
 
