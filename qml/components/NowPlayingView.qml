@@ -131,19 +131,23 @@ Item {
     }
 
     // ================== ЖИВОЙ АНИМИРОВАННЫЙ MESH GRADIENT ФОН (BITCHORD / APPLE MUSIC) ==================
-    Rectangle {
+    Item {
+        id: npBackdrop
         anchors.fill: parent
-        color: Theme.background
-        opacity: root.transitionProgress
-        z: -2
-    }
-
-    MeshGradientBackdrop {
-        anchors.fill: parent
-        player: root.player
-        active: root.isOpen || root.transitionProgress > 0.01
-        opacity: root.transitionProgress
         z: -1
+
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.background
+            opacity: root.transitionProgress
+        }
+
+        MeshGradientBackdrop {
+            anchors.fill: parent
+            player: root.player
+            active: root.isOpen || root.transitionProgress > 0.01
+            opacity: root.transitionProgress
+        }
     }
 
     function openActionsMenu(btn) {
@@ -1681,20 +1685,22 @@ Item {
                 }
             }
 
-            // ПЛАВАЮЩИЙ ДОК НАВИГАЦИИ (LIQUID GLASS FLOATING DOCK — В ЕДИНОМ СТИЛЕ С БОКОВЫМ МЕНЮ)
-            GlassSurface {
+            // ПЛАВАЮЩИЙ ДОК НАВИГАЦИИ (LIQUID GLASS FLOATING DOCK — В ЕДИНОМ СТИЛЕ С ГЛАВНЫМ ТАБ-БАРОМ)
+            GlassPanel {
                 id: pillDockSurface
                 Layout.alignment: Qt.AlignHCenter
-                implicitWidth: pillDockRow.implicitWidth + 16
-                implicitHeight: 46
-                width: implicitWidth
-                height: 46
-                radius: Theme.radiusPill
-                surfaceColor: Theme.surfaceContainerLow
-                dynamicTint: "transparent"
-                border.width: 1
-                border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(0, 0, 0, 0.10)
-                clip: true
+                backdrop: npBackdrop
+                width: pillDockRow.implicitWidth + 24
+                height: 56
+                cornerRadius: height / 2
+
+                blurMax: 48
+                blurAmount: 1.0
+                saturationBoost: 0.60
+                brightnessBoost: 0.0
+                tint: Qt.rgba(20/255, 22/255, 28/255, 0.45)
+                edgeColor: Qt.rgba(1, 1, 1, 0.22)
+                highlightColor: Qt.rgba(1, 1, 1, 0.25)
 
                 readonly property int activeDockIndex: {
                     if (root.queueOpen) return 2;
@@ -1703,50 +1709,25 @@ Item {
                     return 0; // Текст песни
                 }
 
-                // Скользящая жидкостекольная капсула активного пункта (BitChord / Apple Liquid Glass style)
+                // Полупрозрачная акцентная капсула под активным пунктом (нейтральное жидкое стекло)
                 Rectangle {
                     id: slidingDockPill
                     z: 0
-                    width: 58
-                    height: 38
-                    radius: Theme.radiusPill
+                    width: 54
+                    height: 42
+                    radius: height / 2
                     anchors.verticalCenter: parent.verticalCenter
-                    property real targetX: 8
+                    color: Qt.rgba(1, 1, 1, 0.18)
+                    border.color: Qt.rgba(1, 1, 1, 0.32)
+                    border.width: 1
+                    visible: pillDockSurface.activeDockIndex >= 0
 
+                    property real targetX: 12
                     x: targetX
                     Behavior on x {
                         NumberAnimation {
-                            duration: Theme.duration(280)
-                            easing.type: Easing.OutBack
-                            easing.overshoot: 1.15
-                        }
-                    }
-
-                    // Чистое нейтральное жидкое стекло: прозрачная капсула без привязки к цвету трека
-                    color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.65)
-                    border.width: 1
-                    border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.24) : Qt.rgba(255, 255, 255, 0.85)
-
-                    // Внутренний ободок рассеянного света
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 1
-                        radius: Math.max(0, parent.radius - 1)
-                        color: "transparent"
-                        border.width: 1
-                        border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.16) : Qt.rgba(255, 255, 255, 0.45)
-                    }
-
-                    // Верхний стеклянный блик (Gloss) по плавному контуру капсулы
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 1
-                        radius: Math.max(0, parent.radius - 1)
-                        color: "transparent"
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Qt.rgba(255, 255, 255, Theme.isDark ? 0.32 : 0.60) }
-                            GradientStop { position: 0.45; color: "transparent" }
-                            GradientStop { position: 1.0; color: "transparent" }
+                            duration: Theme.duration(260)
+                            easing.type: Easing.OutCubic
                         }
                     }
                 }
@@ -1777,8 +1758,8 @@ Item {
                     // 1. Кнопка «Текст песни»
                     Button {
                         id: lyricsPillBtn
-                        implicitWidth: 58
-                        implicitHeight: 38
+                        implicitWidth: 54
+                        implicitHeight: 42
                         padding: 0
                         scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
@@ -1791,15 +1772,15 @@ Item {
                                 anchors.centerIn: parent
                                 name: lyricsPillBtn.isInstrumental ? "music_note" : "lyrics"
                                 size: 20
-                                color: lyricsPillBtn.isActive ? Theme.textPrimary : (lyricsPillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                color: lyricsPillBtn.isActive ? "#FFFFFF" : (lyricsPillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 
                         background: Rectangle {
-                            radius: Theme.radiusPill
+                            radius: height / 2
                             color: (lyricsPillBtn.hovered && !lyricsPillBtn.isActive)
-                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
+                                ? Qt.rgba(1, 1, 1, 0.10)
                                 : "transparent"
                             border.width: 0
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -1822,8 +1803,8 @@ Item {
                     // 2. Кнопка «Винил на весь экран»
                     Button {
                         id: vinylPillBtn
-                        implicitWidth: 58
-                        implicitHeight: 38
+                        implicitWidth: 54
+                        implicitHeight: 42
                         padding: 0
                         scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
@@ -1835,15 +1816,15 @@ Item {
                                 anchors.centerIn: parent
                                 name: "album"
                                 size: 20
-                                color: vinylPillBtn.isActive ? Theme.textPrimary : (vinylPillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                color: vinylPillBtn.isActive ? "#FFFFFF" : (vinylPillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 
                         background: Rectangle {
-                            radius: Theme.radiusPill
+                            radius: height / 2
                             color: (vinylPillBtn.hovered && !vinylPillBtn.isActive)
-                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
+                                ? Qt.rgba(1, 1, 1, 0.10)
                                 : "transparent"
                             border.width: 0
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -1856,8 +1837,8 @@ Item {
                     // 3. Кнопка «Очередь воспроизведения»
                     Button {
                         id: queuePillBtn
-                        implicitWidth: 58
-                        implicitHeight: 38
+                        implicitWidth: 54
+                        implicitHeight: 42
                         padding: 0
                         scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
@@ -1869,15 +1850,15 @@ Item {
                                 anchors.centerIn: parent
                                 name: "queue"
                                 size: 20
-                                color: queuePillBtn.isActive ? Theme.textPrimary : (queuePillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                color: queuePillBtn.isActive ? "#FFFFFF" : (queuePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 
                         background: Rectangle {
-                            radius: Theme.radiusPill
+                            radius: height / 2
                             color: (queuePillBtn.hovered && !queuePillBtn.isActive)
-                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
+                                ? Qt.rgba(1, 1, 1, 0.10)
                                 : "transparent"
                             border.width: 0
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -1890,8 +1871,8 @@ Item {
                     // 4. Кнопка «Устройство вывода»
                     Button {
                         id: devicePillBtn
-                        implicitWidth: 58
-                        implicitHeight: 38
+                        implicitWidth: 54
+                        implicitHeight: 42
                         padding: 0
                         scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
@@ -1903,15 +1884,15 @@ Item {
                                 anchors.centerIn: parent
                                 name: "devices"
                                 size: 18
-                                color: devicePillBtn.isActive ? Theme.textPrimary : (devicePillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                color: devicePillBtn.isActive ? "#FFFFFF" : (devicePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 
                         background: Rectangle {
-                            radius: Theme.radiusPill
+                            radius: height / 2
                             color: (devicePillBtn.hovered && !devicePillBtn.isActive)
-                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
+                                ? Qt.rgba(1, 1, 1, 0.10)
                                 : "transparent"
                             border.width: 0
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -1924,8 +1905,8 @@ Item {
                     // 5. Кнопка «Профиль исполнителя»
                     Button {
                         id: profilePillBtn
-                        implicitWidth: 58
-                        implicitHeight: 38
+                        implicitWidth: 54
+                        implicitHeight: 42
                         padding: 0
                         scale: pressed ? 0.94 : (hovered ? 1.05 : 1.0)
                         Behavior on scale { NumberAnimation { duration: Theme.animFast } }
@@ -1937,15 +1918,15 @@ Item {
                                 anchors.centerIn: parent
                                 name: "person"
                                 size: 18
-                                color: profilePillBtn.isActive ? Theme.textPrimary : (profilePillBtn.hovered ? Theme.textPrimary : Theme.textSecondary)
+                                color: profilePillBtn.isActive ? "#FFFFFF" : (profilePillBtn.hovered ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.65))
                                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             }
                         }
 
                         background: Rectangle {
-                            radius: Theme.radiusPill
+                            radius: height / 2
                             color: (profilePillBtn.hovered && !profilePillBtn.isActive)
-                                ? Theme.alpha(Theme.surfaceContainerHighest, 0.65)
+                                ? Qt.rgba(1, 1, 1, 0.10)
                                 : "transparent"
                             border.width: 0
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }

@@ -342,6 +342,10 @@ int main(int argc, char *argv[])
                                 }
                             }
                         }
+                    } else if (line == QLatin1String("NOWPLAYING") || line == QLatin1String("TOGGLE_NOWPLAYING")) {
+                        for (auto *obj : engine.rootObjects()) {
+                            QMetaObject::invokeMethod(obj, "toggleNowPlaying");
+                        }
                     }
                 }
                 client->write("ACK\n");

@@ -3407,6 +3407,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
+                Button {
+                    anchors.fill: parent
+                    background: null
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: qsTr("Открыть сейчас играет")
+                    onClicked: root.toggleNowPlaying()
+                }
+
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
