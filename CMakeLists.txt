@@ -202,6 +202,7 @@ qt_add_qml_module(MusicPlayer
         qml/components/ExpressiveSlider.qml
         qml/components/ExpressiveSwitch.qml
         qml/components/GlassSurface.qml
+        qml/components/GlassPanel.qml
         qml/components/AmbientBackdrop.qml
         qml/components/MeshGradientBackdrop.qml
         qml/components/AppearancePanel.qml
