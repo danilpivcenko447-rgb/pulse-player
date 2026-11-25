@@ -23,7 +23,67 @@ def sanitize_filename(name):
     clean = clean.strip('. ')
     return clean if clean else "track"
 
-def download_track(artist, title, output_dir, cover_url=None, album=None):
+def _has_alnum(text):
+    return any(ch.isalnum() for ch in (text or ""))
+
+def build_search_query(artist, title, album=None, count=5):
+    clean_title = (title or "").strip()
+    clean_artist = (artist or "").strip()
+    clean_album = (album or "").strip()
+    # Если название состоит только из спецсимволов (например "?") или очень короткое,
+    # добавляем альбом, чтобы YouTube не подменял его самым популярным хитом артиста
+    if (not _has_alnum(clean_title) or len(clean_title) <= 2) and clean_album:
+        return f"ytsearch{count}:{clean_artist} {clean_album} {clean_title} audio"
+    return f"ytsearch{count}:{clean_artist} - {clean_title} audio"
+
+def pick_best_entry(entries, artist, title, album=None, target_duration=0):
+    if not entries:
+        return None
+    title_l = (title or "").strip().lower()
+    album_l = (album or "").strip().lower()
+    is_symbol_title = not _has_alnum(title_l)
+    bad_words = ("cover", "karaoke", "slowed", "reverb", "8d", "nightcore", "instrumental")
+
+    best_entry = entries[0]
+    best_score = -1e9
+    for idx, entry in enumerate(entries):
+        if not entry:
+            continue
+        v_title = (entry.get("title") or "").lower()
+        v_album = (entry.get("album") or "").lower()
+        v_dur = entry.get("duration") or 0
+        score = 10.0 - idx * 1.5
+
+        if target_duration > 0 and v_dur > 0:
+            diff = abs(v_dur - target_duration)
+            if diff <= 5:
+                score += 40.0
+            elif diff <= 15:
+                score += 20.0
+            else:
+                score -= min(50.0, diff * 0.4)
+
+        if is_symbol_title:
+            if title_l and title_l in v_title:
+                score += 35.0
+            if album_l and (album_l in v_title or album_l in v_album):
+                score += 20.0
+        else:
+            if title_l and title_l in v_title:
+                score += 20.0
+            if album_l and (album_l in v_title or album_l in v_album):
+                score += 8.0
+
+        for bw in bad_words:
+            if bw in v_title and bw not in title_l:
+                score -= 25.0
+
+        if score > best_score:
+            best_score = score
+            best_entry = entry
+    return best_entry
+
+def download_track(artist, title, output_dir, cover_url=None, album=None, target_duration=0):
     import yt_dlp
 
     os.makedirs(output_dir, exist_ok=True)
@@ -46,7 +106,7 @@ def download_track(artist, title, output_dir, cover_url=None, album=None):
             print(f"RESULT:{json.dumps(res)}", flush=True)
             return True
 
-    search_query = f"ytsearch1:{artist} - {title} audio"
+    search_query = build_search_query(artist, title, album, count=5)
     print(f"STATUS:Поиск: {artist} - {title}...", flush=True)
 
     def ytdl_hook(d):
@@ -70,13 +130,22 @@ def download_track(artist, title, output_dir, cover_url=None, album=None):
     }
 
     try:
+        search_opts = {'noplaylist': True, 'quiet': True, 'no_warnings': True, 'extract_flat': True}
+        target_url = search_query
+        with yt_dlp.YoutubeDL(search_opts) as s_ydl:
+            s_info = s_ydl.extract_info(search_query, download=False)
+            if s_info and 'entries' in s_info and s_info['entries']:
+                best = pick_best_entry(s_info['entries'], artist, title, album, target_duration)
+                if best and (best.get('url') or best.get('webpage_url')):
+                    target_url = best.get('webpage_url') or best.get('url')
+
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(search_query, download=True)
-            if not info or 'entries' not in info or not info['entries']:
+            info = ydl.extract_info(target_url, download=True)
+            entry = info['entries'][0] if (info and 'entries' in info and info['entries']) else info
+            if not entry:
                 print("ERROR:Трек не найден в сети", file=sys.stderr, flush=True)
                 return False
 
-            entry = info['entries'][0]
             filename = ydl.prepare_filename(entry)
             if not os.path.exists(filename):
                 for ext in ['.m4a', '.mp3', '.webm', '.opus', '.ogg']:
@@ -128,10 +197,10 @@ def download_track(artist, title, output_dir, cover_url=None, album=None):
         print(f"ERROR:{str(e)}", file=sys.stderr, flush=True)
         return False
 
-def get_stream_url(artist, title):
+def get_stream_url(artist, title, album=None, target_duration=0):
     import time
     cache_path = os.path.join(os.path.expanduser("~"), ".pulse_stream_cache.json")
-    cache_key = f"{artist.strip().lower()} - {title.strip().lower()}"
+    cache_key = f"{artist.strip().lower()} - {title.strip().lower()} | {(album or '').strip().lower()}"
     cache = {}
     if os.path.exists(cache_path):
         try:
@@ -153,7 +222,7 @@ def get_stream_url(artist, title):
             cache = {}
 
     import yt_dlp
-    search_query = f"ytsearch1:{artist} - {title} audio"
+    search_query = build_search_query(artist, title, album, count=5)
     ydl_opts = {
         'format': 'bestaudio[ext=m4a]/bestaudio/best',
         'noplaylist': True,
@@ -169,7 +238,10 @@ def get_stream_url(artist, title):
                 print("ERROR:Трек не найден в сети", file=sys.stderr, flush=True)
                 return False
 
-            entry = info['entries'][0]
+            entry = pick_best_entry(info['entries'], artist, title, album, target_duration)
+            if not entry:
+                print("ERROR:Трек не найден в сети", file=sys.stderr, flush=True)
+                return False
             stream_url = entry.get('url')
             duration = entry.get('duration') or 0
             if not stream_url:
@@ -212,14 +284,15 @@ def main():
     parser.add_argument("--output-dir", default=None, help="Каталог для сохранения")
     parser.add_argument("--cover-url", default=None, help="URL обложки")
     parser.add_argument("--album", default=None, help="Название альбома или плейлиста")
+    parser.add_argument("--duration", type=int, default=0, help="Ожидаемая длительность трека в секундах")
     parser.add_argument("--get-url", action="store_true", help="Только получить URL потока для онлайн-прослушивания без скачивания")
 
     args = parser.parse_args()
     if args.get_url:
-        success = get_stream_url(args.artist, args.title)
+        success = get_stream_url(args.artist, args.title, args.album, args.duration)
     else:
         out_dir = args.output_dir or os.path.join(os.path.expanduser("~"), "Music", "Pulse")
-        success = download_track(args.artist, args.title, out_dir, args.cover_url, args.album)
+        success = download_track(args.artist, args.title, out_dir, args.cover_url, args.album, args.duration)
     sys.exit(0 if success else 1)
 
 if __name__ == "__main__":

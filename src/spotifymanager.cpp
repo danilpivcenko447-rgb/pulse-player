@@ -991,7 +991,13 @@ static QString normalizeForMatch(const QString &str)
     // Очистка от спецсимволов и пунктуации
     static const QRegularExpression rePunct(QStringLiteral("[^\\p{L}\\p{N}\\s]"));
     res.remove(rePunct);
-    return res.simplified();
+    const QString cleaned = res.simplified();
+    // Для треков, чьё название состоит только из символов (например "?" у Outkast),
+    // не обнуляем ключ поиска/сопоставления
+    if (cleaned.isEmpty() && !str.trimmed().isEmpty()) {
+        return str.trimmed().toLower();
+    }
+    return cleaned;
 }
 
 QString SpotifyManager::makeTrackKey(const QString &artist, const QString &title)
@@ -2386,6 +2392,12 @@ void SpotifyManager::streamOnlineTrack(const QString &artist,
          << QStringLiteral("--get-url")
          << QStringLiteral("--artist") << artist
          << QStringLiteral("--title") << title;
+    if (!album.isEmpty()) {
+        args << QStringLiteral("--album") << album;
+    }
+    if (durationMs > 0) {
+        args << QStringLiteral("--duration") << QString::number(qMax(1, durationMs / 1000));
+    }
 
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, [this, proc, artist, title, coverUrl, album, durationMs, player, key](int exitCode, QProcess::ExitStatus exitStatus) {

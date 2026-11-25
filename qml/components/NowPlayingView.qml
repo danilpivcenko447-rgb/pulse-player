@@ -1774,11 +1774,17 @@ Item {
 
                 blurMax: 48
                 blurAmount: 1.0
-                saturationBoost: 0.60
-                brightnessBoost: 0.12
-                tint: Qt.rgba(1, 1, 1, 0.10)
-                edgeColor: Qt.rgba(1, 1, 1, 0.22)
-                highlightColor: Qt.rgba(1, 1, 1, 0.25)
+                saturationBoost: 0.50
+                brightnessBoost: 0.04
+                tint: (root.player && root.player.hasTrack)
+                      ? Qt.tint(Theme.alpha(Theme.surfaceContainer, 0.56), Theme.alpha(Theme.primary, 0.20))
+                      : Qt.rgba(1, 1, 1, 0.10)
+                edgeColor: (root.player && root.player.hasTrack)
+                           ? Theme.alpha(Theme.primary, 0.36)
+                           : Qt.rgba(1, 1, 1, 0.22)
+                highlightColor: (root.player && root.player.hasTrack)
+                                ? Theme.alpha(Theme.primary, 0.30)
+                                : Qt.rgba(1, 1, 1, 0.25)
 
                 readonly property int activeDockIndex: {
                     if (root.queueOpen) return 2;
@@ -1788,14 +1794,18 @@ Item {
                     return 0; // Текст песни
                 }
 
-                // Полупрозрачная акцентная капсула под активным пунктом (нейтральное жидкое стекло — 1-в-1 как на главном таб-баре)
+                // Полупрозрачная акцентная капсула под активным пунктом (принимает цвет текущего трека)
                 Rectangle {
                     id: activeDockCapsule
                     y: 7
                     height: 42
                     radius: height / 2
-                    color: Qt.rgba(1, 1, 1, 0.18)
-                    border.color: Qt.rgba(1, 1, 1, 0.32)
+                    color: (root.player && root.player.hasTrack)
+                           ? Theme.alpha(Theme.primary, 0.28)
+                           : Qt.rgba(1, 1, 1, 0.18)
+                    border.color: (root.player && root.player.hasTrack)
+                                  ? Theme.alpha(Theme.primary, 0.62)
+                                  : Qt.rgba(1, 1, 1, 0.32)
                     border.width: 1
                     width: {
                         var availW = pillDockSurface.width - 32;
