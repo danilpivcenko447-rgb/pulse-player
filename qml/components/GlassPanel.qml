@@ -35,7 +35,7 @@ Item {
         visible: false
         live: true
         recursive: false
-        textureSize: Qt.size(Math.max(64, Math.round(root.width * 0.5)), Math.max(32, Math.round(root.height * 0.5)))
+        textureSize: Qt.size(Math.max(48, Math.round(root.width * 0.35)), Math.max(24, Math.round(root.height * 0.35)))
     }
 
     // sourceRect пересчитывается только при изменении геометрии, а не каждый кадр

@@ -3348,11 +3348,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 9 ? 1.0 : 0.0
                         enabled: root.currentSection === 9
-                        transform: Translate {
-                            x: root.currentSection === 9 ? 0 : (root.sectionOrder(9) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                         onOpenDailyPlaylist: root.goToSection(7)
                         onOpenTracks: root.goToSection(0)
                         onOpenFavorites: root.goToSection(8)
@@ -3383,11 +3379,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 0 ? 1.0 : 0.0
                         enabled: root.currentSection === 0
-                        transform: Translate {
-                            x: root.currentSection === 0 ? 0 : (root.sectionOrder(0) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                     }
 
                     FavoritesPage {
@@ -3399,11 +3391,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 8 ? 1.0 : 0.0
                         enabled: root.currentSection === 8
-                        transform: Translate {
-                            x: root.currentSection === 8 ? 0 : (root.sectionOrder(8) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                     }
 
                     DailyPlaylistPage {
@@ -3417,11 +3405,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 7 ? 1.0 : 0.0
                         enabled: root.currentSection === 7
-                        transform: Translate {
-                            x: root.currentSection === 7 ? 0 : (root.sectionOrder(7) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                     }
 
                     PlaylistsPage {
@@ -3442,11 +3426,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 10 ? 1.0 : 0.0
                         enabled: root.currentSection === 10
-                        transform: Translate {
-                            x: root.currentSection === 10 ? 0 : (root.sectionOrder(10) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                         onOpacityChanged: {
                             if (opacity <= 0.01 && root.currentSection !== 10 && selectedPlaylistId !== -1) {
                                 resetSelectionDirect();
@@ -3471,11 +3451,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 1 ? 1.0 : 0.0
                         enabled: root.currentSection === 1
-                        transform: Translate {
-                            x: root.currentSection === 1 ? 0 : (root.sectionOrder(1) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                         onOpacityChanged: {
                             if (opacity <= 0.01 && root.currentSection !== 1 && selectedAlbumId !== -1) {
                                 resetSelectionDirect();
@@ -3522,11 +3498,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 2 ? 1.0 : 0.0
                         enabled: root.currentSection === 2
-                        transform: Translate {
-                            x: root.currentSection === 2 ? 0 : (root.sectionOrder(2) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                         onOpacityChanged: {
                             if (opacity <= 0.01 && root.currentSection !== 2 && selectedArtistId !== -1) {
                                 resetSelectionDirect();
@@ -3542,11 +3514,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 3 ? 1.0 : 0.0
                         enabled: root.currentSection === 3
-                        transform: Translate {
-                            x: root.currentSection === 3 ? 0 : (root.sectionOrder(3) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                     }
 
                     LyricsPage {
@@ -3563,11 +3531,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 4 ? 1.0 : 0.0
                         enabled: root.currentSection === 4
-                        transform: Translate {
-                            x: root.currentSection === 4 ? 0 : (root.sectionOrder(4) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                     }
 
                     StatsPage {
@@ -3579,10 +3543,6 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 5 ? 1.0 : 0.0
                         enabled: root.currentSection === 5
-                        transform: Translate {
-                            x: root.currentSection === 5 ? 0 : (root.sectionOrder(5) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
                         Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                         onOpenArtist: (id, data) => root.openArtist(id, data)
                         onOpenWrappedRequested: root.openPulseWrapped()
@@ -3635,11 +3595,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 6 ? 1.0 : 0.0
                         enabled: root.currentSection === 6
-                        transform: Translate {
-                            x: root.currentSection === 6 ? 0 : (root.sectionOrder(6) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                     }
 
                     SpotifyPage {
@@ -3663,11 +3619,7 @@ ApplicationWindow {
                         visible: opacity > 0.01
                         opacity: root.currentSection === 11 ? 1.0 : 0.0
                         enabled: root.currentSection === 11
-                        transform: Translate {
-                            x: root.currentSection === 11 ? 0 : (root.sectionOrder(11) > root.sectionOrder(root.currentSection) ? 36 : -36)
-                            Behavior on x { NumberAnimation { duration: Theme.duration(280); easing.type: Easing.OutCubic } }
-                        }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                     }
                 }
             }

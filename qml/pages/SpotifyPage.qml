@@ -159,7 +159,7 @@ Item {
         anchors.leftMargin: Theme.pagePadding
         anchors.rightMargin: Theme.pagePadding
         anchors.topMargin: 24
-        anchors.bottomMargin: 16
+        anchors.bottomMargin: 0
         spacing: 12
 
         // ================== ШАПКА SPOTIFY (БЕЗ РАМКИ-ПЛАШКИ) ==================
@@ -1041,9 +1041,10 @@ Item {
                         Layout.fillHeight: true
                         clip: true
                         contentWidth: availableWidth
-                        bottomPadding: Theme.bottomScrollMargin
+                        contentHeight: searchResultsCol.implicitHeight + Theme.bottomScrollMargin
 
                         ColumnLayout {
+                            id: searchResultsCol
                             width: parent.width
                             spacing: 16
 
@@ -1792,10 +1793,11 @@ Item {
                     Layout.fillHeight: true
                     clip: true
                     contentWidth: availableWidth
-                    bottomPadding: Theme.bottomScrollMargin
+                    contentHeight: recCol.implicitHeight + Theme.bottomScrollMargin
                     visible: !SpotifyManager.isLoadingRecommendations
 
                     ColumnLayout {
+                        id: recCol
                         width: parent.width
                         spacing: 20
 
@@ -2328,9 +2330,10 @@ Item {
                 Layout.fillHeight: true
                 clip: true
                 contentWidth: availableWidth
-                bottomPadding: Theme.bottomScrollMargin
+                contentHeight: accountCol.implicitHeight + Theme.bottomScrollMargin
 
                 ColumnLayout {
+                    id: accountCol
                     width: Math.min(parent.width - 32, 700)
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 16
