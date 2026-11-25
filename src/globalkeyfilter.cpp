@@ -25,7 +25,7 @@ GlobalKeyFilter::~GlobalKeyFilter()
 void GlobalKeyFilter::triggerBack()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (now - m_lastBackTime < 250) return;
+    if (now - m_lastBackTime < 150) return;
     m_lastBackTime = now;
     qInfo() << "GlobalKeyFilter: triggerBack()";
     emit navigateBackRequested();
@@ -34,7 +34,7 @@ void GlobalKeyFilter::triggerBack()
 void GlobalKeyFilter::triggerForward()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (now - m_lastForwardTime < 250) return;
+    if (now - m_lastForwardTime < 150) return;
     m_lastForwardTime = now;
     qInfo() << "GlobalKeyFilter: triggerForward()";
     emit navigateForwardRequested();
@@ -45,7 +45,7 @@ bool GlobalKeyFilter::nativeEventFilter(const QByteArray &eventType, void *messa
 #ifdef Q_OS_WIN
     if (eventType == "windows_generic_MSG" || eventType == "windows_dispatcher_MSG") {
         MSG *msg = static_cast<MSG*>(message);
-        if (msg->message == WM_XBUTTONUP || msg->message == WM_NCXBUTTONUP) {
+        if (msg->message == WM_XBUTTONDOWN || msg->message == WM_NCXBUTTONDOWN) {
             WORD btn = HIWORD(msg->wParam);
             if (btn == XBUTTON1) {
                 triggerBack();
@@ -56,6 +56,10 @@ bool GlobalKeyFilter::nativeEventFilter(const QByteArray &eventType, void *messa
                 if (result) *result = 1;
                 return true;
             }
+        } else if (msg->message == WM_XBUTTONUP || msg->message == WM_NCXBUTTONUP) {
+            // Поглощаем отпускание кнопки для исключения дублирования
+            if (result) *result = 1;
+            return true;
         } else if (msg->message == WM_APPCOMMAND) {
             WORD cmd = GET_APPCOMMAND_LPARAM(msg->lParam);
             if (cmd == APPCOMMAND_BROWSER_BACKWARD) {
@@ -77,7 +81,8 @@ bool GlobalKeyFilter::nativeEventFilter(const QByteArray &eventType, void *messa
 bool GlobalKeyFilter::eventFilter(QObject *watched, QEvent *event)
 {
     // 1. Боковые кнопки мыши (XButton1 / XButton2 / Qt::BackButton / Qt::ForwardButton)
-    if (event->type() == QEvent::MouseButtonRelease) {
+    // Реагируем строго на MouseButtonPress, а MouseButtonRelease поглощаем
+    if (event->type() == QEvent::MouseButtonPress) {
         auto *mouseEvent = static_cast<QMouseEvent*>(event);
         const auto btn = mouseEvent->button();
         if (btn == Qt::BackButton || btn == Qt::ExtraButton1) {
@@ -86,6 +91,13 @@ bool GlobalKeyFilter::eventFilter(QObject *watched, QEvent *event)
             return true;
         } else if (btn == Qt::ForwardButton || btn == Qt::ExtraButton2) {
             triggerForward();
+            mouseEvent->accept();
+            return true;
+        }
+    } else if (event->type() == QEvent::MouseButtonRelease) {
+        auto *mouseEvent = static_cast<QMouseEvent*>(event);
+        const auto btn = mouseEvent->button();
+        if (btn == Qt::BackButton || btn == Qt::ExtraButton1 || btn == Qt::ForwardButton || btn == Qt::ExtraButton2) {
             mouseEvent->accept();
             return true;
         }

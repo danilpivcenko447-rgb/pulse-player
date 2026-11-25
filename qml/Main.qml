@@ -140,27 +140,14 @@ ApplicationWindow {
         onActivated: root.toggleNowPlaying()
     }
 
-    // Перехват боковых кнопок мыши (BackButton / ForwardButton) на уровне окна
-    TapHandler {
-        acceptedButtons: Qt.BackButton | Qt.ForwardButton
-        gesturePolicy: TapHandler.DragThreshold
-        onTapped: (eventPoint, button) => {
-            if (button === Qt.BackButton) {
-                root.navigateBack();
-            } else if (button === Qt.ForwardButton) {
-                root.navigateForward();
-            }
-        }
-    }
-
     // Клавиатурные сокращения для навигации по истории
     Shortcut {
         sequences: [StandardKey.Back, "Alt+Left"]
-        onActivated: root.navigateBack()
+        onActivated: root.handleBack()
     }
     Shortcut {
         sequences: [StandardKey.Forward, "Alt+Right"]
-        onActivated: root.navigateForward()
+        onActivated: root.handleForward()
     }
 
     // Связка с C++ GlobalKeyFilter для 100% перехвата Ctrl+K на любой раскладке клавиатуры,
@@ -171,10 +158,10 @@ ApplicationWindow {
             root.toggleNowPlaying();
         }
         function onNavigateBackRequested() {
-            root.navigateBack();
+            root.handleBack();
         }
         function onNavigateForwardRequested() {
-            root.navigateForward();
+            root.handleForward();
         }
         function onSpotlightRequested() {
             root.openSpotlight();
@@ -223,139 +210,276 @@ ApplicationWindow {
 
     // 0: Треки, 1: Альбомы, 2: Исполнители, 3: Папки
     property int currentSection: 9
-    onCurrentSectionChanged: Qt.callLater(root.recordNavState)
 
-    Shortcut { sequence: "Ctrl+1"; onActivated: root.currentSection = 9 }
-    Shortcut { sequence: "Ctrl+2"; onActivated: root.currentSection = 0 }
-    Shortcut { sequence: "Ctrl+3"; onActivated: root.currentSection = 1 }
-    Shortcut { sequence: "Ctrl+4"; onActivated: root.currentSection = 2 }
-    Shortcut { sequence: "Ctrl+5"; onActivated: root.currentSection = 8 }
-    Shortcut { sequence: "Ctrl+6"; onActivated: root.currentSection = 10 }
-    Shortcut { sequence: "Ctrl+7"; onActivated: root.currentSection = 11 }
-    Shortcut { sequence: "Ctrl+8"; onActivated: root.currentSection = 6 }
+    Shortcut { sequence: "Ctrl+1"; onActivated: root.goToSection(9) }
+    Shortcut { sequence: "Ctrl+2"; onActivated: root.goToSection(0) }
+    Shortcut { sequence: "Ctrl+3"; onActivated: root.goToSection(1) }
+    Shortcut { sequence: "Ctrl+4"; onActivated: root.goToSection(2) }
+    Shortcut { sequence: "Ctrl+5"; onActivated: root.goToSection(8) }
+    Shortcut { sequence: "Ctrl+6"; onActivated: root.goToSection(10) }
+    Shortcut { sequence: "Ctrl+7"; onActivated: root.goToSection(11) }
+    Shortcut { sequence: "Ctrl+8"; onActivated: root.goToSection(6) }
 
-    // История навигации для поддержки кнопок Назад / Вперёд (включая боковые кнопки мыши)
-    property var navHistory: []
-    property int navHistoryIndex: -1
-    property bool isNavigatingHistory: false
-
-    function currentNavState() {
-        return {
-            section: root.currentSection,
-            nowPlaying: root.nowPlayingOpen,
-            playlistId: (typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) ? playlistsPage.selectedPlaylistId : -1,
-            playlistData: (typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) ? playlistsPage.selectedPlaylistData : null,
-            albumId: (albumsPage && albumsPage.selectedAlbumId !== -1) ? albumsPage.selectedAlbumId : -1,
-            albumData: (albumsPage && albumsPage.selectedAlbumId !== -1) ? albumsPage.selectedAlbumData : null,
-            returnSection: albumsPage ? albumsPage.returnSection : -1,
-            returnArtistId: albumsPage ? albumsPage.returnArtistId : -1,
-            returnArtistData: albumsPage ? albumsPage.returnArtistData : null,
-            artistId: (artistsPage && artistsPage.selectedArtistId !== -1) ? artistsPage.selectedArtistId : -1,
-            artistData: (artistsPage && artistsPage.selectedArtistData) ? artistsPage.selectedArtistData : null,
-            artistTab: artistsPage ? artistsPage.artistDetailTab : "albums",
-            smartFilter: trackModel ? trackModel.smartFilter : "all",
-            settingsCategory: (typeof settingsPage !== "undefined" && settingsPage) ? settingsPage.currentCategory : 0,
-            spotifyTab: (typeof spotifyPage !== "undefined" && spotifyPage) ? spotifyPage.activeTab : 0,
-            spotifyPreviewId: (typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.id) ? SpotifyManager.urlPlaylistInfo.id : "",
-            searchText: searchInput ? searchInput.text : ""
-        };
+    // ================== ЕДИНЫЙ СЕРВИС ИСТОРИИ НАВИГАЦИИ ==================
+    NavigationHistory {
+        id: navigationHistory
+        onApplyRequested: (targetItem) => root.applyNavState(targetItem)
     }
 
-    function recordNavState() {
-        if (root.isNavigatingHistory) return;
-        var st = root.currentNavState();
-        if (root.navHistory.length > 0 && root.navHistoryIndex >= 0 && root.navHistoryIndex < root.navHistory.length) {
-            var top = root.navHistory[root.navHistoryIndex];
-            if (top.section === st.section &&
-                top.nowPlaying === st.nowPlaying &&
-                top.playlistId === st.playlistId &&
-                top.albumId === st.albumId &&
-                top.artistId === st.artistId &&
-                top.artistTab === st.artistTab &&
-                top.smartFilter === st.smartFilter &&
-                top.settingsCategory === st.settingsCategory &&
-                top.spotifyTab === st.spotifyTab &&
-                top.spotifyPreviewId === st.spotifyPreviewId &&
-                top.searchText === st.searchText) {
-                return;
-            }
+    function sectionPageName(sec) {
+        switch (sec) {
+            case 9: return "home";
+            case 0: return "tracks";
+            case 1: return "albums";
+            case 2: return "artists";
+            case 8: return "favorites";
+            case 10: return "playlists";
+            case 11: return "spotify";
+            case 7: return "daily_playlist";
+            case 5: return "stats";
+            case 6: return "settings";
+            case 3: return "folders";
+            case 4: return "lyrics";
+            default: return "section_" + sec;
         }
-        var newHist = root.navHistory.slice(0, root.navHistoryIndex + 1);
-        newHist.push(st);
-        if (newHist.length > 60) newHist.shift();
-        root.navHistory = newHist;
-        root.navHistoryIndex = root.navHistory.length - 1;
     }
+
+    function getCurrentScrollY() {
+        switch (root.currentSection) {
+            case 9: return (typeof homePage !== "undefined" && homePage && homePage.homeFlickable) ? homePage.homeFlickable.contentY : 0;
+            case 0: return (tracksPage && tracksPage.tracksListView) ? tracksPage.tracksListView.contentY : 0;
+            case 1: return (albumsPage && albumsPage.savedScrollY) ? albumsPage.savedScrollY : 0;
+            case 2: return (artistsPage && artistsPage.savedScrollY) ? artistsPage.savedScrollY : 0;
+            case 8: return (typeof favoritesPage !== "undefined" && favoritesPage && favoritesPage.favoritesListView) ? favoritesPage.favoritesListView.contentY : 0;
+            case 10: return (typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.savedScrollY) ? playlistsPage.savedScrollY : 0;
+            case 5: return (typeof statsPage !== "undefined" && statsPage && statsPage.statsFlickable) ? statsPage.statsFlickable.contentY : 0;
+            case 6: return (typeof settingsPage !== "undefined" && settingsPage && settingsPage.settingsFlickable) ? settingsPage.settingsFlickable.contentY : 0;
+            default: return 0;
+        }
+    }
+
+    function restoreScrollY(sec, y) {
+        if (!y || y <= 0) return;
+        Qt.callLater(function() {
+            switch (sec) {
+                case 9: if (typeof homePage !== "undefined" && homePage && homePage.homeFlickable) homePage.homeFlickable.contentY = y; break;
+                case 0: if (tracksPage && tracksPage.tracksListView) tracksPage.tracksListView.contentY = y; break;
+                case 1: if (albumsPage && albumsPage.albumsGrid) albumsPage.albumsGrid.contentY = y; break;
+                case 2: if (artistsPage && artistsPage.artistListView) artistsPage.artistListView.contentY = y; break;
+                case 8: if (typeof favoritesPage !== "undefined" && favoritesPage && favoritesPage.favoritesListView) favoritesPage.favoritesListView.contentY = y; break;
+                case 10: if (typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.playlistsFlickable) playlistsPage.playlistsFlickable.contentY = y; break;
+                case 5: if (typeof statsPage !== "undefined" && statsPage && statsPage.statsFlickable) statsPage.statsFlickable.contentY = y; break;
+                case 6: if (typeof settingsPage !== "undefined" && settingsPage && settingsPage.settingsFlickable) settingsPage.settingsFlickable.contentY = y; break;
+            }
+        });
+    }
+
+    // Проверка наличия открытых оверлеев/диалогов/меню
+    function hasOpenOverlay() {
+        if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay && pulseWrappedOverlay.isOpen) return true;
+        if (root.focusTrackKaraokeMode) return true;
+        if (typeof spotlightDialog !== "undefined" && spotlightDialog && spotlightDialog.isOpen) return true;
+        if (typeof smartWhisperDialog !== "undefined" && smartWhisperDialog && smartWhisperDialog.isOpen) return true;
+        if (typeof addLyricsDialog !== "undefined" && addLyricsDialog && addLyricsDialog.isOpen) return true;
+        if (typeof lyricsSourceDialog !== "undefined" && lyricsSourceDialog && lyricsSourceDialog.isOpen) return true;
+        if (typeof audioOutputPicker !== "undefined" && audioOutputPicker && audioOutputPicker.isOpen) return true;
+        if (typeof spotifyPlaylistsDialog !== "undefined" && spotifyPlaylistsDialog && spotifyPlaylistsDialog.isOpen) return true;
+        if (typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.isSelectArtistDialogOpen) return true;
+        if (root.moreMenuPopupOpen) return true;
+        if (root.queueDrawerOpen) return true;
+        if (root.nowPlayingOpen) return true;
+        return false;
+    }
+
+    // Закрытие самого верхнего оверлея/диалога/меню без затрагивания истории страниц
+    function closeTopOverlay() {
+        if (typeof spotlightDialog !== "undefined" && spotlightDialog && spotlightDialog.isOpen) {
+            spotlightDialog.close();
+            return true;
+        }
+        if (typeof smartWhisperDialog !== "undefined" && smartWhisperDialog && smartWhisperDialog.isOpen) {
+            smartWhisperDialog.close();
+            return true;
+        }
+        if (typeof addLyricsDialog !== "undefined" && addLyricsDialog && addLyricsDialog.isOpen) {
+            addLyricsDialog.close();
+            return true;
+        }
+        if (typeof lyricsSourceDialog !== "undefined" && lyricsSourceDialog && lyricsSourceDialog.isOpen) {
+            lyricsSourceDialog.close();
+            return true;
+        }
+        if (typeof audioOutputPicker !== "undefined" && audioOutputPicker && audioOutputPicker.isOpen) {
+            audioOutputPicker.close();
+            return true;
+        }
+        if (typeof spotifyPlaylistsDialog !== "undefined" && spotifyPlaylistsDialog && spotifyPlaylistsDialog.isOpen) {
+            spotifyPlaylistsDialog.close();
+            return true;
+        }
+        if (typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.isSelectArtistDialogOpen) {
+            spotifyPage.closeSelectArtistDialog();
+            return true;
+        }
+        if (root.moreMenuPopupOpen) {
+            root.moreMenuPopupOpen = false;
+            return true;
+        }
+        if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay && pulseWrappedOverlay.isOpen) {
+            pulseWrappedOverlay.close();
+            return true;
+        }
+        if (root.focusTrackKaraokeMode) {
+            root.toggleFocusTrackKaraoke();
+            return true;
+        }
+        if (root.queueDrawerOpen) {
+            root.queueDrawerOpen = false;
+            return true;
+        }
+        if (root.nowPlayingOpen) {
+            root.nowPlayingOpen = false;
+            return true;
+        }
+        return false;
+    }
+
+    property real lastNavActionTime: 0
+
+    function handleBack() {
+        var now = Date.now();
+        if (now - root.lastNavActionTime < 150) return;
+        root.lastNavActionTime = now;
+
+        // 1. Оверлеи закрываются ПЕРВЫМ делом без изменения истории страниц
+        if (root.closeTopOverlay()) {
+            return;
+        }
+
+        // 2. Если оверлеев нет — навигация назад по страницам
+        navigationHistory.back(root.getCurrentScrollY());
+    }
+
+    function handleForward() {
+        var now = Date.now();
+        if (now - root.lastNavActionTime < 150) return;
+        root.lastNavActionTime = now;
+
+        // При открытом оверлее «Вперёд» ничего не делает
+        if (root.hasOpenOverlay()) {
+            return;
+        }
+
+        navigationHistory.forward(root.getCurrentScrollY());
+    }
+
+    readonly property bool canGoBack: root.hasOpenOverlay() || navigationHistory.canGoBack
+    readonly property bool canGoForward: !root.hasOpenOverlay() && navigationHistory.canGoForward
 
     function applyNavState(st) {
         if (!st) return;
-        root.isNavigatingHistory = true;
-        try {
-            if (st.nowPlaying !== undefined && root.nowPlayingOpen !== st.nowPlaying) {
-                root.nowPlayingOpen = st.nowPlaying;
-            }
+        var params = st.params || {};
 
-            if (st.searchText !== undefined && searchInput && searchInput.text !== st.searchText) {
-                searchInput.text = st.searchText;
-            }
+        if (searchInput && searchInput.text !== (params.searchText || "")) {
+            searchInput.text = params.searchText || "";
+        }
 
-            if (st.smartFilter && trackModel && trackModel.smartFilter !== st.smartFilter) {
-                trackModel.smartFilter = st.smartFilter;
-            }
+        if (params.section !== undefined && root.currentSection !== params.section) {
+            root.currentSection = params.section;
+        }
 
-            // Переключаем раздел приложения
-            root.currentSection = st.section;
-
-            // Настраиваем категорию настроек
-            if (st.settingsCategory !== undefined && typeof settingsPage !== "undefined" && settingsPage && settingsPage.currentCategory !== st.settingsCategory) {
-                settingsPage.currentCategory = st.settingsCategory;
+        if (albumsPage) {
+            if (st.page === "album_detail" && params.albumId > 0) {
+                albumsPage.openAlbumById(params.albumId, params.albumData, params.returnSection, params.returnArtistId, params.returnArtistData);
+            } else if (albumsPage.selectedAlbumId !== -1) {
+                albumsPage.resetSelectionDirect();
             }
+        }
 
-            // Настраиваем состояние раздела артистов
-            if (st.artistId !== undefined && st.artistId !== 0 && st.artistId !== -1 && artistsPage) {
-                artistsPage.openArtistById(st.artistId, st.artistData);
-                if (st.artistTab) artistsPage.artistDetailTab = st.artistTab;
-            } else if (artistsPage && artistsPage.selectedArtistId !== -1) {
-                if (st.section === 2) {
-                    artistsPage.resetSelection();
-                }
+        if (artistsPage) {
+            if (st.page === "artist_detail" && params.artistId > 0) {
+                artistsPage.openArtistById(params.artistId, params.artistData);
+            } else if (artistsPage.selectedArtistId !== -1) {
+                artistsPage.resetSelection();
             }
+        }
 
-            // Настраиваем состояние раздела альбомов
-            if (st.albumId > 0 && albumsPage) {
-                albumsPage.openAlbumById(st.albumId, st.albumData, st.returnSection, st.returnArtistId, st.returnArtistData);
-            } else if (albumsPage && albumsPage.selectedAlbumId !== -1) {
-                // Если остаёмся в разделе альбомов (st.section === 1), сразу сбрасываем выбор в сетку альбомов.
-                // Если переходим в другой раздел (st.section !== 1), НЕ сбрасываем selectedAlbumId прямо сейчас,
-                // чтобы во время 250мс затухания альбомов не проскакивала сетка всех альбомов!
-                // Сброс выполнится автоматически по albumsPage.onOpacityChanged, когда opacity упадет до 0.
-                if (st.section === 1) {
-                    albumsPage.resetSelectionDirect();
-                }
+        if (typeof playlistsPage !== "undefined" && playlistsPage) {
+            if (st.page === "playlist_detail" && params.playlistId > 0) {
+                playlistsPage.openPlaylist(params.playlistId, params.playlistData);
+            } else if (playlistsPage.selectedPlaylistId !== -1) {
+                playlistsPage.resetSelection();
             }
+        }
 
-            // Настраиваем состояние раздела плейлистов
-            if (st.playlistId > 0 && typeof playlistsPage !== "undefined" && playlistsPage) {
-                playlistsPage.openPlaylist(st.playlistId, st.playlistData);
-            } else if (typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) {
-                if (st.section === 10) {
-                    playlistsPage.resetSelection();
-                }
-            }
+        if (st.scrollY !== undefined && st.scrollY > 0) {
+            root.restoreScrollY(params.section, st.scrollY);
+        }
+    }
 
-            // Настраиваем состояние раздела Spotify
-            if (st.section === 11) {
-                if (typeof spotifyPage !== "undefined" && spotifyPage && st.spotifyTab !== undefined) {
-                    spotifyPage.activeTab = st.spotifyTab;
-                }
-                if (!st.spotifyPreviewId && typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.id) {
-                    SpotifyManager.clearUrlPreview();
-                }
+    function goToSection(sec) {
+        if (root.currentSection === sec) {
+            if (sec === 1 && albumsPage && albumsPage.selectedAlbumId !== -1) {
+                albumsPage.resetSelectionDirect();
+                navigationHistory.navigate("albums", { section: 1 }, root.getCurrentScrollY());
+                return;
             }
-        } finally {
-            Qt.callLater(() => {
-                root.isNavigatingHistory = false;
-            });
+            if (sec === 2 && artistsPage && artistsPage.selectedArtistId !== -1) {
+                artistsPage.resetSelection();
+                navigationHistory.navigate("artists", { section: 2 }, root.getCurrentScrollY());
+                return;
+            }
+            if (sec === 10 && typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) {
+                playlistsPage.resetSelection();
+                navigationHistory.navigate("playlists", { section: 10 }, root.getCurrentScrollY());
+                return;
+            }
+            return;
+        }
+        var page = root.sectionPageName(sec);
+        navigationHistory.navigate(page, { section: sec }, root.getCurrentScrollY());
+        root.currentSection = sec;
+    }
+
+    function openAlbum(albumId, albumData, returnSection, returnArtistId, returnArtistData) {
+        var params = {
+            section: 1,
+            albumId: albumId,
+            albumData: albumData,
+            returnSection: returnSection !== undefined ? returnSection : -1,
+            returnArtistId: returnArtistId !== undefined ? returnArtistId : -1,
+            returnArtistData: returnArtistData !== undefined ? returnArtistData : null
+        };
+        navigationHistory.navigate("album_detail", params, root.getCurrentScrollY());
+        root.currentSection = 1;
+        if (albumsPage) {
+            albumsPage.openAlbumById(albumId, albumData, returnSection, returnArtistId, returnArtistData);
+        }
+    }
+
+    function openArtist(artistId, artistData) {
+        var params = {
+            section: 2,
+            artistId: artistId,
+            artistData: artistData
+        };
+        navigationHistory.navigate("artist_detail", params, root.getCurrentScrollY());
+        root.currentSection = 2;
+        if (artistsPage) {
+            artistsPage.openArtistById(artistId, artistData);
+        }
+    }
+
+    function openPlaylist(playlistId, playlistData) {
+        var params = {
+            section: 10,
+            playlistId: playlistId,
+            playlistData: playlistData
+        };
+        navigationHistory.navigate("playlist_detail", params, root.getCurrentScrollY());
+        root.currentSection = 10;
+        if (typeof playlistsPage !== "undefined" && playlistsPage) {
+            playlistsPage.openPlaylist(playlistId, playlistData);
         }
     }
 
@@ -400,32 +524,25 @@ ApplicationWindow {
         var isSpotify = (preferSpotify === true) || ((preferSpotify === undefined) && ((root.currentSection === 11) || isOnlineTrack));
 
         if (isSpotify) {
-            root.recordNavState();
-            root.currentSection = 11;
+            root.goToSection(11);
             if (typeof spotifyPage !== "undefined" && spotifyPage) {
                 spotifyPage.openArtistSearch(name);
             }
             root.nowPlayingOpen = false;
-            Qt.callLater(root.recordNavState);
             return;
         }
 
         const data = artistModel.getArtistByName(name);
         if (!data || data.id === undefined || data.id === null) {
-            root.recordNavState();
-            root.currentSection = 11;
+            root.goToSection(11);
             if (typeof spotifyPage !== "undefined" && spotifyPage) {
                 spotifyPage.openArtistSearch(name);
             }
             root.nowPlayingOpen = false;
-            Qt.callLater(root.recordNavState);
             return;
         }
-        root.recordNavState();
-        root.currentSection = 2;
-        artistsPage.openArtistById(data.id, data);
+        root.openArtist(data.id, data);
         root.nowPlayingOpen = false;
-        Qt.callLater(root.recordNavState);
     }
 
     // Универсальный переход к альбому: если найден в медиатеке — открывает локальный альбом,
@@ -444,17 +561,14 @@ ApplicationWindow {
         var isSpotify = (preferSpotify === true) || ((preferSpotify === undefined) && ((root.currentSection === 11) || isOnlineTrack));
 
         if (isSpotify) {
-            root.recordNavState();
-            root.currentSection = 11;
+            root.goToSection(11);
             if (typeof SpotifyManager !== "undefined" && SpotifyManager) {
                 SpotifyManager.searchSpotify(name);
             }
             root.nowPlayingOpen = false;
-            Qt.callLater(root.recordNavState);
             return;
         }
 
-        root.recordNavState();
         var data = (trackId && trackId > 0 && albumModel.getAlbumByTrackId)
             ? albumModel.getAlbumByTrackId(trackId)
             : null;
@@ -462,18 +576,15 @@ ApplicationWindow {
             data = albumModel.getAlbumByName(name, artistName || "");
         }
         if (!data || data.id === undefined || data.id === null) {
-            root.currentSection = 11;
+            root.goToSection(11);
             if (typeof SpotifyManager !== "undefined" && SpotifyManager) {
                 SpotifyManager.searchSpotify(name);
             }
             root.nowPlayingOpen = false;
-            Qt.callLater(root.recordNavState);
             return;
         }
-        root.currentSection = 1;
-        albumsPage.openAlbumById(data.id, data, 0);
+        root.openAlbum(data.id, data, 0);
         root.nowPlayingOpen = false;
-        Qt.callLater(root.recordNavState);
     }
 
     // Порядковый визуальный номер вкладки в боковом меню (для плавного направленного слайда при смене разделов)
@@ -495,100 +606,6 @@ ApplicationWindow {
         }
     }
 
-    property real lastNavTime: 0
-
-    function navigateBack() {
-        var now = Date.now();
-        if (now - root.lastNavTime < 180) return;
-        root.lastNavTime = now;
-
-        // Если открыт полноэкранный фокус караоке, выходим из него
-        if (root.focusTrackKaraokeMode) {
-            root.toggleFocusTrackKaraoke();
-            return;
-        }
-        // Если открыт диалог выбора исполнителя в Spotify, закрываем его
-        if (typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.isSelectArtistDialogOpen) {
-            spotifyPage.closeSelectArtistDialog();
-            return;
-        }
-        // Если открыты итоги Pulse Wrapped, закрываем их
-        if (pulseWrappedOverlay && pulseWrappedOverlay.isOpen) {
-            pulseWrappedOverlay.close();
-            return;
-        }
-        // Если открыта выезжающая очередь, закрываем её
-        if (root.queueDrawerOpen) {
-            root.queueDrawerOpen = false;
-            return;
-        }
-        // Навигация назад по стеку истории
-        if (root.navHistoryIndex > 0) {
-            root.navHistoryIndex--;
-            root.applyNavState(root.navHistory[root.navHistoryIndex]);
-            return;
-        }
-        // Если стек истории в начале, но открыт экран «Сейчас играет», закрываем его
-        if (root.nowPlayingOpen) {
-            root.nowPlayingOpen = false;
-            return;
-        }
-        // Если активен поиск в библиотеке и мы уже в начале истории, очищаем его
-        if (searchInput && searchInput.text.length > 0) {
-            searchInput.text = "";
-            return;
-        }
-        // Fallback внутри разделов, если стек пуст
-        if (root.currentSection === 0 && trackModel && trackModel.smartFilter !== "all") {
-            trackModel.smartFilter = "all";
-            return;
-        } else if (root.currentSection === 1 && albumsPage && albumsPage.selectedAlbumId !== -1) {
-            if (albumsPage.returnSection !== -1) {
-                var rSec = albumsPage.returnSection;
-                var rArtId = albumsPage.returnArtistId;
-                var rArtData = albumsPage.returnArtistData;
-                root.currentSection = rSec;
-                if (rSec === 2 && rArtId !== undefined && rArtId !== 0 && rArtId !== -1 && artistsPage) {
-                    artistsPage.openArtistById(rArtId, rArtData);
-                }
-                albumsPage.resetSelectionDirect();
-                root.recordNavState();
-            } else {
-                albumsPage.resetSelectionDirect();
-            }
-            return;
-        } else if (root.currentSection === 2 && artistsPage && artistsPage.selectedArtistId !== -1) {
-            artistsPage.resetSelection();
-            return;
-        } else if (root.currentSection === 6 && typeof settingsPage !== "undefined" && settingsPage && settingsPage.currentCategory !== 0) {
-            settingsPage.currentCategory = 0;
-            return;
-        } else if (root.currentSection === 10 && typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) {
-            playlistsPage.resetSelection();
-            return;
-        } else if (root.currentSection === 11) {
-            if (typeof SpotifyManager !== "undefined" && SpotifyManager && SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.id) {
-                SpotifyManager.clearUrlPreview();
-                return;
-            }
-            if (typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.activeTab !== 0) {
-                spotifyPage.activeTab = 0;
-                return;
-            }
-        }
-    }
-
-    function navigateForward() {
-        var now = Date.now();
-        if (now - root.lastNavTime < 180) return;
-        root.lastNavTime = now;
-
-        if (root.navHistoryIndex + 1 < root.navHistory.length) {
-            root.navHistoryIndex++;
-            root.applyNavState(root.navHistory[root.navHistoryIndex]);
-        }
-    }
-
     // Сворачиваемая боковая панель и карточка текущего трека (в стиле Spotify)
     property bool sidebarCollapsed: false
     property bool moreMenuPopupOpen: false
@@ -596,9 +613,6 @@ ApplicationWindow {
     property bool nowPlayingOpen: false
     onNowPlayingOpenChanged: {
         if (nowPlayingOpen) moreMenuPopupOpen = false;
-        if (!root.isNavigatingHistory) {
-            Qt.callLater(root.recordNavState);
-        }
     }
 
     // Выбранный альбом для детального просмотра (-1 = сетка альбомов)
@@ -776,7 +790,6 @@ ApplicationWindow {
 
     TrackListModel {
         id: trackModel
-        onSmartFilterChanged: Qt.callLater(root.recordNavState)
     }
 
     TrackListModel { id: libraryTotals }
@@ -986,7 +999,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        Qt.callLater(root.recordNavState);
+        navigationHistory.init("home", { section: 9 });
         if (folderModel.count > 0) {
             scanner.rescanAll();
         }

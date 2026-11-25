@@ -80,18 +80,7 @@ Item {
         root.navigateForwardRequested();
     }
 
-    // Перехват боковых кнопок мыши (BackButton / ForwardButton) во всей вкладке Spotify
-    TapHandler {
-        acceptedButtons: Qt.BackButton | Qt.ForwardButton
-        gesturePolicy: TapHandler.DragThreshold
-        onTapped: (eventPoint, button) => {
-            if (button === Qt.BackButton) {
-                root.handleBack();
-            } else if (button === Qt.ForwardButton) {
-                root.handleForward();
-            }
-        }
-    }
+
 
     Connections {
         target: SpotifyManager

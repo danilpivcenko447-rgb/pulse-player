@@ -166,6 +166,7 @@ qt_add_qml_module(MusicPlayer
         src/spotifymanager.cpp
     QML_FILES
         qml/Theme.qml
+        qml/NavigationHistory.qml
         qml/AppIcon.qml
         qml/WaveformBars.qml
         qml/QueueDrawer.qml
