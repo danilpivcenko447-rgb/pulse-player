@@ -17,6 +17,14 @@ Item {
     signal openFiles()
     signal clearSearch()
     signal openAlbumRequested(int albumId, var albumData)
+    signal smartFilterChangedByUser(string filter)
+
+    function selectSmartFilter(filter) {
+        if (trackModel.smartFilter !== filter) {
+            trackModel.smartFilter = filter;
+            root.smartFilterChangedByUser(filter);
+        }
+    }
 
     function currentScrollY() {
         return tracksListView ? tracksListView.contentY : 0;
@@ -151,28 +159,28 @@ Item {
                     text: qsTr("Все треки")
                     iconName: "music_note"
                     checked: trackModel.smartFilter === "all"
-                    onClicked: trackModel.smartFilter = "all"
+                    onClicked: root.selectSmartFilter("all")
                 }
 
                 Chip {
                     text: qsTr("Забытые хиты")
                     iconName: "history"
                     checked: trackModel.smartFilter === "forgotten"
-                    onClicked: trackModel.smartFilter = "forgotten"
+                    onClicked: root.selectSmartFilter("forgotten")
                 }
 
                 Chip {
                     text: qsTr("Недавние новинки")
                     iconName: "auto_awesome"
                     checked: trackModel.smartFilter === "recent"
-                    onClicked: trackModel.smartFilter = "recent"
+                    onClicked: root.selectSmartFilter("recent")
                 }
 
                 Chip {
                     text: qsTr("Никогда не играли")
                     iconName: "explore"
                     checked: trackModel.smartFilter === "unplayed"
-                    onClicked: trackModel.smartFilter = "unplayed"
+                    onClicked: root.selectSmartFilter("unplayed")
                 }
             }
 

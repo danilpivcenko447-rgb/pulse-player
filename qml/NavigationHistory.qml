@@ -37,6 +37,9 @@ QtObject {
         if ((pA.spotifyTab !== undefined ? pA.spotifyTab : -1) !== (pB.spotifyTab !== undefined ? pB.spotifyTab : -1)) return false;
         if ((pA.settingsCategory !== undefined ? pA.settingsCategory : -1) !== (pB.settingsCategory !== undefined ? pB.settingsCategory : -1)) return false;
         if ((pA.artistTab || "") !== (pB.artistTab || "")) return false;
+        if ((pA.smartFilter || "all") !== (pB.smartFilter || "all")) return false;
+        if ((pA.statsPeriod !== undefined ? pA.statsPeriod : -1) !== (pB.statsPeriod !== undefined ? pB.statsPeriod : -1)) return false;
+        if ((pA.statsTopTab !== undefined ? pA.statsTopTab : -1) !== (pB.statsTopTab !== undefined ? pB.statsTopTab : -1)) return false;
 
         return true;
     }

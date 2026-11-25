@@ -434,6 +434,19 @@ ApplicationWindow {
             }
         }
 
+        if (st.page === "tracks" && trackModel) {
+            trackModel.smartFilter = params.smartFilter || "all";
+        }
+
+        if (st.page === "stats") {
+            if (typeof statsManager !== "undefined" && statsManager && params.statsPeriod !== undefined) {
+                statsManager.setPeriod(params.statsPeriod);
+            }
+            if (typeof statsPage !== "undefined" && statsPage && params.statsTopTab !== undefined) {
+                statsPage.currentTopTab = params.statsTopTab;
+            }
+        }
+
         if (st.page === "settings" && typeof settingsPage !== "undefined" && settingsPage) {
             settingsPage.currentCategory = (params.settingsCategory !== undefined) ? params.settingsCategory : 0;
         }
@@ -450,6 +463,17 @@ ApplicationWindow {
     function goToSection(sec) {
         var page = root.sectionPageName(sec);
         var params = { section: sec };
+        if (sec === 0 && typeof trackModel !== "undefined" && trackModel) {
+            params.smartFilter = trackModel.smartFilter;
+        }
+        if (sec === 5) {
+            if (typeof statsManager !== "undefined" && statsManager) {
+                params.statsPeriod = statsManager.period;
+            }
+            if (typeof statsPage !== "undefined" && statsPage) {
+                params.statsTopTab = statsPage.currentTopTab;
+            }
+        }
         if (sec === 6 && typeof settingsPage !== "undefined" && settingsPage) {
             params.settingsCategory = settingsPage.currentCategory;
         }
@@ -459,6 +483,12 @@ ApplicationWindow {
 
         var prevScroll = root.getCurrentScrollY();
         if (root.currentSection === sec) {
+            if (sec === 0 && typeof trackModel !== "undefined" && trackModel && trackModel.smartFilter !== "all") {
+                params.smartFilter = "all";
+                navigationHistory.navigate("tracks", params, prevScroll);
+                trackModel.smartFilter = "all";
+                return;
+            }
             if (sec === 1 && albumsPage && albumsPage.selectedAlbumId !== -1) {
                 navigationHistory.navigate("albums", params, prevScroll);
                 albumsPage.resetSelectionDirect();
@@ -3088,6 +3118,14 @@ ApplicationWindow {
                         onOpenAlbumRequested: (albumId, albumData) => {
                             root.openAlbum(albumId, albumData, 0);
                         }
+                        onSmartFilterChangedByUser: (filter) => {
+                            if (!navigationHistory.isRestoring && root.currentSection === 0) {
+                                navigationHistory.navigate("tracks", {
+                                    section: 0,
+                                    smartFilter: filter
+                                }, root.getCurrentScrollY());
+                            }
+                        }
                         visible: opacity > 0.01
                         opacity: root.currentSection === 0 ? 1.0 : 0.0
                         enabled: root.currentSection === 0
@@ -3293,6 +3331,24 @@ ApplicationWindow {
                         Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                         onOpenArtist: (id, data) => root.openArtist(id, data)
                         onOpenWrappedRequested: root.openPulseWrapped()
+                        onPeriodChangedByUser: (period) => {
+                            if (!navigationHistory.isRestoring && root.currentSection === 5) {
+                                navigationHistory.navigate("stats", {
+                                    section: 5,
+                                    statsPeriod: period,
+                                    statsTopTab: statsPage.currentTopTab
+                                }, root.getCurrentScrollY());
+                            }
+                        }
+                        onTopTabChangedByUser: (tab) => {
+                            if (!navigationHistory.isRestoring && root.currentSection === 5) {
+                                navigationHistory.navigate("stats", {
+                                    section: 5,
+                                    statsPeriod: statsManager.period,
+                                    statsTopTab: tab
+                                }, root.getCurrentScrollY());
+                            }
+                        }
                     }
 
                     SettingsPage {

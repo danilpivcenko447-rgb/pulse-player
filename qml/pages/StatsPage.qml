@@ -13,6 +13,10 @@ Item {
 
     signal openArtist(int artistId, var artistData)
     signal openWrappedRequested()
+    signal periodChangedByUser(int period)
+    signal topTabChangedByUser(int tab)
+
+    property int currentTopTab: 0
 
     function currentScrollY() {
         return statsFlickable ? statsFlickable.contentY : 0;
@@ -52,19 +56,34 @@ Item {
                     text: qsTr("7 дней")
                     iconName: "calendar_today"
                     checked: statsManager.period === 7
-                    onClicked: statsManager.setPeriod(7)
+                    onClicked: {
+                        if (statsManager.period !== 7) {
+                            statsManager.setPeriod(7);
+                            root.periodChangedByUser(7);
+                        }
+                    }
                 }
                 Chip {
                     text: qsTr("30 дней")
                     iconName: "calendar_today"
                     checked: statsManager.period === 30
-                    onClicked: statsManager.setPeriod(30)
+                    onClicked: {
+                        if (statsManager.period !== 30) {
+                            statsManager.setPeriod(30);
+                            root.periodChangedByUser(30);
+                        }
+                    }
                 }
                 Chip {
                     text: qsTr("Всё время")
                     iconName: "history"
                     checked: statsManager.period === 0
-                    onClicked: statsManager.setPeriod(0)
+                    onClicked: {
+                        if (statsManager.period !== 0) {
+                            statsManager.setPeriod(0);
+                            root.periodChangedByUser(0);
+                        }
+                    }
                 }
             }
 
@@ -732,14 +751,14 @@ Item {
                     }
                 }
 
-                // 5. Топ-10 (Треки / Артисты / Альбомы)
+                // 5. Топ-10 (Треки / Артисты)
                 Card {
                     id: topSectionCard
                     Layout.fillWidth: true
                     implicitHeight: topSectionsCol.implicitHeight + 32
                     level: "container"
 
-                    property int currentTopTab: 0
+                    property alias currentTopTab: root.currentTopTab
 
                     ColumnLayout {
                         id: topSectionsCol
@@ -767,13 +786,23 @@ Item {
                                     text: qsTr("Треки")
                                     iconName: "music_note"
                                     checked: topSectionCard.currentTopTab === 0
-                                    onClicked: topSectionCard.currentTopTab = 0
+                                    onClicked: {
+                                        if (root.currentTopTab !== 0) {
+                                            root.currentTopTab = 0;
+                                            root.topTabChangedByUser(0);
+                                        }
+                                    }
                                 }
                                 Chip {
                                     text: qsTr("Артисты")
                                     iconName: "person"
                                     checked: topSectionCard.currentTopTab === 1
-                                    onClicked: topSectionCard.currentTopTab = 1
+                                    onClicked: {
+                                        if (root.currentTopTab !== 1) {
+                                            root.currentTopTab = 1;
+                                            root.topTabChangedByUser(1);
+                                        }
+                                    }
                                 }
                             }
                         }
