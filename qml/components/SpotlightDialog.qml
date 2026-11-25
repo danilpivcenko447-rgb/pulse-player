@@ -418,7 +418,7 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
 
                 ScrollBar.vertical: ScrollBar {
-                    active: resultsList.moving || resultsList.hovered
+                    active: resultsList.moving || hovered
                 }
 
                 delegate: Rectangle {

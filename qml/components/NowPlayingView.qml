@@ -182,7 +182,7 @@ Item {
             radius: height / 2
             color: Theme.alpha(Theme.primary, 0.28)
             opacity: root.transitionProgress
-            layer.enabled: !Theme.isLowSpec
+            layer.enabled: Theme.ambientMotion
             layer.effect: MultiEffect {
                 blurEnabled: true
                 blurMax: 80
@@ -1080,7 +1080,7 @@ Item {
                     spacing: (root.lyricsManager && root.lyricsManager.isTranslated) ? 36 : 22
                     boundsBehavior: Flickable.StopAtBounds
 
-                    highlightRangeMode: (npLyricsListView.moving || npLyricsListView.flicking) ? ListView.NoHighlightRangeSet : ListView.StrictlyEnforceRange
+                    highlightRangeMode: (npLyricsListView.moving || npLyricsListView.flicking) ? ListView.NoHighlightRange : ListView.StrictlyEnforceRange
                     preferredHighlightBegin: Math.round(npLyricsListView.height * 0.38)
                     preferredHighlightEnd: Math.round(npLyricsListView.height * 0.38)
                     highlightMoveDuration: 500

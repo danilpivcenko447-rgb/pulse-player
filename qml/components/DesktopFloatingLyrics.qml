@@ -124,6 +124,7 @@ Window {
                 }
 
                 MouseArea {
+                    id: miniCoverMouse
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     hoverEnabled: true
@@ -131,7 +132,7 @@ Window {
                 }
 
                 ExpressiveToolTip {
-                    visible: parent.containsMouse
+                    visible: miniCoverMouse.containsMouse
                     text: qsTr("Открыть главное окно плеера")
                 }
             }

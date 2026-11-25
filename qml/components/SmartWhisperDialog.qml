@@ -28,31 +28,22 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(220); easing.type: Easing.OutCubic }
-            NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: Theme.duration(220); easing.type: Easing.OutBack; easing.overshoot: 1.12 }
+            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
     }
 
     exit: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(160); easing.type: Easing.InCubic }
-            NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(160); easing.type: Easing.InCubic }
+            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
     }
 
-    // Подложка диалога в аутентичном стиле Liquid Glass
-    background: Rectangle {
-        radius: 24
-        color: Theme.isDark ? Qt.rgba(20/255, 20/255, 26/255, 0.96) : Qt.rgba(252/255, 252/255, 255/255, 0.98)
-        border.width: 1
-        border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-
-        // Мягкий акцентный оттенок активного трека
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: Theme.alpha(Theme.primary, 0.05)
-        }
+    // Подложка диалога в едином стиле GlassSurface
+    background: GlassSurface {
+        radius: Theme.radiusLarge
+        elevationShadow: true
     }
 
     readonly property bool isAlreadySynced: {

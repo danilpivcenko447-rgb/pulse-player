@@ -48,8 +48,8 @@ Popup {
             // Верхний индикатор (Drag Handle)
             Rectangle {
                 Layout.alignment: Qt.AlignHCenter
-                width: 36
-                height: 4
+                implicitWidth: 36
+                implicitHeight: 4
                 radius: 2
                 color: Qt.rgba(1, 1, 1, 0.25)
             }

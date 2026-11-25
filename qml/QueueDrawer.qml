@@ -60,7 +60,7 @@ Item {
         anchors.top: drawerPanel.top
         anchors.bottom: drawerPanel.bottom
         anchors.right: drawerPanel.right
-        transform: drawerPanel.transform
+        transform: Translate { x: drawerTranslate.x }
         radius: drawerPanel.radius
         color: Theme.surfaceContainer
     }
@@ -75,8 +75,9 @@ Item {
         anchors.right: parent.right
 
         transform: Translate {
+            id: drawerTranslate
             x: root.isOpen ? 0 : drawerPanel.width
-            Behavior on x { NumberAnimation { duration: Theme.duration(240); easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
 
         surfaceColor: Theme.surfaceContainerLow
@@ -241,6 +242,7 @@ Item {
                         id: queueItemMouse
                         anchors.fill: parent
                         hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onDoubleClicked: player.playQueueIndex(index)
                         onClicked: (mouse) => {
@@ -275,7 +277,7 @@ Item {
                             Text {
                                 anchors.centerIn: parent
                                 visible: modelData.filePath !== player.currentFilePath
-                                text: (index + 1).toString()
+                                text: String(index + 1)
                                 font.pixelSize: Theme.fontCaption
                                 font.family: Theme.fontFamily
                                 color: Theme.textSecondary

@@ -26,29 +26,21 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
-            NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.15 }
+            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
     }
 
     exit: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(150); easing.type: Easing.InCubic }
-            NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(150); easing.type: Easing.InCubic }
+            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
     }
 
-    background: Rectangle {
+    background: GlassSurface {
         radius: Theme.radiusLarge
-        color: Theme.isDark ? Qt.rgba(20/255, 20/255, 26/255, 0.96) : Qt.rgba(252/255, 252/255, 255/255, 0.98)
-        border.width: 1
-        border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: Theme.alpha(Theme.primary, 0.05)
-        }
+        elevationShadow: true
     }
 
     contentItem: ColumnLayout {
@@ -86,7 +78,7 @@ Popup {
 
         Rectangle {
             Layout.fillWidth: true
-            height: 1
+            implicitHeight: 1
             color: Theme.divider
         }
 
@@ -99,11 +91,11 @@ Popup {
             // Кнопка выбора локального .lrc файла
             Rectangle {
                 Layout.fillWidth: true
-                height: 48
-                radius: 12
+                implicitHeight: 48
+                radius: Theme.radiusMedium
                 color: fileBtnMouse.pressed ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
-                     : (fileBtnMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.04))
-                border.color: fileBtnMouse.containsMouse ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.5) : Qt.rgba(1, 1, 1, 0.10)
+                     : (fileBtnMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill)
+                border.color: fileBtnMouse.containsMouse ? Theme.primary : Theme.glassBorderColor
                 border.width: 1
 
                 MouseArea {
@@ -141,9 +133,9 @@ Popup {
                 Layout.fillWidth: true
                 spacing: 10
 
-                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
                 Text { text: qsTr("или вставьте текст вручную"); font.pixelSize: 12; color: Theme.textTertiary }
-                Rectangle { Layout.fillWidth: true; height: 1; color: Theme.divider }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
             }
 
             // Текстовое поле для вставки текста

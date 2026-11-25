@@ -3309,6 +3309,7 @@ ApplicationWindow {
                         focusMode: root.focusTrackKaraokeMode
                         onExitFocusMode: root.toggleFocusTrackKaraoke()
                         onToggleFocusRequested: root.toggleFocusTrackKaraoke()
+                        onShowToastRequested: (msg) => root.showToast(msg)
                         visible: opacity > 0.01
                         opacity: root.currentSection === 4 ? 1.0 : 0.0
                         enabled: root.currentSection === 4

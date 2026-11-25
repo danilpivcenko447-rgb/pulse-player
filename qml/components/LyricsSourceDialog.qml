@@ -49,30 +49,21 @@ Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(220); easing.type: Easing.OutCubic }
-            NumberAnimation { property: "scale"; from: 0.94; to: 1.0; duration: Theme.duration(220); easing.type: Easing.OutBack; easing.overshoot: 1.12 }
+            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
     }
     exit: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(160); easing.type: Easing.InCubic }
-            NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(160); easing.type: Easing.InCubic }
+            NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.OutCubic }
         }
     }
 
-    // Подложка диалога в аутентичном стиле Liquid Glass с надежной непрозрачностью для читаемости
-    background: Rectangle {
-        radius: 24
-        color: Theme.isDark ? Qt.rgba(20/255, 20/255, 26/255, 0.96) : Qt.rgba(252/255, 252/255, 255/255, 0.98)
-        border.width: 1
-        border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-
-        // Мягкий акцентный оттенок активного трека
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: Theme.alpha(Theme.primary, 0.05)
-        }
+    // Подложка диалога в едином стиле GlassSurface
+    background: GlassSurface {
+        radius: Theme.radiusLarge
+        elevationShadow: true
     }
     contentItem: ColumnLayout {
         spacing: 0
@@ -82,8 +73,8 @@ Popup {
             Layout.margins: 18
             spacing: 12
             Rectangle {
-                width: 36
-                height: 36
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
                 radius: 18
                 color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
                 border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
@@ -391,11 +382,11 @@ Popup {
                     height: 56
                     radius: 16
                     readonly property bool isCurrentSource: {
+                        let pId = (modelData.id || "").toLowerCase();
                         if (pId === "instrumental") return !!(root.lyricsManager && root.lyricsManager.isInstrumental);
                         if (!root.lyricsManager || !root.lyricsManager.hasLyrics) return false;
-                        var src = (root.lyricsManager.sourceName || "").toLowerCase();
-                        var pId = (modelData.id || "").toLowerCase();
-                        var pName = (modelData.name || "").toLowerCase();
+                        let src = (root.lyricsManager.sourceName || "").toLowerCase();
+                        let pName = (modelData.name || "").toLowerCase();
                         if (pId === "lrcred" && (src.indexOf("lrc.red") !== -1 || src.indexOf("ttml") !== -1)) return true;
                         if (pId === "lrclib" && src.indexOf("lrclib") !== -1) return true;
                         if (pId === "kugou" && src.indexOf("kugou") !== -1) return true;

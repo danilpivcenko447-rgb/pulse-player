@@ -16,6 +16,7 @@ Item {
     property bool focusMode: false
     signal exitFocusMode()
     signal toggleFocusRequested()
+    signal showToastRequested(string message)
 
     function hasOpenPopup() {
         return !!(smartWhisperDialog && smartWhisperDialog.opened) || !!(lyricsMenu && lyricsMenu.opened);
@@ -41,11 +42,7 @@ Item {
         lyricsManager: root.lyricsManager
         player: root.player
         whisperGenerator: root.whisperGenerator
-        onToastRequested: (msg) => {
-            if (typeof root.showToast === "function") {
-                root.showToast(msg);
-            }
-        }
+        onToastRequested: (msg) => root.showToastRequested(msg)
     }
 
     // Автоскрытие панели управления в фокус-режиме через 3 секунды бездействия
@@ -274,7 +271,7 @@ Item {
                             visible: lyricsManager.isInstrumental
                             onTriggered: {
                                 lyricsManager.unmarkInstrumentalAndSearch();
-                                root.showToast(qsTr("Статус инструментала снят, выполняется поиск текста..."));
+                                root.showToastRequested(qsTr("Статус инструментала снят, выполняется поиск текста..."));
                             }
                         }
 
@@ -990,7 +987,7 @@ Item {
                 spacing: 20
                 boundsBehavior: Flickable.StopAtBounds
 
-                highlightRangeMode: (lyricsListView.moving || lyricsListView.flicking) ? ListView.NoHighlightRangeSet : ListView.StrictlyEnforceRange
+                highlightRangeMode: (lyricsListView.moving || lyricsListView.flicking) ? ListView.NoHighlightRange : ListView.StrictlyEnforceRange
                 preferredHighlightBegin: Math.round(lyricsListView.height * 0.42)
                 preferredHighlightEnd: Math.round(lyricsListView.height * 0.42)
                 highlightMoveDuration: 550
