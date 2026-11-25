@@ -1,68 +1,42 @@
 #include "audioequalizerdsp.h"
 #include <QAudioFormat>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <algorithm>
 
 namespace {
 
-// Высокоточный мягкий студийный лимитер (soft-knee saturation).
-// Полная линейность без искажений в рабочем диапазоне (до 0.75 / -2.5 дБFS).
-// Выше 0.75 — плавное скругление пиков через tanh с непрерывной первой производной.
+constexpr int kSubBlockFrames = 32;      // ~0.67 мс @ 48 кГц для плавной интерполяции коэффициентов
+constexpr double kMaxStepDb = 0.25;      // Макс. шаг изменения дБ на подблок (~16 мс на скачок 6 дБ)
+constexpr double kOctaveQ = 1.41;        // 1-октавная добротность ISO-полос
+constexpr int kMaxInlineChannels = 8;
+
 inline float softLimit(float x)
 {
-    if (x <= 0.75f && x >= -0.75f) {
+    if (x <= 0.85f && x >= -0.85f) {
         return x;
     }
-    if (x > 0.75f) {
-        return 0.75f + 0.25f * std::tanh((x - 0.75f) / 0.25f);
+    if (x > 0.85f) {
+        return 0.85f + 0.15f * std::tanh((x - 0.85f) / 0.15f);
     }
-    return -0.75f + 0.25f * std::tanh((x + 0.75f) / 0.25f);
+    return -0.85f + 0.15f * std::tanh((x + 0.85f) / 0.15f);
 }
 
-template <typename SampleT, typename ReadFn, typename WriteFn>
-void processInterleavedFrames(const SampleT *src,
-                            SampleT *dst,
-                            int frameCount,
-                            int channels,
-                            float preamp,
-                            float leftGain,
-                            float rightGain,
-                            BiquadFilter *bandFilters,
-                            int numBands,
-                            BiquadFilter &bassFilter,
-                            BiquadFilter &trebleFilter,
-                            ReadFn readSample,
-                            WriteFn writeSample)
+inline double moveToward(double current, double target, double maxStep)
 {
-    for (int f = 0; f < frameCount; ++f) {
-        const int baseIdx = f * channels;
-        for (int c = 0; c < channels; ++c) {
-            const int ch = std::min(c, 1);
-            float s = readSample(src[baseIdx + c]) * preamp;
-
-            for (int b = 0; b < numBands; ++b) {
-                s = bandFilters[b].process(s, ch);
-            }
-            s = bassFilter.process(s, ch);
-            s = trebleFilter.process(s, ch);
-
-            if (c == 0) {
-                s *= leftGain;
-            } else if (c == 1) {
-                s *= rightGain;
-            }
-
-            dst[baseIdx + c] = writeSample(softLimit(s));
-        }
+    const double diff = target - current;
+    if (std::abs(diff) <= maxStep) {
+        return target;
     }
+    return current + (diff > 0.0 ? maxStep : -maxStep);
 }
 
 } // namespace
 
 AudioEqualizerDsp::AudioEqualizerDsp()
 {
-    updateFiltersLocked();
+    updateAllFiltersFromCurrentLocked();
 }
 
 void AudioEqualizerDsp::setEnabled(bool enabled)
@@ -79,7 +53,7 @@ void AudioEqualizerDsp::setPreamp(double db)
 {
     QMutexLocker locker(&m_mutex);
     m_preampDb = std::clamp(db, -12.0, 12.0);
-    m_preampLinear = std::pow(10.0, m_preampDb / 20.0);
+    m_targetPreampLinear = std::pow(10.0, m_preampDb / 20.0);
 }
 
 double AudioEqualizerDsp::preamp() const
@@ -92,8 +66,7 @@ void AudioEqualizerDsp::setBandGain(int index, double gainDb)
 {
     if (index < 0 || index >= kNumBands) return;
     QMutexLocker locker(&m_mutex);
-    m_gains[index] = std::clamp(gainDb, -15.0, 15.0);
-    updateFiltersLocked();
+    m_targetGains[index] = std::clamp(gainDb, -15.0, 15.0);
 }
 
 void AudioEqualizerDsp::setAllGains(const std::vector<double> &gains)
@@ -101,41 +74,40 @@ void AudioEqualizerDsp::setAllGains(const std::vector<double> &gains)
     QMutexLocker locker(&m_mutex);
     for (int i = 0; i < kNumBands; ++i) {
         const double val = (static_cast<size_t>(i) < gains.size()) ? gains[i] : 0.0;
-        m_gains[i] = std::clamp(val, -15.0, 15.0);
+        m_targetGains[i] = std::clamp(val, -15.0, 15.0);
     }
-    updateFiltersLocked();
 }
 
 void AudioEqualizerDsp::setBassGain(double gainDb)
 {
     QMutexLocker locker(&m_mutex);
-    m_bassGainDb = std::clamp(gainDb, -12.0, 12.0);
-    updateFiltersLocked();
+    m_targetBassDb = std::clamp(gainDb, -12.0, 12.0);
 }
 
 double AudioEqualizerDsp::bassGain() const
 {
     QMutexLocker locker(&m_mutex);
-    return m_bassGainDb;
+    return m_targetBassDb;
 }
 
 void AudioEqualizerDsp::setTrebleGain(double gainDb)
 {
     QMutexLocker locker(&m_mutex);
-    m_trebleGainDb = std::clamp(gainDb, -12.0, 12.0);
-    updateFiltersLocked();
+    m_targetTrebleDb = std::clamp(gainDb, -12.0, 12.0);
 }
 
 double AudioEqualizerDsp::trebleGain() const
 {
     QMutexLocker locker(&m_mutex);
-    return m_trebleGainDb;
+    return m_targetTrebleDb;
 }
 
 void AudioEqualizerDsp::setBalance(double balance)
 {
     QMutexLocker locker(&m_mutex);
     m_balance = std::clamp(balance, -1.0, 1.0);
+    m_targetLeftGain = (m_balance > 0.0) ? (1.0 - m_balance) : 1.0;
+    m_targetRightGain = (m_balance < 0.0) ? (1.0 + m_balance) : 1.0;
 }
 
 double AudioEqualizerDsp::balance() const
@@ -154,15 +126,16 @@ void AudioEqualizerDsp::configure(bool enabled,
     m_enabled.store(enabled, std::memory_order_release);
     QMutexLocker locker(&m_mutex);
     m_preampDb = std::clamp(preampDb, -12.0, 12.0);
-    m_preampLinear = std::pow(10.0, m_preampDb / 20.0);
+    m_targetPreampLinear = std::pow(10.0, m_preampDb / 20.0);
     for (int i = 0; i < kNumBands; ++i) {
         const double val = (static_cast<size_t>(i) < gains.size()) ? gains[i] : 0.0;
-        m_gains[i] = std::clamp(val, -15.0, 15.0);
+        m_targetGains[i] = std::clamp(val, -15.0, 15.0);
     }
-    m_bassGainDb = std::clamp(bassDb, -12.0, 12.0);
-    m_trebleGainDb = std::clamp(trebleDb, -12.0, 12.0);
+    m_targetBassDb = std::clamp(bassDb, -12.0, 12.0);
+    m_targetTrebleDb = std::clamp(trebleDb, -12.0, 12.0);
     m_balance = std::clamp(balance, -1.0, 1.0);
-    updateFiltersLocked();
+    m_targetLeftGain = (m_balance > 0.0) ? (1.0 - m_balance) : 1.0;
+    m_targetRightGain = (m_balance < 0.0) ? (1.0 + m_balance) : 1.0;
 }
 
 void AudioEqualizerDsp::reset()
@@ -173,17 +146,54 @@ void AudioEqualizerDsp::reset()
     }
     m_bassFilter.reset();
     m_trebleFilter.reset();
+    m_limiterEnv = 0.0f;
+    m_needsSnapOnFirstBuffer = true;
 }
 
-void AudioEqualizerDsp::updateFiltersLocked()
+void AudioEqualizerDsp::snapCurrentToTargetLocked()
 {
-    // Добротность Q = 1.41 (~1 октава) даёт гладкое суммирование соседних ISO-полос
-    constexpr double kOctaveQ = 1.41;
     for (int i = 0; i < kNumBands; ++i) {
-        m_filters[i].setupPeaking(m_frequencies[i], m_sampleRate, m_gains[i], kOctaveQ);
+        m_currentGains[i] = m_targetGains[i];
     }
-    m_bassFilter.setupLowShelf(90.0, m_sampleRate, m_bassGainDb, 0.707);
-    m_trebleFilter.setupHighShelf(10000.0, m_sampleRate, m_trebleGainDb, 0.707);
+    m_currentBassDb = m_targetBassDb;
+    m_currentTrebleDb = m_targetTrebleDb;
+    m_currentPreampLinear = m_targetPreampLinear;
+    m_currentLeftGain = m_targetLeftGain;
+    m_currentRightGain = m_targetRightGain;
+    m_needsSnapOnFirstBuffer = false;
+    updateAllFiltersFromCurrentLocked();
+}
+
+void AudioEqualizerDsp::updateAllFiltersFromCurrentLocked()
+{
+    for (int i = 0; i < kNumBands; ++i) {
+        m_filters[i].setupPeaking(m_frequencies[i], m_sampleRate, m_currentGains[i], kOctaveQ);
+    }
+    m_bassFilter.setupLowShelf(90.0, m_sampleRate, m_currentBassDb, 0.707);
+    m_trebleFilter.setupHighShelf(10000.0, m_sampleRate, m_currentTrebleDb, 0.707);
+}
+
+bool AudioEqualizerDsp::stepFiltersTowardTargetLocked()
+{
+    bool anyStepped = false;
+    for (int i = 0; i < kNumBands; ++i) {
+        if (std::abs(m_currentGains[i] - m_targetGains[i]) > 1e-4) {
+            m_currentGains[i] = moveToward(m_currentGains[i], m_targetGains[i], kMaxStepDb);
+            m_filters[i].setupPeaking(m_frequencies[i], m_sampleRate, m_currentGains[i], kOctaveQ);
+            anyStepped = true;
+        }
+    }
+    if (std::abs(m_currentBassDb - m_targetBassDb) > 1e-4) {
+        m_currentBassDb = moveToward(m_currentBassDb, m_targetBassDb, kMaxStepDb);
+        m_bassFilter.setupLowShelf(90.0, m_sampleRate, m_currentBassDb, 0.707);
+        anyStepped = true;
+    }
+    if (std::abs(m_currentTrebleDb - m_targetTrebleDb) > 1e-4) {
+        m_currentTrebleDb = moveToward(m_currentTrebleDb, m_targetTrebleDb, kMaxStepDb);
+        m_trebleFilter.setupHighShelf(10000.0, m_sampleRate, m_currentTrebleDb, 0.707);
+        anyStepped = true;
+    }
+    return anyStepped;
 }
 
 bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteArray &outBuffer)
@@ -201,57 +211,112 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
         return false;
     }
 
-    QMutexLocker locker(&m_mutex);
-
-    // Если частота дискретизации изменилась — пересчитываем коэффициенты фильтров
-    if (std::abs(m_sampleRate - sRate) > 1.0) {
-        m_sampleRate = sRate > 0 ? sRate : 44100.0;
-        updateFiltersLocked();
-    }
-
     outBuffer.resize(inBuffer.byteCount());
     const void *srcRaw = inBuffer.constData<void>();
     void *dstRaw = outBuffer.data();
 
-    const float preamp = static_cast<float>(m_preampLinear);
-    const float leftGain = (m_balance > 0.0) ? static_cast<float>(1.0 - m_balance) : 1.0f;
-    const float rightGain = (m_balance < 0.0) ? static_cast<float>(1.0 + m_balance) : 1.0f;
-
-    if (format.sampleFormat() == QAudioFormat::Float) {
-        processInterleavedFrames(
-            reinterpret_cast<const float*>(srcRaw),
-            reinterpret_cast<float*>(dstRaw),
-            frameCount, channels, preamp, leftGain, rightGain,
-            m_filters, kNumBands, m_bassFilter, m_trebleFilter,
-            [](float s) { return s; },
-            [](float s) { return s; }
-        );
-    } else if (format.sampleFormat() == QAudioFormat::Int16) {
-        processInterleavedFrames(
-            reinterpret_cast<const qint16*>(srcRaw),
-            reinterpret_cast<qint16*>(dstRaw),
-            frameCount, channels, preamp, leftGain, rightGain,
-            m_filters, kNumBands, m_bassFilter, m_trebleFilter,
-            [](qint16 s) { return s / 32768.0f; },
-            [](float s) {
-                return static_cast<qint16>(std::clamp(s * 32767.0f, -32768.0f, 32767.0f));
-            }
-        );
-    } else if (format.sampleFormat() == QAudioFormat::Int32) {
-        processInterleavedFrames(
-            reinterpret_cast<const qint32*>(srcRaw),
-            reinterpret_cast<qint32*>(dstRaw),
-            frameCount, channels, preamp, leftGain, rightGain,
-            m_filters, kNumBands, m_bassFilter, m_trebleFilter,
-            [](qint32 s) { return static_cast<float>(s / 2147483648.0); },
-            [](float s) {
-                return static_cast<qint32>(std::clamp(static_cast<double>(s) * 2147483647.0,
-                                                      -2147483648.0, 2147483647.0));
-            }
-        );
-    } else {
-        // Неподдерживаемый формат семплов — прямое копирование без изменений
+    const QAudioFormat::SampleFormat sampleFmt = format.sampleFormat();
+    if ((sampleFmt != QAudioFormat::Float && sampleFmt != QAudioFormat::Int16 && sampleFmt != QAudioFormat::Int32)
+        || channels > kMaxInlineChannels) {
         std::memcpy(dstRaw, srcRaw, inBuffer.byteCount());
+        return true;
+    }
+
+    QMutexLocker locker(&m_mutex);
+
+    if (std::abs(m_sampleRate - sRate) > 1.0) {
+        m_sampleRate = sRate > 0.0 ? sRate : 44100.0;
+        updateAllFiltersFromCurrentLocked();
+    }
+
+    if (m_needsSnapOnFirstBuffer) {
+        snapCurrentToTargetLocked();
+    }
+
+    // Коэффициенты атаки (~0.5 мс) и восстановления (~85 мс) для плавного stereo-linked лимитера
+    const float envAttack = static_cast<float>(1.0 - std::exp(-1.0 / (0.0005 * m_sampleRate)));
+    const float envRelease = static_cast<float>(1.0 - std::exp(-1.0 / (0.085 * m_sampleRate)));
+    // Коэффициент плавного экспоненциального сглаживания линейных гейнов на сэмпл (~12 мс)
+    const double gainAlpha = 1.0 - std::exp(-1.0 / (0.012 * m_sampleRate));
+
+    auto readSample = [&](int idx) -> float {
+        if (sampleFmt == QAudioFormat::Float) {
+            return reinterpret_cast<const float *>(srcRaw)[idx];
+        }
+        if (sampleFmt == QAudioFormat::Int16) {
+            return reinterpret_cast<const qint16 *>(srcRaw)[idx] / 32768.0f;
+        }
+        return static_cast<float>(reinterpret_cast<const qint32 *>(srcRaw)[idx] / 2147483648.0);
+    };
+
+    auto writeSample = [&](int idx, float s) {
+        if (sampleFmt == QAudioFormat::Float) {
+            reinterpret_cast<float *>(dstRaw)[idx] = s;
+        } else if (sampleFmt == QAudioFormat::Int16) {
+            reinterpret_cast<qint16 *>(dstRaw)[idx] =
+                static_cast<qint16>(std::clamp(s * 32767.0f, -32768.0f, 32767.0f));
+        } else {
+            reinterpret_cast<qint32 *>(dstRaw)[idx] =
+                static_cast<qint32>(std::clamp(static_cast<double>(s) * 2147483647.0,
+                                               -2147483648.0, 2147483647.0));
+        }
+    };
+
+    std::array<float, kMaxInlineChannels> frameBuf{};
+
+    int f = 0;
+    while (f < frameCount) {
+        // Каждые kSubBlockFrames (32 сэмпла) плавно двигаем коэффициенты активных фильтров к цели
+        stepFiltersTowardTargetLocked();
+        const int blockEnd = std::min(frameCount, f + kSubBlockFrames);
+
+        for (; f < blockEnd; ++f) {
+            m_currentPreampLinear += gainAlpha * (m_targetPreampLinear - m_currentPreampLinear);
+            m_currentLeftGain += gainAlpha * (m_targetLeftGain - m_currentLeftGain);
+            m_currentRightGain += gainAlpha * (m_targetRightGain - m_currentRightGain);
+
+            const float preamp = static_cast<float>(m_currentPreampLinear);
+            const float leftGain = static_cast<float>(m_currentLeftGain);
+            const float rightGain = static_cast<float>(m_currentRightGain);
+
+            const int baseIdx = f * channels;
+            float framePeak = 0.0f;
+
+            for (int c = 0; c < channels; ++c) {
+                const int ch = std::min(c, 1);
+                float s = readSample(baseIdx + c) * preamp;
+
+                for (int b = 0; b < kNumBands; ++b) {
+                    s = m_filters[b].process(s, ch);
+                }
+                s = m_bassFilter.process(s, ch);
+                s = m_trebleFilter.process(s, ch);
+
+                if (c == 0) {
+                    s *= leftGain;
+                } else if (c == 1) {
+                    s *= rightGain;
+                }
+
+                frameBuf[c] = s;
+                const float absS = std::abs(s);
+                if (absS > framePeak) {
+                    framePeak = absS;
+                }
+            }
+
+            // Плавный stereo-linked лимитер сберегает баланс сцены и убирает хрип на перегрузе
+            if (framePeak > m_limiterEnv) {
+                m_limiterEnv += envAttack * (framePeak - m_limiterEnv);
+            } else {
+                m_limiterEnv += envRelease * (framePeak - m_limiterEnv);
+            }
+
+            const float limiterGain = (m_limiterEnv > 0.85f) ? (0.85f / m_limiterEnv) : 1.0f;
+            for (int c = 0; c < channels; ++c) {
+                writeSample(baseIdx + c, softLimit(frameBuf[c] * limiterGain));
+            }
+        }
     }
 
     return true;

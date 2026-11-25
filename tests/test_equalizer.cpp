@@ -126,6 +126,25 @@ private slots:
         QVERIFY(channelRmsSteady(out, 0) < 1e-5);
         QVERIFY(channelRmsSteady(out, 1) > 0.15);
 
+        // Проверка плавности переключения параметров без скачка амплитуды (щелчка) на границе блока
+        dsp.configure(true, 0.0, zeroGains, 0.0, 0.0, 0.0);
+        QByteArray warmOut;
+        QVERIFY(dsp.processAudioBuffer(buf, warmOut));
+        const float *warmSamples = reinterpret_cast<const float *>(warmOut.constData());
+        const float lastSampleBeforeChange = warmSamples[(buf.frameCount() - 1) * 2];
+
+        std::vector<double> maxBoostGains(AudioEqualizerDsp::kNumBands, 0.0);
+        maxBoostGains[2] = 12.0; // резкий скачок на +12 дБ на 125 Гц
+        maxBoostGains[4] = 12.0; // и на 500 Гц (частота буфера buf)
+        dsp.configure(true, 4.0, maxBoostGains, 8.0, 0.0, 0.0);
+        QByteArray jumpOut;
+        QVERIFY(dsp.processAudioBuffer(buf, jumpOut));
+        const float *jumpSamples = reinterpret_cast<const float *>(jumpOut.constData());
+        const float firstSampleAfterChange = jumpSamples[0];
+        QVERIFY2(std::abs(firstSampleAfterChange - lastSampleBeforeChange) < 0.08f,
+                 qPrintable(QStringLiteral("Обнаружен щелчок при изменении настроек: delta=%1")
+                            .arg(std::abs(firstSampleAfterChange - lastSampleBeforeChange))));
+
         // Проверка мягкого лимитера: экстремальное предусиление (+12 дБ на громком сигнале) не выходит за [-1, 1]
         dsp.configure(true, 12.0, zeroGains, 12.0, 0.0, 0.0);
         QAudioBuffer hotBuf = makeStereoSineBuffer(60.0, 48000, 4800, 0.9f);

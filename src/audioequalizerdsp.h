@@ -9,10 +9,11 @@
 
 /**
  * @brief 10-полосный программный DSP-эквалайзер для аудиоплеера Pulse.
- * Выполняет цифровую IIR-фильтрацию звукового потока:
+ * Выполняет цифровую IIR-фильтрацию звукового потока с плавным сглаживанием (ramping)
+ * всех параметров в реальном времени (без щелчков и «пердежа» при движении ползунков):
  * - 10 октавных полос ISO (31 Гц .. 16 кГц)
  * - Регуляторы тембра Bass (Low-Shelf 90 Гц) и Treble (High-Shelf 10 кГц)
- * - Предусиление (Preamp), баланс каналов (L/R) и мягкий лимитер (soft-knee)
+ * - Предусиление (Preamp), баланс каналов (L/R), stereo-linked лимитер и soft-knee
  */
 class AudioEqualizerDsp
 {
@@ -39,7 +40,7 @@ public:
     void setBalance(double balance);
     double balance() const;
 
-    // Пакетное обновление всех параметров эквалайзера под одним захватом мьютекса
+    // Пакетное обновление всех целевых параметров эквалайзера под одним захватом мьютекса
     void configure(bool enabled,
                    double preampDb,
                    const std::vector<double> &gains,
@@ -53,7 +54,9 @@ public:
     void reset();
 
 private:
-    void updateFiltersLocked();
+    void snapCurrentToTargetLocked();
+    void updateAllFiltersFromCurrentLocked();
+    bool stepFiltersTowardTargetLocked();
 
     const double m_frequencies[kNumBands] = {
         31.0, 62.0, 125.0, 250.0, 500.0,
@@ -62,12 +65,28 @@ private:
 
     mutable QMutex m_mutex;
     std::atomic<bool> m_enabled{false};
+
+    // Целевые значения (обновляются из UI мгновенно)
     double m_preampDb{0.0};
-    double m_preampLinear{1.0};
-    double m_gains[kNumBands]{};
-    double m_bassGainDb{0.0};
-    double m_trebleGainDb{0.0};
+    double m_targetPreampLinear{1.0};
+    double m_targetGains[kNumBands]{};
+    double m_targetBassDb{0.0};
+    double m_targetTrebleDb{0.0};
     double m_balance{0.0}; // -1.0 (левый) .. +1.0 (правый)
+    double m_targetLeftGain{1.0};
+    double m_targetRightGain{1.0};
+
+    // Текущие сглаженные значения (плавно догоняют целевые без разрыва фазы)
+    double m_currentPreampLinear{1.0};
+    double m_currentGains[kNumBands]{};
+    double m_currentBassDb{0.0};
+    double m_currentTrebleDb{0.0};
+    double m_currentLeftGain{1.0};
+    double m_currentRightGain{1.0};
+    bool m_needsSnapOnFirstBuffer{true};
+
+    // Огибающая stereo-linked лимитера для предотвращения перегруза при подъёме баса
+    float m_limiterEnv{0.0f};
     double m_sampleRate{44100.0};
 
     BiquadFilter m_filters[kNumBands];

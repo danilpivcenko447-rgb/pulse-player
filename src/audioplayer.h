@@ -12,13 +12,16 @@
 #include "playbackqueue.h"
 #include "audioequalizerdsp.h"
 #include <memory>
+#include <atomic>
 #include <QMutex>
 #include <QAudioFormat>
+#include <QAudioDevice>
 
 class QMediaPlayer;
 class QAudioOutput;
 class QMediaDevices;
 class QAudioDevice;
+class QThread;
 class SilenceDetector;
 class QAudioBufferOutput;
 class QAudioSink;
@@ -344,21 +347,29 @@ private:
     QAudioOutput *m_standbyAudioOutput{nullptr};
     QList<QMetaObject::Connection> m_playerConnections;
 
-    // Цифровой эквалайзер DSP (Biquad IIR)
+    // Цифровой эквалайзер DSP (Biquad IIR + выделенный аудиопоток вывода)
     AudioEqualizerDsp m_eqDsp;
     QAudioBufferOutput *m_audioBufferOutput{nullptr};
+    QThread *m_eqWorkerThread{nullptr};
+    QObject *m_eqWorkerObj{nullptr};
     std::unique_ptr<QAudioSink> m_eqAudioSink;
     QIODevice *m_eqSinkDevice{nullptr};
     QAudioFormat m_eqAudioSinkFormat;
     QByteArray m_eqSinkDeviceId;
     QByteArray m_eqPendingPcmData;
     QTimer *m_eqFlushTimer{nullptr};
-    bool m_eqFallbackBypass{false};
-    float m_currentDspFadeVolume{0.7f};
-    QMutex m_sinkMutex;
+    QAudioDevice m_eqConfiguredDevice;
+    QMutex m_eqDeviceMutex;
+    std::atomic<bool> m_eqFallbackBypass{false};
+    std::atomic<bool> m_eqCrossfadingFlag{false};
+    std::atomic<bool> m_eqPlayingFlag{false};
+    std::atomic<float> m_currentDspFadeVolume{0.7f};
+    std::atomic<quint64> m_dspGeneration{0};
+    quint64 m_workerDspGeneration{0};
     bool isDspOutputActive() const;
     void handleAudioBufferReceived(const QAudioBuffer &buffer);
     void flushPendingEqAudio();
+    void resetWorkerAudioSink();
     void resetEqualizerBuffers();
 
     // Двойной плеер для Gapless и Crossfade (Equal-Power Curve)

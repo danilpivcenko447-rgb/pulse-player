@@ -3,13 +3,15 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 /**
  * @brief Менеджер 10-полосного эквалайзера с пресетами, темброблоком (Bass/Treble) и балансом каналов.
- * Сохраняет настройки в QSettings и уведомляет AudioPlayer об изменениях DSP.
+ * Сохраняет настройки в QSettings (с отложенной записью, чтобы не блокировать UI при движении ползунков)
+ * и уведомляет AudioPlayer об изменениях DSP.
  */
 class EqualizerManager : public QObject
 {
@@ -22,12 +24,15 @@ class EqualizerManager : public QObject
     Q_PROPERTY(double bass READ bass WRITE setBass NOTIFY bassChanged)
     Q_PROPERTY(double treble READ treble WRITE setTreble NOTIFY trebleChanged)
     Q_PROPERTY(double balance READ balance WRITE setBalance NOTIFY balanceChanged)
-    Q_PROPERTY(QVariantList bands READ bands NOTIFY bandsChanged)
+    // Метаданные 10 полос (freq, label) постоянны — делегаты Repeater в QML не пересоздаются при drag
+    Q_PROPERTY(QVariantList bands READ bands CONSTANT)
+    // Живые значения усиления 10 полос (дБ) для привязки слайдеров без пересоздания UI
+    Q_PROPERTY(QVariantList bandGains READ gainsList NOTIFY bandGainsChanged)
     Q_PROPERTY(QStringList presets READ presets CONSTANT)
 
 public:
     explicit EqualizerManager(QObject *parent = nullptr);
-    ~EqualizerManager() override = default;
+    ~EqualizerManager() override;
 
     bool isEnabled() const;
     void setEnabled(bool enabled);
@@ -67,7 +72,7 @@ signals:
     void bassChanged();
     void trebleChanged();
     void balanceChanged();
-    void bandsChanged();
+    void bandGainsChanged();
     void preampFactorChanged(double factor);
     void eqChanged(bool enabled,
                    double preampDb,
@@ -79,6 +84,7 @@ signals:
 private:
     void loadSettings();
     void saveSettings();
+    void scheduleSaveSettings();
     void emitEqChanged();
     static QList<double> presetGainsForName(const QString &presetName);
 
@@ -95,4 +101,5 @@ private:
         double gain{0.0}; // дБ (-12.0 .. +12.0)
     };
     QList<BandInfo> m_bandList;
+    QTimer m_saveTimer;
 };

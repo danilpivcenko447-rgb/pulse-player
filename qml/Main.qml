@@ -2211,8 +2211,15 @@ ApplicationWindow {
             from: fromValue
             to: toValue
             stepSize: stepValue
-            value: currentValue
+            Component.onCompleted: value = currentValue
             onMoved: valueChangedByUser(value)
+
+            Binding {
+                target: hSlider
+                property: "value"
+                value: currentValue
+                when: !hSlider.pressed
+            }
 
             HoverHandler { cursorShape: Qt.PointingHandCursor }
 
@@ -2477,14 +2484,17 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             spacing: 3
+                            readonly property real bandGain: (eqManager.bandGains && index < eqManager.bandGains.length)
+                                ? Number(eqManager.bandGains[index])
+                                : 0.0
 
                             // Значение дБ (компактно, чтобы все 10 полос не сжимались)
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: (modelData.gain > 0 ? "+" : "") + Number(modelData.gain).toFixed(1)
+                                text: (bandGain > 0 ? "+" : "") + bandGain.toFixed(1)
                                 font.pixelSize: 10
                                 font.bold: true
-                                color: modelData.gain !== 0 ? Theme.accent : Theme.textTertiary
+                                color: bandGain !== 0 ? Theme.accent : Theme.textTertiary
                             }
 
                             // Вертикальный слайдер
@@ -2498,8 +2508,15 @@ ApplicationWindow {
                                 from: 12.0
                                 to: -12.0
                                 stepSize: 0.5
-                                value: modelData.gain
+                                Component.onCompleted: value = bandGain
                                 onMoved: eqManager.setBandGain(index, value)
+
+                                Binding {
+                                    target: bandSlider
+                                    property: "value"
+                                    value: bandGain
+                                    when: !bandSlider.pressed
+                                }
 
                                 HoverHandler {
                                     cursorShape: Qt.PointingHandCursor
@@ -2514,7 +2531,7 @@ ApplicationWindow {
                                     onWheel: (wheel) => {
                                         var step = 0.5;
                                         var delta = (wheel.angleDelta.y > 0) ? step : -step;
-                                        var newGain = Math.max(-12.0, Math.min(12.0, modelData.gain + delta));
+                                        var newGain = Math.max(-12.0, Math.min(12.0, bandGain + delta));
                                         eqManager.setBandGain(index, newGain);
                                     }
                                 }

@@ -20,7 +20,19 @@ EqualizerManager::EqualizerManager(QObject *parent)
         { QStringLiteral("16k"),   QStringLiteral("Воздух"),  0.0 }
     };
 
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setInterval(250);
+    connect(&m_saveTimer, &QTimer::timeout, this, &EqualizerManager::saveSettings);
+
     loadSettings();
+}
+
+EqualizerManager::~EqualizerManager()
+{
+    if (m_saveTimer.isActive()) {
+        m_saveTimer.stop();
+        saveSettings();
+    }
 }
 
 QList<double> EqualizerManager::presetGainsForName(const QString &presetName)
@@ -58,7 +70,7 @@ void EqualizerManager::setEnabled(bool enabled)
 {
     if (m_enabled != enabled) {
         m_enabled = enabled;
-        saveSettings();
+        scheduleSaveSettings();
         emit enabledChanged();
         emit preampFactorChanged(effectivePreampFactor());
         emitEqChanged();
@@ -92,9 +104,9 @@ void EqualizerManager::setPreset(const QString &presetName)
         for (auto &b : m_bandList) {
             b.gain = 0.0;
         }
-        saveSettings();
+        scheduleSaveSettings();
         emit presetChanged();
-        emit bandsChanged();
+        emit bandGainsChanged();
         emitEqChanged();
         return;
     }
@@ -104,9 +116,9 @@ void EqualizerManager::setPreset(const QString &presetName)
         m_bandList[i].gain = gains[i];
     }
 
-    saveSettings();
+    scheduleSaveSettings();
     emit presetChanged();
-    emit bandsChanged();
+    emit bandGainsChanged();
     emitEqChanged();
 }
 
@@ -120,7 +132,7 @@ void EqualizerManager::setPreamp(double db)
     db = std::clamp(db, -6.0, 6.0);
     if (std::abs(m_preamp - db) > 0.01) {
         m_preamp = db;
-        saveSettings();
+        scheduleSaveSettings();
         emit preampChanged();
         emit preampFactorChanged(effectivePreampFactor());
         emitEqChanged();
@@ -137,7 +149,7 @@ void EqualizerManager::setBass(double db)
     db = std::clamp(db, -12.0, 12.0);
     if (std::abs(m_bass - db) > 0.01) {
         m_bass = db;
-        saveSettings();
+        scheduleSaveSettings();
         emit bassChanged();
         emitEqChanged();
     }
@@ -153,7 +165,7 @@ void EqualizerManager::setTreble(double db)
     db = std::clamp(db, -12.0, 12.0);
     if (std::abs(m_treble - db) > 0.01) {
         m_treble = db;
-        saveSettings();
+        scheduleSaveSettings();
         emit trebleChanged();
         emitEqChanged();
     }
@@ -169,7 +181,7 @@ void EqualizerManager::setBalance(double balance)
     balance = std::clamp(balance, -1.0, 1.0);
     if (std::abs(m_balance - balance) > 0.005) {
         m_balance = balance;
-        saveSettings();
+        scheduleSaveSettings();
         emit balanceChanged();
         emitEqChanged();
     }
@@ -182,7 +194,6 @@ QVariantList EqualizerManager::bands() const
         QVariantMap map;
         map[QStringLiteral("freq")] = b.freq;
         map[QStringLiteral("label")] = b.label;
-        map[QStringLiteral("gain")] = b.gain;
         list.append(map);
     }
     return list;
@@ -203,10 +214,13 @@ void EqualizerManager::setBandGain(int index, double gainDb)
         gainDb = std::clamp(gainDb, -12.0, 12.0);
         if (std::abs(m_bandList[index].gain - gainDb) > 0.01) {
             m_bandList[index].gain = gainDb;
-            m_currentPreset = QStringLiteral("Пользовательский");
-            saveSettings();
-            emit presetChanged();
-            emit bandsChanged();
+            const bool presetWasCustom = (m_currentPreset == QStringLiteral("Пользовательский"));
+            if (!presetWasCustom) {
+                m_currentPreset = QStringLiteral("Пользовательский");
+                emit presetChanged();
+            }
+            scheduleSaveSettings();
+            emit bandGainsChanged();
             emitEqChanged();
         }
     }
@@ -222,9 +236,9 @@ void EqualizerManager::resetToFlat()
     m_bass = 0.0;
     m_treble = 0.0;
     m_balance = 0.0;
-    saveSettings();
+    scheduleSaveSettings();
     emit presetChanged();
-    emit bandsChanged();
+    emit bandGainsChanged();
     emit preampChanged();
     emit bassChanged();
     emit trebleChanged();
@@ -238,13 +252,17 @@ double EqualizerManager::effectivePreampFactor() const
     if (!m_enabled) {
         return 1.0;
     }
-    // Конвертируем дБ в линейный множитель амплитуды
     return std::pow(10.0, m_preamp / 20.0);
 }
 
 void EqualizerManager::emitEqChanged()
 {
     emit eqChanged(m_enabled, m_preamp, gainsList(), m_bass, m_treble, m_balance);
+}
+
+void EqualizerManager::scheduleSaveSettings()
+{
+    m_saveTimer.start();
 }
 
 void EqualizerManager::loadSettings()
@@ -264,8 +282,6 @@ void EqualizerManager::loadSettings()
             m_bandList[i].gain = std::clamp(savedGains[i].toDouble(), -12.0, 12.0);
         }
     } else if (savedGains.size() == 5) {
-        // Миграция с прежнего 5-полосного формата: для известного пресета берём точную 10-полосную кривую,
-        // иначе интерполируем старые значения на 10 полос.
         const QList<double> presetGains = presetGainsForName(m_currentPreset);
         if (presetGains.size() == m_bandList.size()) {
             for (int i = 0; i < m_bandList.size(); ++i) {
