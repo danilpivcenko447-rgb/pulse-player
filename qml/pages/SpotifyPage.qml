@@ -1331,112 +1331,126 @@ Item {
                 // -------------------------------------------------------------
                 // СЦЕНАРИЙ В: ПУСТОЕ НАЧАЛЬНОЕ СОСТОЯНИЕ (Быстрый выбор и подсказки)
                 // -------------------------------------------------------------
-                ColumnLayout {
+                Flickable {
+                    id: emptySearchFlick
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 16
+                    clip: true
+                    contentWidth: width
+                    contentHeight: emptySearchCenter.height
+                    bottomMargin: Theme.bottomScrollMargin
+                    boundsBehavior: Flickable.StopAtBounds
                     visible: !SpotifyManager.isSearching && !SpotifyManager.isLoadingUrl && (!SpotifyManager.urlPlaylistInfo || !SpotifyManager.urlPlaylistInfo.id) && SpotifyManager.searchTracks.length === 0 && SpotifyManager.searchAlbums.length === 0 && SpotifyManager.searchPlaylists.length === 0
 
-                    Item { Layout.fillHeight: true }
+                    Item {
+                        id: emptySearchCenter
+                        width: emptySearchFlick.width
+                        height: Math.max(emptySearchCol.implicitHeight + 16, emptySearchFlick.height - Theme.bottomScrollMargin)
 
-                    ColumnLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        spacing: 14
-                        width: Math.min(parent.width - 40, 560)
+                        ColumnLayout {
+                            id: emptySearchCol
+                            anchors.centerIn: parent
+                            width: Math.min(parent.width - 32, 600)
+                            spacing: emptySearchFlick.height < 420 ? 10 : 14
 
-                        Rectangle {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: 64
-                            Layout.preferredHeight: 64
-                            radius: 32
-                            color: Qt.rgba(29/255, 185/255, 84/255, 0.18)
-                            border.width: 1
-                            border.color: Qt.rgba(29/255, 185/255, 84/255, 0.35)
+                            Rectangle {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: emptySearchFlick.height < 420 ? 48 : 64
+                                Layout.preferredHeight: emptySearchFlick.height < 420 ? 48 : 64
+                                radius: width / 2
+                                color: Qt.rgba(29/255, 185/255, 84/255, 0.18)
+                                border.width: 1
+                                border.color: Qt.rgba(29/255, 185/255, 84/255, 0.35)
 
-                            Icon {
-                                anchors.centerIn: parent
-                                name: "search"
-                                size: 32
-                                color: "#1DB954"
-                            }
-                        }
-
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: SpotifyManager.searchQuery.length > 0
-                                ? qsTr("По запросу «%1» ничего не найдено").arg(SpotifyManager.searchQuery)
-                                : qsTr("Поиск музыки по Spotify")
-                            font.pixelSize: Theme.fontSizeTitle + 2
-                            font.bold: true
-                            color: Theme.textPrimary
-                        }
-
-                        Text {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: {
-                                if (SpotifyManager.searchQuery.length > 0) {
-                                    return qsTr("Проверьте правильность написания или выберите популярные запросы ниже:");
+                                Icon {
+                                    anchors.centerIn: parent
+                                    name: "search"
+                                    size: emptySearchFlick.height < 420 ? 24 : 32
+                                    color: "#1DB954"
                                 }
-                                if (!SpotifyManager.isConnected) {
-                                    return qsTr("Введите имя артиста, название альбома или вставьте ссылку на плейлист Spotify.\nДля поиска войдите в аккаунт во вкладке «Мой аккаунт» (или скопируйте ссылку).");
-                                }
-                                return qsTr("Введите имя артиста, название альбома или трека, либо вставьте ссылку.\nPulse найдёт музыку, воспроизведёт онлайн с подтягиванием текста и сохранит на ПК.");
                             }
-                            font.pixelSize: Theme.fontSizeBody
-                            color: Theme.textSecondary
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
-                            Layout.fillWidth: true
-                        }
 
-                        // Быстрые жанры / запросы в 1 клик
-                        RowLayout {
-                            Layout.alignment: Qt.AlignHCenter
-                            spacing: 8
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                text: SpotifyManager.searchQuery.length > 0
+                                    ? qsTr("По запросу «%1» ничего не найдено").arg(SpotifyManager.searchQuery)
+                                    : qsTr("Поиск музыки по Spotify")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeTitle + 2
+                                font.bold: true
+                                color: Theme.textPrimary
+                            }
 
-                            Repeater {
-                                model: [
-                                    { name: "Daft Punk", q: "Daft Punk" },
-                                    { name: "The Weeknd", q: "The Weeknd" },
-                                    { name: "Phonk Drift", q: "Phonk" },
-                                    { name: "Rock Classics", q: "Rock Classics" },
-                                    { name: "Lo-Fi Beats", q: "Lo-Fi" }
-                                ]
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: {
+                                    if (SpotifyManager.searchQuery.length > 0) {
+                                        return qsTr("Проверьте правильность написания или выберите популярные запросы ниже:");
+                                    }
+                                    if (!SpotifyManager.isConnected) {
+                                        return qsTr("Введите имя артиста, название альбома или вставьте ссылку на плейлист Spotify.\nДля поиска войдите в аккаунт во вкладке «Мой аккаунт» (или скопируйте ссылку).");
+                                    }
+                                    return qsTr("Введите имя артиста, название альбома или трека, либо вставьте ссылку.\nPulse найдёт музыку, воспроизведёт онлайн с подтягиванием текста и сохранит на ПК.");
+                                }
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBody
+                                color: Theme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
 
-                                delegate: ExpressiveButton {
-                                    variant: "tonal"
-                                    text: modelData.name
-                                    implicitHeight: 32
-                                    onClicked: {
-                                        searchInput.text = modelData.q;
-                                        SpotifyManager.searchSpotify(modelData.q);
+                            // Быстрые жанры / запросы в 1 клик
+                            RowLayout {
+                                Layout.alignment: Qt.AlignHCenter
+                                spacing: 8
+
+                                Repeater {
+                                    model: [
+                                        { name: "Daft Punk", q: "Daft Punk" },
+                                        { name: "The Weeknd", q: "The Weeknd" },
+                                        { name: "Phonk Drift", q: "Phonk" },
+                                        { name: "Rock Classics", q: "Rock Classics" },
+                                        { name: "Lo-Fi Beats", q: "Lo-Fi" }
+                                    ]
+
+                                    delegate: ExpressiveButton {
+                                        variant: "tonal"
+                                        text: modelData.name
+                                        implicitHeight: 32
+                                        onClicked: {
+                                            searchInput.text = modelData.q;
+                                            SpotifyManager.searchSpotify(modelData.q);
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        RowLayout {
-                            Layout.alignment: Qt.AlignHCenter
-                            spacing: 10
-                            Layout.topMargin: 6
+                            RowLayout {
+                                Layout.alignment: Qt.AlignHCenter
+                                spacing: 10
+                                Layout.topMargin: 4
 
-                            ExpressiveButton {
-                                variant: "filled"
-                                iconName: "auto_awesome"
-                                text: qsTr("Перейти в Рекомендации")
-                                onClicked: root.activeTab = 2
-                            }
+                                ExpressiveButton {
+                                    variant: "filled"
+                                    iconName: "auto_awesome"
+                                    text: qsTr("Перейти в Рекомендации")
+                                    onClicked: root.activeTab = 2
+                                }
 
-                            ExpressiveButton {
-                                variant: "tonal"
-                                iconName: "explore"
-                                text: qsTr("Открыть Чарты")
-                                onClicked: root.activeTab = 3
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    iconName: "explore"
+                                    text: qsTr("Открыть Чарты")
+                                    onClicked: root.activeTab = 3
+                                }
                             }
                         }
                     }
-
-                    Item { Layout.fillHeight: true }
                 }
             }
 
