@@ -391,6 +391,13 @@ Item {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     hoverEnabled: true
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: modelData.name
+                                    Accessible.onPressAction: {
+                                        if (root.activeTab !== modelData.index) {
+                                            root.activeTab = modelData.index;
+                                        }
+                                    }
                                     onClicked: {
                                         if (root.activeTab !== modelData.index) {
                                             root.activeTab = modelData.index;
@@ -2458,7 +2465,7 @@ Item {
                         }
                     }
 
-                    // 2. ПОДРОБНЫЙ ГАЙД: КАК ДРУГИМ ПОЛЬЗОВАТЕЛЯМ ПОДКЛЮЧИТЬ SPOTIFY
+                    // 2. ИНСТРУКЦИЯ ПО НАСТРОЙКЕ СВОЕГО CLIENT ID (ДЛЯ ВХОДА БЕЗ ОШИБКИ 403)
                     Rectangle {
                         Layout.fillWidth: true
                         radius: Theme.radiusMedium
@@ -2474,6 +2481,7 @@ Item {
                             spacing: 14
 
                             RowLayout {
+                                Layout.fillWidth: true
                                 spacing: 10
                                 Rectangle {
                                     Layout.preferredWidth: 32
@@ -2492,28 +2500,32 @@ Item {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Text {
-                                        text: qsTr("Гайд: Как добавить доступ к Spotify для других пользователей и друзей")
+                                        Layout.fillWidth: true
+                                        text: qsTr("Настройка собственного Client ID")
                                         font.pixelSize: Theme.fontSizeBody
                                         font.bold: true
                                         color: Theme.textPrimary
+                                        elide: Text.ElideRight
                                     }
                                     Text {
-                                        text: qsTr("Как авторизоваться друзьям без ошибок 403 Forbidden")
+                                        Layout.fillWidth: true
+                                        text: qsTr("Если вход в аккаунт выдаёт ошибку 403 Forbidden")
                                         font.pixelSize: Theme.fontSizeCaption
                                         color: Theme.textSecondary
+                                        elide: Text.ElideRight
                                     }
                                 }
                             }
 
                             Text {
                                 Layout.fillWidth: true
-                                text: qsTr("Spotify требует, чтобы в режиме разработки (Development Mode) все пользователи были добавлены в список разрешённых аккаунтов создателя приложения (до 25 пользователей).")
+                                text: qsTr("Spotify ограничивает доступ к общему Client ID в режиме разработки. Создайте собственное приложение в Spotify Developer Dashboard — это бесплатно и откроет доступ для вашего аккаунта.")
                                 font.pixelSize: Theme.fontSizeCaption
                                 color: Theme.textSecondary
                                 wrapMode: Text.WordWrap
                             }
 
-                            // Пошаговая инструкция
+                            // Пошаговая инструкция для собственного подключения
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 8
@@ -2521,35 +2533,35 @@ Item {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: qsTr("<b>Шаг 1.</b> Откройте Spotify Developer Dashboard: <b>developer.spotify.com/dashboard</b>")
+                                    text: qsTr("<b>Шаг 1.</b> Откройте <b>developer.spotify.com/dashboard</b> и войдите в свой аккаунт Spotify.")
                                     font.pixelSize: Theme.fontSizeCaption
                                     color: Theme.textPrimary
                                     wrapMode: Text.WordWrap
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: qsTr("<b>Шаг 2.</b> Кликните на ваше приложение <b>Pulse</b> (Client ID: <b>4f17310add3e460884e40db5275fb92c</b>)")
+                                    text: qsTr("<b>Шаг 2.</b> Нажмите <b>«Create app»</b>, введите любое название (например, Pulse) и отметьте <b>Web API</b>.")
                                     font.pixelSize: Theme.fontSizeCaption
                                     color: Theme.textPrimary
                                     wrapMode: Text.WordWrap
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: qsTr("<b>Шаг 3.</b> Перейдите во вкладку <b>«User Management»</b> в верхнем меню приложения")
+                                    text: qsTr("<b>Шаг 3.</b> В поле <b>Redirect URIs</b> добавьте <b>http://127.0.0.1:8888/callback</b> и сохраните настройки.")
                                     font.pixelSize: Theme.fontSizeCaption
                                     color: Theme.textPrimary
                                     wrapMode: Text.WordWrap
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: qsTr("<b>Шаг 4.</b> Нажмите <b>«Add User»</b>, введите имя друга и <b>Email его аккаунта Spotify</b>")
+                                    text: qsTr("<b>Шаг 4.</b> Откройте <b>Settings</b> приложения, скопируйте <b>Client ID</b> и вставьте его в поле ниже.")
                                     font.pixelSize: Theme.fontSizeCaption
                                     color: Theme.textPrimary
                                     wrapMode: Text.WordWrap
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: qsTr("<b>Шаг 5.</b> Друг просто открывает Pulse на своём ПК и нажимает <b>«Войти через Spotify»</b> — всё синхронизируется мгновенно!")
+                                    text: qsTr("<b>Шаг 5.</b> Нажмите <b>«Сохранить»</b> и вернитесь к кнопке <b>«Войти через Spotify»</b> выше.")
                                     font.pixelSize: Theme.fontSizeCaption
                                     color: "#1DB954"
                                     font.bold: true
@@ -2557,14 +2569,14 @@ Item {
                                 }
                             }
 
-                            // Зафиксированный Client ID
+                            // Строка с Redirect URI для быстрого копирования
                             Rectangle {
                                 Layout.fillWidth: true
                                 radius: Theme.radiusSmall
                                 color: Theme.surfaceContainerHighest
                                 border.color: Theme.outlineVariant
                                 border.width: 1
-                                implicitHeight: 40
+                                implicitHeight: 42
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -2573,17 +2585,17 @@ Item {
                                     spacing: 10
 
                                     Text {
-                                        text: qsTr("Зафиксированный Client ID:")
+                                        text: qsTr("Redirect URI:")
                                         font.pixelSize: Theme.fontSizeCaption
                                         font.bold: true
                                         color: Theme.textSecondary
                                     }
 
                                     Text {
-                                        text: SpotifyManager.clientId
+                                        text: "http://127.0.0.1:8888/callback"
                                         font.pixelSize: Theme.fontSizeCaption
                                         font.family: "Consolas, monospace"
-                                        color: "#1DB954"
+                                        color: Theme.textPrimary
                                         Layout.fillWidth: true
                                         elide: Text.ElideRight
                                     }
@@ -2591,19 +2603,87 @@ Item {
                                     ExpressiveButton {
                                         variant: "tonal"
                                         iconName: "save"
-                                        text: qsTr("Копировать ID")
-                                        implicitHeight: 28
+                                        text: qsTr("Копировать URI")
+                                        implicitHeight: 30
                                         onClicked: {
-                                            SpotifyManager.copyToClipboard(SpotifyManager.clientId);
-                                            root.showToastRequested(qsTr("Client ID скопирован"));
+                                            SpotifyManager.copyToClipboard("http://127.0.0.1:8888/callback");
+                                            root.showToastRequested(qsTr("Redirect URI скопирован"));
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Редактируемое поле Client ID
+                            Rectangle {
+                                Layout.fillWidth: true
+                                radius: Theme.radiusSmall
+                                color: Theme.surfaceContainerHighest
+                                border.color: clientIdField.activeFocus ? "#1DB954" : Theme.outlineVariant
+                                border.width: 1
+                                implicitHeight: 44
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 8
+                                    spacing: 10
+
+                                    Text {
+                                        text: qsTr("Client ID:")
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        font.bold: true
+                                        color: Theme.textSecondary
+                                    }
+
+                                    TextField {
+                                        id: clientIdField
+                                        Layout.fillWidth: true
+                                        text: SpotifyManager.clientId
+                                        placeholderText: qsTr("Вставьте ваш Spotify Client ID")
+                                        placeholderTextColor: Theme.textSecondary
+                                        color: "#1DB954"
+                                        font.pixelSize: Theme.fontSizeCaption
+                                        font.family: "Consolas, monospace"
+                                        selectByMouse: true
+                                        background: Item {}
+                                        onAccepted: saveClientIdBtn.clicked()
+                                    }
+
+                                    ExpressiveButton {
+                                        id: saveClientIdBtn
+                                        variant: "tonal"
+                                        iconName: "check"
+                                        text: qsTr("Сохранить")
+                                        implicitHeight: 30
+                                        onClicked: {
+                                            var trimmed = clientIdField.text.trim();
+                                            if (trimmed.length === 0) {
+                                                root.showToastRequested(qsTr("Введите корректный Client ID"));
+                                                return;
+                                            }
+                                            SpotifyManager.clientId = trimmed;
+                                            root.showToastRequested(qsTr("Client ID сохранён"));
                                         }
                                     }
                                 }
                             }
 
                             RowLayout {
-                                Layout.alignment: Qt.AlignRight
+                                Layout.fillWidth: true
                                 spacing: 8
+
+                                ExpressiveButton {
+                                    variant: "text"
+                                    text: qsTr("Сбросить по умолчанию")
+                                    visible: SpotifyManager.clientId !== "4f17310add3e460884e40db5275fb92c"
+                                    onClicked: {
+                                        SpotifyManager.clientId = "4f17310add3e460884e40db5275fb92c";
+                                        clientIdField.text = SpotifyManager.clientId;
+                                        root.showToastRequested(qsTr("Client ID сброшен по умолчанию"));
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
 
                                 ExpressiveButton {
                                     variant: "tonal"
