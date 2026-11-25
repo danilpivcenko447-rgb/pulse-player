@@ -22,7 +22,7 @@ Item {
 
     function setScrollY(y) {
         if (dailyListView) {
-            var maxY = Math.max(0, dailyListView.contentHeight - dailyListView.height);
+            let maxY = Math.max(0, dailyListView.contentHeight - dailyListView.height);
             dailyListView.contentY = Math.min(y, maxY);
         }
     }
@@ -35,8 +35,11 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        anchors.topMargin: 24
+        anchors.bottomMargin: 16
+        spacing: 14
 
         // Верхняя hero-панель плейлиста дня
         Card {
@@ -70,7 +73,7 @@ Item {
 
                             Rectangle {
                                 anchors.fill: parent
-                                color: Qt.rgba(1, 1, 1, 0.08)
+                                color: Theme.cardFill
                             }
 
                             Grid {
@@ -83,7 +86,7 @@ Item {
                                     delegate: Rectangle {
                                         width: 42
                                         height: 42
-                                        color: Qt.rgba(1, 1, 1, 0.04)
+                                        color: Theme.pillFill
                                         clip: true
 
                                         Image {
@@ -132,6 +135,7 @@ Item {
                         spacing: 4
 
                         RowLayout {
+                            Layout.fillWidth: true
                             Layout.alignment: Qt.AlignLeft
                             spacing: 8
 
@@ -146,17 +150,21 @@ Item {
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textTertiary
                                 verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
                             }
-
-                            Item { Layout.fillWidth: true }
                         }
 
                         Text {
                             text: qsTr("Плейлист дня")
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 22
+                            font.pixelSize: Theme.fontHeader
                             font.bold: true
                             color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            Layout.fillWidth: true
                             Layout.alignment: Qt.AlignLeft
                         }
 
@@ -165,6 +173,7 @@ Item {
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textSecondary
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignLeft
                         }
@@ -243,7 +252,7 @@ Item {
         // Заголовок таблицы треков в стиле Spotify (#, НАЗВАНИЕ, АЛЬБОМ, ДЛИТЕЛЬНОСТЬ)
         Rectangle {
             Layout.fillWidth: true
-            height: 28
+            implicitHeight: 28
             color: "transparent"
             visible: playlistManager.dailyTrackCount > 0
 
@@ -307,7 +316,7 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 height: 1
-                color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.08) : Qt.rgba(0, 0, 0, 0.06)
+                color: Theme.glassBorderColor
             }
         }
 
@@ -320,7 +329,8 @@ Item {
             spacing: 2
             clip: true
             reuseItems: true
-            bottomMargin: 170
+            cacheBuffer: 1200
+            bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar {
                 active: dailyListView.moving || hovered

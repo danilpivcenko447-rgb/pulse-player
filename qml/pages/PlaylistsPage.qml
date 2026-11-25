@@ -42,11 +42,11 @@ Item {
 
     function setScrollY(y) {
         if (root.selectedPlaylistId !== -1) {
-            var maxTrackY = Math.max(0, playlistTracksListView.contentHeight - playlistTracksListView.height);
+            let maxTrackY = Math.max(0, playlistTracksListView.contentHeight - playlistTracksListView.height);
             playlistTracksListView.contentY = Math.min(y, maxTrackY);
         } else {
             root.savedScrollY = y;
-            var maxGridY = Math.max(0, playlistsGrid.contentHeight - playlistsGrid.height);
+            let maxGridY = Math.max(0, playlistsGrid.contentHeight - playlistsGrid.height);
             playlistsGrid.contentY = Math.min(y, maxGridY);
         }
     }
@@ -67,7 +67,7 @@ Item {
         playlistTracks = [];
         Qt.callLater(() => {
             if (playlistsGrid && root.savedScrollY > 0) {
-                var maxY = Math.max(0, playlistsGrid.contentHeight - playlistsGrid.height);
+                let maxY = Math.max(0, playlistsGrid.contentHeight - playlistsGrid.height);
                 playlistsGrid.contentY = Math.min(root.savedScrollY, maxY);
             }
         });
@@ -104,26 +104,24 @@ Item {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.55)
-            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
 
-        background: Rectangle {
-            color: Theme.isDark ? "#202024" : Theme.surface
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
+        background: GlassSurface {
             radius: Theme.radiusLarge
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
@@ -135,17 +133,22 @@ Item {
                 font.pixelSize: Theme.fontHeader
                 font.bold: true
                 color: Theme.textPrimary
+                elide: Text.ElideRight
+                Layout.fillWidth: true
             }
 
             TextField {
                 id: newPlaylistNameInput
                 placeholderText: qsTr("Название плейлиста...")
+                placeholderTextColor: Theme.textTertiary
                 Layout.fillWidth: true
                 color: Theme.textPrimary
+                padding: 10
                 background: Rectangle {
-                    color: Theme.surfaceVariant
+                    color: Theme.pillFill
                     radius: Theme.radiusSmall
-                    border.color: newPlaylistNameInput.activeFocus ? Theme.accent : Theme.borderLight
+                    border.color: newPlaylistNameInput.activeFocus ? Theme.primary : Theme.glassBorderColor
+                    border.width: 1
                 }
                 Keys.onReturnPressed: createBtn.clicked()
             }
@@ -169,9 +172,9 @@ Item {
                     text: qsTr("Создать")
                     enabled: newPlaylistNameInput.text.trim().length > 0
                     onClicked: {
-                        var name = newPlaylistNameInput.text.trim();
+                        let name = newPlaylistNameInput.text.trim();
                         if (name.length > 0) {
-                            var newId = playlistManager.createPlaylist(name);
+                            let newId = playlistManager.createPlaylist(name);
                             if (newId > 0) {
                                 root.showToastRequested(qsTr("Плейлист «%1» создан").arg(name));
                                 root.openPlaylistRequested(newId, playlistManager.getPlaylistDetails(newId));
@@ -204,26 +207,24 @@ Item {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.55)
-            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
 
-        background: Rectangle {
-            color: Theme.isDark ? "#202024" : Theme.surface
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
+        background: GlassSurface {
             radius: Theme.radiusLarge
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
@@ -235,6 +236,8 @@ Item {
                 font.pixelSize: Theme.fontHeader
                 font.bold: true
                 color: Theme.textPrimary
+                elide: Text.ElideRight
+                Layout.fillWidth: true
             }
 
             TextField {
@@ -242,10 +245,12 @@ Item {
                 text: renamePlaylistDialog.initialName
                 Layout.fillWidth: true
                 color: Theme.textPrimary
+                padding: 10
                 background: Rectangle {
-                    color: Theme.surfaceVariant
+                    color: Theme.pillFill
                     radius: Theme.radiusSmall
-                    border.color: renameInput.activeFocus ? Theme.accent : Theme.borderLight
+                    border.color: renameInput.activeFocus ? Theme.primary : Theme.glassBorderColor
+                    border.width: 1
                 }
                 Keys.onReturnPressed: saveRenameBtn.clicked()
             }
@@ -301,26 +306,24 @@ Item {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.55)
-            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
 
-        background: Rectangle {
-            color: Theme.isDark ? "#202024" : Theme.surface
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
+        background: GlassSurface {
             radius: Theme.radiusLarge
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
@@ -392,12 +395,12 @@ Item {
         function openForPlaylist(playlistData, sourceItem, mx, my) {
             targetPlaylist = playlistData;
             if (!targetPlaylist) return;
-            var overlayItem = Overlay.overlay || root;
+            let overlayItem = Overlay.overlay || root;
             if (sourceItem && mx !== undefined && my !== undefined) {
-                var p = sourceItem.mapToItem(overlayItem, mx, my);
+                let p = sourceItem.mapToItem(overlayItem, mx, my);
                 popup(overlayItem, p.x, p.y);
             } else if (sourceItem) {
-                var p2 = sourceItem.mapToItem(overlayItem, 0, sourceItem.height + 4);
+                let p2 = sourceItem.mapToItem(overlayItem, 0, sourceItem.height + 4);
                 popup(overlayItem, p2.x, p2.y);
             } else {
                 popup();
@@ -532,7 +535,8 @@ Item {
                 reuseItems: true
                 cellWidth: 200
                 cellHeight: 250
-                bottomMargin: 170
+                cacheBuffer: 1200
+                bottomMargin: Theme.bottomScrollMargin
                 model: playlistManager ? playlistManager.allPlaylists : []
 
                 ScrollBar.vertical: ScrollBar {
@@ -562,8 +566,9 @@ Item {
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 10
+                        anchors.margins: 12
                         spacing: 8
+                        clip: true
 
                         // Обложка плейлиста (коллаж 2x2 или иконка)
                         Rectangle {
@@ -571,7 +576,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.preferredHeight: width
                             radius: Theme.radiusLarge
-                            color: Qt.rgba(1, 1, 1, 0.10)
+                            color: Theme.cardFill
                             clip: true
 
                             // Если обложек нет -> аккуратная иконка плейлиста
@@ -598,7 +603,7 @@ Item {
                                     delegate: Rectangle {
                                         width: plCardGrid.cellW
                                         height: plCardGrid.cellH
-                                        color: Qt.rgba(1, 1, 1, 0.04)
+                                        color: Theme.pillFill
                                         clip: true
 
                                         Image {
@@ -647,7 +652,7 @@ Item {
                                 anchors.margins: 6
                                 variant: "filled"
                                 iconName: "play_arrow"
-                                iconSize: 22
+                                iconSize: 18
                                 implicitWidth: 38
                                 implicitHeight: 38
                                 visible: cardItem.hovered && modelData.trackCount > 0
@@ -663,6 +668,7 @@ Item {
                             font.bold: true
                             color: Theme.textPrimary
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                         }
 
                         Text {
@@ -672,6 +678,7 @@ Item {
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textSecondary
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                         }
                     }
                 }
@@ -711,23 +718,11 @@ Item {
                 Layout.fillWidth: true
                 spacing: 8
 
-                IconButton {
+                ExpressiveButton {
+                    variant: "text"
                     iconName: "arrow_back"
-                    tooltipText: qsTr("Назад к списку плейлистов")
-                    onClicked: root.backRequested()
-                }
-
-                Text {
                     text: qsTr("Все плейлисты")
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.textSecondary
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.backRequested()
-                    }
+                    onClicked: root.backRequested()
                 }
             }
 
@@ -755,7 +750,7 @@ Item {
                             Layout.preferredWidth: 84
                             Layout.preferredHeight: 84
                             radius: Theme.radiusMedium
-                            color: Qt.rgba(1, 1, 1, 0.10)
+                            color: Theme.cardFill
                             clip: true
 
                             // Иконка-заглушка по умолчанию (всегда видна, пока обложки не загрузились)
@@ -778,12 +773,13 @@ Item {
                                     delegate: Rectangle {
                                         width: 42
                                         height: 42
-                                        color: Qt.rgba(1, 1, 1, 0.04)
+                                        color: Theme.pillFill
                                         clip: true
 
                                         Image {
                                             anchors.fill: parent
                                             source: (root.selectedPlaylistData && root.selectedPlaylistData.covers && index < root.selectedPlaylistData.covers.length) ? root.selectedPlaylistData.covers[index] : ""
+                                            sourceSize: Qt.size(84, 84)
                                             fillMode: Image.PreserveAspectCrop
                                             asynchronous: true
                                             cache: true
@@ -796,6 +792,7 @@ Item {
                             Image {
                                 anchors.fill: parent
                                 source: (root.selectedPlaylistData && root.selectedPlaylistData.covers && root.selectedPlaylistData.covers.length > 0 && root.selectedPlaylistData.covers.length < 4) ? root.selectedPlaylistData.covers[0] : ""
+                                sourceSize: Qt.size(168, 168)
                                 fillMode: Image.PreserveAspectCrop
                                 visible: root.selectedPlaylistData && root.selectedPlaylistData.covers && root.selectedPlaylistData.covers.length > 0 && root.selectedPlaylistData.covers.length < 4
                                 asynchronous: true
@@ -820,10 +817,11 @@ Item {
                             Text {
                                 text: root.selectedPlaylistData ? root.selectedPlaylistData.name : ""
                                 font.family: Theme.fontDisplay
-                                font.pixelSize: 22
+                                font.pixelSize: Theme.fontHeader
                                 font.bold: true
                                 color: Theme.textPrimary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
 
@@ -832,6 +830,7 @@ Item {
                                 font.pixelSize: Theme.fontCaption
                                 color: Theme.textSecondary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 Layout.fillWidth: true
                             }
                         }
@@ -910,7 +909,7 @@ Item {
             // Заголовок таблицы треков в стиле Spotify (#, НАЗВАНИЕ, АЛЬБОМ, ДЛИТЕЛЬНОСТЬ)
             Rectangle {
                 Layout.fillWidth: true
-                height: 28
+                implicitHeight: 28
                 color: "transparent"
                 visible: root.playlistTracks.length > 0
 
@@ -987,7 +986,8 @@ Item {
                 spacing: 2
                 clip: true
                 reuseItems: true
-                bottomMargin: 170
+                cacheBuffer: 1200
+                bottomMargin: Theme.bottomScrollMargin
 
                 ScrollBar.vertical: ScrollBar {
                     active: playlistTracksListView.moving || hovered
@@ -998,6 +998,7 @@ Item {
                     width: playlistTracksListView.width - (playlistTracksListView.ScrollBar.vertical.visible ? 12 : 0)
                     implicitHeight: 56
                     radius: Theme.radiusMedium
+                    clip: true
 
                     readonly property bool isCurrentTrack: player.hasTrack && (player.currentFilePath === modelData.filePath)
                     readonly property bool isPlayingTrack: isCurrentTrack && player.isPlaying
@@ -1007,7 +1008,7 @@ Item {
                         ? Theme.primaryContainer
                         : (rowMouseArea.containsMouse ? Theme.surfaceContainerHighest : "transparent")
 
-                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                    Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                     MouseArea {
                         id: rowMouseArea
@@ -1068,6 +1069,7 @@ Item {
 
                             Rectangle {
                                 anchors.fill: parent
+                                radius: Theme.radiusSmall
                                 color: Qt.rgba(0, 0, 0, 0.45)
                                 visible: rowMouseArea.containsMouse || trackRowItem.isPlayingTrack
 
@@ -1105,6 +1107,7 @@ Item {
                                 font.bold: trackRowItem.isCurrentTrack
                                 color: trackRowItem.isCurrentTrack ? Theme.primaryContainerText : Theme.textPrimary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                             }
 
                             Text {
@@ -1114,6 +1117,7 @@ Item {
                                 font.pixelSize: Theme.fontCaption
                                 color: trackRowItem.isCurrentTrack ? Theme.primaryContainerText : Theme.textSecondary
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                             }
                         }
 
@@ -1125,6 +1129,7 @@ Item {
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textSecondary
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                             visible: playlistTracksListView.width > 700
                         }
 

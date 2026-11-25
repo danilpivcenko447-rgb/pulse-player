@@ -24,14 +24,17 @@ Item {
 
     function setScrollY(y) {
         if (statsFlickable) {
-            var maxY = Math.max(0, statsFlickable.contentHeight - statsFlickable.height);
+            let maxY = Math.max(0, statsFlickable.contentHeight - statsFlickable.height);
             statsFlickable.contentY = Math.min(y, maxY);
         }
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        anchors.topMargin: 24
+        anchors.bottomMargin: 16
         spacing: 14
 
         // Верхняя панель: Заголовок + Вкладки периодов + Сброс
@@ -42,9 +45,11 @@ Item {
             Text {
                 text: qsTr("Статистика")
                 font.family: Theme.fontDisplay
-                font.pixelSize: 22
+                font.pixelSize: Theme.fontHeader
                 font.bold: true
                 color: Theme.textPrimary
+                elide: Text.ElideRight
+                maximumLineCount: 1
                 Layout.fillWidth: true
             }
 
@@ -109,7 +114,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: statsContentCol.implicitHeight + 170
+            contentHeight: statsContentCol.implicitHeight + Theme.bottomScrollMargin
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: ScrollBar { active: statsFlickable.moving || hovered }
@@ -143,12 +148,17 @@ Item {
                                 font.pixelSize: 10
                                 font.bold: true
                                 color: Theme.textTertiary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                             Text {
                                 text: Theme.tracks(statsManager.completedPlays)
                                 font.pixelSize: 18
                                 font.bold: true
                                 color: Theme.primary
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
                             }
                             Text {
                                 text: qsTr("Время: %1 • Пропусков: %2").arg(statsManager.totalTimeFormatted).arg(statsManager.skippedPlays)
@@ -177,12 +187,17 @@ Item {
                                 font.pixelSize: 10
                                 font.bold: true
                                 color: Theme.textTertiary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                             Text {
                                 text: statsManager.streakDays > 0 ? qsTr("%1 %2").arg(statsManager.streakDays).arg(statsManager.streakDays === 1 ? "день" : (statsManager.streakDays < 5 ? "дня" : "дней")) : qsTr("0 дней")
                                 font.pixelSize: 18
                                 font.bold: true
                                 color: statsManager.streakDays > 0 ? Theme.primary : Theme.textSecondary
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
                             }
                             Text {
                                 text: statsManager.streakDays > 0 ? qsTr("Слушайте каждый день!") : qsTr("Послушайте трек сегодня!")
@@ -319,12 +334,17 @@ Item {
                                 font.pixelSize: 10
                                 font.bold: true
                                 color: Theme.textTertiary
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                             Text {
                                 text: Theme.tracks(statsManager.unplayedCount)
                                 font.pixelSize: 18
                                 font.bold: true
                                 color: Theme.secondary
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
                             }
                             Text {
                                 text: qsTr("Ни разу не слушались")
@@ -413,7 +433,7 @@ Item {
                                                         }
                                                         background: Rectangle {
                                                             color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.96)
-                                                            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+                                                            border.color: Theme.glassBorderColor
                                                             border.width: 1
                                                             radius: Theme.radiusSmall
                                                         }
@@ -534,7 +554,7 @@ Item {
                                                     }
                                                     background: Rectangle {
                                                         color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.96)
-                                                        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+                                                        border.color: Theme.glassBorderColor
                                                         border.width: 1
                                                         radius: Theme.radiusSmall
                                                     }
@@ -674,8 +694,9 @@ Item {
                             Layout.fillWidth: true
                             implicitHeight: 64
                             radius: Theme.radiusMedium
-                            color: Qt.rgba(1, 1, 1, 0.04)
-                            border.color: Qt.rgba(1, 1, 1, 0.08)
+                            color: Theme.pillFill
+                            border.color: Theme.glassBorderColor
+                            border.width: 1
 
                             RowLayout {
                                 anchors.fill: parent
@@ -692,11 +713,17 @@ Item {
                                         font.pixelSize: 18
                                         font.bold: true
                                         color: Theme.primary
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        Layout.fillWidth: true
                                     }
                                     Text {
                                         text: qsTr("%1 минут чистого Lossless звука без сжатия").arg((statsManager.audiophileStats && statsManager.audiophileStats.losslessMinutes) ? statsManager.audiophileStats.losslessMinutes : 0)
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        Layout.fillWidth: true
                                     }
                                 }
                             }
@@ -832,6 +859,8 @@ Item {
                                         text: qsTr("Нет данных о прослушанных треках за выбранный период")
                                         font.pixelSize: Theme.fontBody
                                         color: Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
                                     }
                                 }
                             }
@@ -872,11 +901,13 @@ Item {
                                             color: Theme.surfaceContainerHighest
                                             clip: true
 
-                                            Image {
+                                        Image {
                                                 anchors.fill: parent
                                                 source: modelData.coverUri || ""
+                                                sourceSize: Qt.size(76, 76)
                                                 fillMode: Image.PreserveAspectCrop
                                                 visible: !!modelData.coverUri
+                                                asynchronous: true
                                                 cache: true
                                             }
 
@@ -944,6 +975,8 @@ Item {
                                         text: qsTr("Нет данных об исполнителях за выбранный период")
                                         font.pixelSize: Theme.fontBody
                                         color: Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
                                     }
                                 }
                             }
@@ -980,11 +1013,13 @@ Item {
                                             color: Theme.surfaceContainerHighest
                                             clip: true
 
-                                            Image {
+                                        Image {
                                                 anchors.fill: parent
                                                 source: modelData.coverUri || ""
+                                                sourceSize: Qt.size(76, 76)
                                                 fillMode: Image.PreserveAspectCrop
                                                 visible: !!modelData.coverUri
+                                                asynchronous: true
                                                 cache: true
                                             }
 
