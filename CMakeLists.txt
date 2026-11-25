@@ -72,9 +72,16 @@ target_include_directories(MusicPlayer PRIVATE
     ${taglib_SOURCE_DIR}/taglib/flac
     ${taglib_SOURCE_DIR}/taglib/ogg
     ${taglib_SOURCE_DIR}/taglib/ogg/vorbis
+    ${taglib_SOURCE_DIR}/taglib/ogg/opus
     ${taglib_SOURCE_DIR}/taglib/riff
     ${taglib_SOURCE_DIR}/taglib/riff/wav
+    ${taglib_SOURCE_DIR}/taglib/riff/aiff
     ${taglib_SOURCE_DIR}/taglib/mp4
+    ${taglib_SOURCE_DIR}/taglib/ape
+    ${taglib_SOURCE_DIR}/taglib/asf
+    ${taglib_SOURCE_DIR}/taglib/wavpack
+    ${taglib_SOURCE_DIR}/taglib/mpc
+    ${taglib_SOURCE_DIR}/taglib/trueaudio
     ${taglib_BINARY_DIR}
 )
 

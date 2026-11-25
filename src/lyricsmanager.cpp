@@ -32,6 +32,8 @@
 #include <flacfile.h>
 #include <xiphcomment.h>
 #include <vorbisfile.h>
+#include <opusfile.h>
+#include <aifffile.h>
 #include <mp4file.h>
 #include <mp4tag.h>
 #include <mp4item.h>
@@ -2950,11 +2952,11 @@ bool LyricsManager::tryLoadFromTags(const QString &audioPath)
             }
         }
     }
-    // 3. OGG: Xiph Comment LYRICS (регистронезависимый поиск)
-    else if (ext == QStringLiteral("ogg")) {
-        TagLib::Ogg::Vorbis::File oggFile(fileName);
-        if (oggFile.isValid() && oggFile.tag()) {
-            const auto &map = oggFile.tag()->fieldListMap();
+    // 3. OGG / OPUS: Xiph Comment LYRICS (регистронезависимый поиск)
+    else if (ext == QStringLiteral("ogg") || ext == QStringLiteral("oga") || ext == QStringLiteral("opus")) {
+        auto readXiphLyrics = [&](TagLib::Ogg::XiphComment *xiph, const QString &label) {
+            if (!xiph) return;
+            const auto &map = xiph->fieldListMap();
             for (auto it = map.begin(); it != map.end(); ++it) {
                 const QString key = QString::fromStdWString(it->first.toWString()).toUpper();
                 if ((key == QStringLiteral("LYRICS") ||
@@ -2965,15 +2967,40 @@ bool LyricsManager::tryLoadFromTags(const QString &audioPath)
                     const QString val = QString::fromStdWString(it->second.front().toWString()).trimmed();
                     if (!val.isEmpty()) {
                         extractedLyrics = val;
-                        tagType = QStringLiteral("Vorbis (%1)").arg(key);
+                        tagType = QStringLiteral("%1 (%2)").arg(label, key);
+                        break;
+                    }
+                }
+            }
+        };
+        if (ext == QStringLiteral("opus")) {
+            TagLib::Ogg::Opus::File opusFile(fileName);
+            if (opusFile.isValid()) readXiphLyrics(opusFile.tag(), QStringLiteral("Opus"));
+        } else {
+            TagLib::Ogg::Vorbis::File oggFile(fileName);
+            if (oggFile.isValid()) readXiphLyrics(oggFile.tag(), QStringLiteral("Vorbis"));
+        }
+    }
+    // 3b. AIFF: ID3v2 USLT / SYLT
+    else if (ext == QStringLiteral("aiff") || ext == QStringLiteral("aif")) {
+        TagLib::RIFF::AIFF::File aiffFile(fileName);
+        if (aiffFile.isValid() && aiffFile.tag()) {
+            const auto &usltList = aiffFile.tag()->frameList("USLT");
+            for (auto *frame : usltList) {
+                auto *uslt = dynamic_cast<TagLib::ID3v2::UnsynchronizedLyricsFrame*>(frame);
+                if (uslt) {
+                    const QString text = QString::fromStdWString(uslt->text().toWString()).trimmed();
+                    if (!text.isEmpty()) {
+                        extractedLyrics = text;
+                        tagType = QStringLiteral("AIFF ID3v2 (USLT)");
                         break;
                     }
                 }
             }
         }
     }
-    // 4. M4A: атом \xa9lyr
-    else if (ext == QStringLiteral("m4a")) {
+    // 4. M4A / ALAC / MP4: атом \xa9lyr
+    else if (ext == QStringLiteral("m4a") || ext == QStringLiteral("alac") || ext == QStringLiteral("mp4")) {
         TagLib::MP4::File mp4File(fileName);
         if (mp4File.isValid() && mp4File.tag()) {
             const auto &items = mp4File.tag()->itemMap();
@@ -3393,7 +3420,9 @@ bool LyricsManager::saveLyricsToTrackTags()
 
     const QString ext = audioInfo.suffix().toLower();
     if (ext != QStringLiteral("mp3") && ext != QStringLiteral("flac")
-        && ext != QStringLiteral("ogg") && ext != QStringLiteral("m4a") && ext != QStringLiteral("mp4")) {
+        && ext != QStringLiteral("ogg") && ext != QStringLiteral("oga") && ext != QStringLiteral("opus")
+        && ext != QStringLiteral("aiff") && ext != QStringLiteral("aif")
+        && ext != QStringLiteral("m4a") && ext != QStringLiteral("alac") && ext != QStringLiteral("mp4")) {
         showNotification(QStringLiteral("Формат .%1 не поддерживает вшивание текста в теги").arg(ext), true);
         return false;
     }
@@ -3442,18 +3471,40 @@ bool LyricsManager::saveLyricsToTrackTags()
                 }
             }
         }
-        // 3. OGG Vorbis: Xiph Comment LYRICS
-        else if (ext == QStringLiteral("ogg")) {
+        // 3. OGG Vorbis / Opus: Xiph Comment LYRICS
+        else if (ext == QStringLiteral("ogg") || ext == QStringLiteral("oga")) {
             TagLib::Ogg::Vorbis::File oggFile(fileName);
             if (oggFile.isValid() && oggFile.tag()) {
-                TagLib::Ogg::XiphComment *comment = oggFile.tag();
-                comment->addField("LYRICS", tagContent, true);
+                oggFile.tag()->addField("LYRICS", tagContent, true);
                 tagFormatName = QStringLiteral("Vorbis (LYRICS)");
                 return oggFile.save();
             }
         }
-        // 4. M4A / MP4: атом \xa9lyr
-        else if (ext == QStringLiteral("m4a") || ext == QStringLiteral("mp4")) {
+        else if (ext == QStringLiteral("opus")) {
+            TagLib::Ogg::Opus::File opusFile(fileName);
+            if (opusFile.isValid() && opusFile.tag()) {
+                opusFile.tag()->addField("LYRICS", tagContent, true);
+                tagFormatName = QStringLiteral("Opus (LYRICS)");
+                return opusFile.save();
+            }
+        }
+        // 3b. AIFF: ID3v2 USLT
+        else if (ext == QStringLiteral("aiff") || ext == QStringLiteral("aif")) {
+            TagLib::RIFF::AIFF::File aiffFile(fileName);
+            if (aiffFile.isValid() && aiffFile.tag()) {
+                TagLib::ID3v2::Tag *tag = aiffFile.tag();
+                tag->removeFrames("USLT");
+                auto *frame = new TagLib::ID3v2::UnsynchronizedLyricsFrame(TagLib::String::UTF8);
+                frame->setDescription("Lyrics");
+                frame->setLanguage("eng");
+                frame->setText(tagContent);
+                tag->addFrame(frame);
+                tagFormatName = QStringLiteral("AIFF ID3v2 (USLT)");
+                return aiffFile.save();
+            }
+        }
+        // 4. M4A / ALAC / MP4: атом \xa9lyr
+        else if (ext == QStringLiteral("m4a") || ext == QStringLiteral("alac") || ext == QStringLiteral("mp4")) {
             TagLib::MP4::File mp4File(fileName);
             if (mp4File.isValid() && mp4File.tag()) {
                 TagLib::StringList list;

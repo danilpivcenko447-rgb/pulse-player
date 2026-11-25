@@ -2011,8 +2011,17 @@ QVariantMap DatabaseManager::getAudiophileStats(int periodDays) const
         "  CASE "
         "    WHEN LOWER(t.file_path) LIKE '%.flac' THEN 'FLAC' "
         "    WHEN LOWER(t.file_path) LIKE '%.wav' THEN 'WAV' "
+        "    WHEN LOWER(t.file_path) LIKE '%.aiff' OR LOWER(t.file_path) LIKE '%.aif' THEN 'AIFF' "
+        "    WHEN LOWER(t.file_path) LIKE '%.alac' THEN 'ALAC' "
+        "    WHEN LOWER(t.file_path) LIKE '%.wv' THEN 'WV' "
+        "    WHEN LOWER(t.file_path) LIKE '%.ape' THEN 'APE' "
+        "    WHEN LOWER(t.file_path) LIKE '%.tta' THEN 'TTA' "
         "    WHEN LOWER(t.file_path) LIKE '%.m4a' THEN 'M4A' "
         "    WHEN LOWER(t.file_path) LIKE '%.aac' THEN 'AAC' "
+        "    WHEN LOWER(t.file_path) LIKE '%.opus' THEN 'OPUS' "
+        "    WHEN LOWER(t.file_path) LIKE '%.ogg' OR LOWER(t.file_path) LIKE '%.oga' THEN 'OGG' "
+        "    WHEN LOWER(t.file_path) LIKE '%.wma' THEN 'WMA' "
+        "    WHEN LOWER(t.file_path) LIKE '%.mpc' THEN 'MPC' "
         "    WHEN LOWER(t.file_path) LIKE '%.mp3' THEN 'MP3' "
         "    ELSE 'ДРУГОЕ' "
         "  END AS fmt, "
@@ -2038,7 +2047,10 @@ QVariantMap DatabaseManager::getAudiophileStats(int periodDays) const
             const int cnt = q.value(1).toInt();
             const qint64 ms = q.value(2).toLongLong();
             totalPlays += cnt;
-            if (fmt == QStringLiteral("FLAC") || fmt == QStringLiteral("WAV")) {
+            if (fmt == QStringLiteral("FLAC") || fmt == QStringLiteral("WAV")
+                || fmt == QStringLiteral("AIFF") || fmt == QStringLiteral("ALAC")
+                || fmt == QStringLiteral("WV") || fmt == QStringLiteral("APE")
+                || fmt == QStringLiteral("TTA")) {
                 losslessPlays += cnt;
                 totalLosslessMs += ms;
             }

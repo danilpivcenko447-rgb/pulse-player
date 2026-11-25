@@ -34,11 +34,19 @@
 #include <flacfile.h>
 #include <flacpicture.h>
 #include <vorbisfile.h>
+#include <opusfile.h>
 #include <xiphcomment.h>
 #include <wavfile.h>
+#include <aifffile.h>
 #include <mp4file.h>
 #include <mp4tag.h>
 #include <mp4coverart.h>
+#include <apefile.h>
+#include <apetag.h>
+#include <wavpackfile.h>
+#include <mpcfile.h>
+#include <asffile.h>
+#include <asfpicture.h>
 #include <tpropertymap.h>
 #include <cmath>
 
@@ -1027,7 +1035,9 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                                 extUpper == QStringLiteral("ALAC") ||
                                 extUpper == QStringLiteral("APE")  ||
                                 extUpper == QStringLiteral("AIFF") ||
-                                extUpper == QStringLiteral("WV"));
+                                extUpper == QStringLiteral("AIF")  ||
+                                extUpper == QStringLiteral("WV")   ||
+                                extUpper == QStringLiteral("TTA"));
                 m_isHiRes = m_isLossless && (m_sampleRate >= 48000 || m_bitrate > 1411);
 
                 if (khz > 0 && kbps > 0) {
@@ -1157,21 +1167,58 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     const QString ext = fileInfo.suffix().toLower();
     QByteArray rawCoverBytes;
 
-    if (ext == QStringLiteral("mp3")) {
-        TagLib::MPEG::File mpegFile(fileName);
-        if (mpegFile.isValid() && mpegFile.ID3v2Tag()) {
-            const auto &frameMap = mpegFile.ID3v2Tag()->frameListMap();
-            if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
-                auto *picFrame = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(frameMap["APIC"].front());
-                if (picFrame && !picFrame->picture().isEmpty()) {
-                    rawCoverBytes = QByteArray(picFrame->picture().data(), picFrame->picture().size());
-                    setCoverArt(
-                        rawCoverBytes,
-                        QString::fromStdWString(picFrame->mimeType().toWString())
-                    );
+    auto extractId3v2Art = [&](TagLib::ID3v2::Tag *tag) {
+        if (!tag) return;
+        const auto &frameMap = tag->frameListMap();
+        if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
+            auto *picFrame = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(frameMap["APIC"].front());
+            if (picFrame && !picFrame->picture().isEmpty()) {
+                rawCoverBytes = QByteArray(picFrame->picture().data(), picFrame->picture().size());
+                setCoverArt(rawCoverBytes, QString::fromStdWString(picFrame->mimeType().toWString()));
+            }
+        }
+    };
+
+    auto extractXiphArt = [&](TagLib::Ogg::XiphComment *tag) {
+        if (!tag) return;
+        const auto &fieldMap = tag->fieldListMap();
+        if (fieldMap.contains("METADATA_BLOCK_PICTURE") && !fieldMap["METADATA_BLOCK_PICTURE"].isEmpty()) {
+            const auto &field = fieldMap["METADATA_BLOCK_PICTURE"].front();
+            const QByteArray base64Data = QByteArray::fromRawData(field.toCString(), field.size());
+            const QByteArray rawBlock = QByteArray::fromBase64(base64Data);
+            TagLib::ByteVector byteVector(rawBlock.constData(), rawBlock.size());
+            TagLib::FLAC::Picture pic;
+            if (pic.parse(byteVector) && !pic.data().isEmpty()) {
+                rawCoverBytes = QByteArray(pic.data().data(), pic.data().size());
+                setCoverArt(rawCoverBytes, QString::fromStdWString(pic.mimeType().toWString()));
+            }
+        } else if (fieldMap.contains("COVERART") && !fieldMap["COVERART"].isEmpty()) {
+            const auto &field = fieldMap["COVERART"].front();
+            const QByteArray base64Data = QByteArray::fromRawData(field.toCString(), field.size());
+            rawCoverBytes = QByteArray::fromBase64(base64Data);
+            setCoverArt(rawCoverBytes, QStringLiteral("image/jpeg"));
+        }
+    };
+
+    auto extractApeArt = [&](TagLib::APE::Tag *tag) {
+        if (!tag) return;
+        const auto &items = tag->itemListMap();
+        for (const char *key : {"COVER ART (FRONT)", "COVER ART (OTHER)"}) {
+            if (items.contains(key)) {
+                const TagLib::ByteVector raw = items[key].binaryData();
+                const int nul = raw.find('\0');
+                if (nul >= 0 && nul + 1 < static_cast<int>(raw.size())) {
+                    rawCoverBytes = QByteArray(raw.data() + nul + 1, raw.size() - nul - 1);
+                    setCoverArt(rawCoverBytes, QStringLiteral("image/jpeg"));
+                    return;
                 }
             }
         }
+    };
+
+    if (ext == QStringLiteral("mp3") || ext == QStringLiteral("tta")) {
+        TagLib::MPEG::File mpegFile(fileName);
+        if (mpegFile.isValid()) extractId3v2Art(mpegFile.ID3v2Tag());
     } else if (ext == QStringLiteral("flac")) {
         TagLib::FLAC::File flacFile(fileName);
         if (flacFile.isValid()) {
@@ -1180,53 +1227,25 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 auto *pic = pics.front();
                 if (pic && !pic->data().isEmpty()) {
                     rawCoverBytes = QByteArray(pic->data().data(), pic->data().size());
-                    setCoverArt(
-                        rawCoverBytes,
-                        QString::fromStdWString(pic->mimeType().toWString())
-                    );
+                    setCoverArt(rawCoverBytes, QString::fromStdWString(pic->mimeType().toWString()));
                 }
+            } else if (flacFile.xiphComment()) {
+                extractXiphArt(flacFile.xiphComment());
             }
         }
-    } else if (ext == QStringLiteral("ogg")) {
+    } else if (ext == QStringLiteral("ogg") || ext == QStringLiteral("oga")) {
         TagLib::Ogg::Vorbis::File oggFile(fileName);
-        if (oggFile.isValid() && oggFile.tag()) {
-            const auto &fieldMap = oggFile.tag()->fieldListMap();
-            if (fieldMap.contains("METADATA_BLOCK_PICTURE") && !fieldMap["METADATA_BLOCK_PICTURE"].isEmpty()) {
-                const auto &field = fieldMap["METADATA_BLOCK_PICTURE"].front();
-                const QByteArray base64Data = QByteArray::fromRawData(field.toCString(), field.size());
-                const QByteArray rawBlock = QByteArray::fromBase64(base64Data);
-                TagLib::ByteVector byteVector(rawBlock.constData(), rawBlock.size());
-                TagLib::FLAC::Picture pic;
-                if (pic.parse(byteVector) && !pic.data().isEmpty()) {
-                    rawCoverBytes = QByteArray(pic.data().data(), pic.data().size());
-                    setCoverArt(
-                        rawCoverBytes,
-                        QString::fromStdWString(pic.mimeType().toWString())
-                    );
-                }
-            } else if (fieldMap.contains("COVERART") && !fieldMap["COVERART"].isEmpty()) {
-                const auto &field = fieldMap["COVERART"].front();
-                const QByteArray base64Data = QByteArray::fromRawData(field.toCString(), field.size());
-                rawCoverBytes = QByteArray::fromBase64(base64Data);
-                setCoverArt(rawCoverBytes, QStringLiteral("image/jpeg"));
-            }
-        }
+        if (oggFile.isValid()) extractXiphArt(oggFile.tag());
+    } else if (ext == QStringLiteral("opus")) {
+        TagLib::Ogg::Opus::File opusFile(fileName);
+        if (opusFile.isValid()) extractXiphArt(opusFile.tag());
     } else if (ext == QStringLiteral("wav")) {
         TagLib::RIFF::WAV::File wavFile(fileName);
-        if (wavFile.isValid() && wavFile.ID3v2Tag()) {
-            const auto &frameMap = wavFile.ID3v2Tag()->frameListMap();
-            if (frameMap.contains("APIC") && !frameMap["APIC"].isEmpty()) {
-                auto *picFrame = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(frameMap["APIC"].front());
-                if (picFrame && !picFrame->picture().isEmpty()) {
-                    rawCoverBytes = QByteArray(picFrame->picture().data(), picFrame->picture().size());
-                    setCoverArt(
-                        rawCoverBytes,
-                        QString::fromStdWString(picFrame->mimeType().toWString())
-                    );
-                }
-            }
-        }
-    } else if (ext == QStringLiteral("m4a") || ext == QStringLiteral("mp4")) {
+        if (wavFile.isValid()) extractId3v2Art(wavFile.ID3v2Tag());
+    } else if (ext == QStringLiteral("aiff") || ext == QStringLiteral("aif")) {
+        TagLib::RIFF::AIFF::File aiffFile(fileName);
+        if (aiffFile.isValid()) extractId3v2Art(aiffFile.tag());
+    } else if (ext == QStringLiteral("m4a") || ext == QStringLiteral("alac") || ext == QStringLiteral("mp4")) {
         TagLib::MP4::File mp4File(fileName);
         if (mp4File.isValid() && mp4File.tag()) {
             const auto &items = mp4File.tag()->itemMap();
@@ -1243,6 +1262,27 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 }
             }
         }
+    } else if (ext == QStringLiteral("wma")) {
+        TagLib::ASF::File asfFile(fileName);
+        if (asfFile.isValid() && asfFile.tag()) {
+            const auto &attrMap = asfFile.tag()->attributeListMap();
+            if (attrMap.contains("WM/Picture") && !attrMap["WM/Picture"].isEmpty()) {
+                const TagLib::ASF::Picture pic = attrMap["WM/Picture"].front().toPicture();
+                if (pic.isValid() && !pic.picture().isEmpty()) {
+                    rawCoverBytes = QByteArray(pic.picture().data(), pic.picture().size());
+                    setCoverArt(rawCoverBytes, QString::fromStdWString(pic.mimeType().toWString()));
+                }
+            }
+        }
+    } else if (ext == QStringLiteral("ape")) {
+        TagLib::APE::File apeFile(fileName);
+        if (apeFile.isValid()) extractApeArt(apeFile.APETag());
+    } else if (ext == QStringLiteral("wv")) {
+        TagLib::WavPack::File wvFile(fileName);
+        if (wvFile.isValid()) extractApeArt(wvFile.APETag());
+    } else if (ext == QStringLiteral("mpc")) {
+        TagLib::MPC::File mpcFile(fileName);
+        if (mpcFile.isValid()) extractApeArt(mpcFile.APETag());
     }
 
     // 3. Сохраняем миниатюру обложки в кэш и записываем трек в SQLite БД
@@ -1699,8 +1739,11 @@ int AudioPlayer::handleDroppedUrls(const QList<QUrl> &urls, bool appendOnly)
 
     const QStringList supportedExts = {
         QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("wav"),
-        QStringLiteral("m4a"), QStringLiteral("ogg"), QStringLiteral("aac"),
-        QStringLiteral("wma"), QStringLiteral("opus")
+        QStringLiteral("m4a"), QStringLiteral("alac"), QStringLiteral("ogg"),
+        QStringLiteral("oga"), QStringLiteral("aac"), QStringLiteral("aiff"),
+        QStringLiteral("aif"), QStringLiteral("wma"), QStringLiteral("opus"),
+        QStringLiteral("wv"), QStringLiteral("ape"), QStringLiteral("mpc"),
+        QStringLiteral("tta")
     };
 
     QStringList filesToPlay;

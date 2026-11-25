@@ -63,7 +63,7 @@ namespace PulseInstaller
             {
                 Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\Pulse.AudioFile", false);
 
-                string[] exts = new string[] { ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".alac", ".aiff" };
+                string[] exts = new string[] { ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wma", ".alac", ".aiff", ".aif", ".wv", ".ape", ".mpc", ".tta" };
                 foreach (string ext in exts)
                 {
                     try
