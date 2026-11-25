@@ -167,8 +167,8 @@ Item {
                             RowLayout {
                                 spacing: 12
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(0.55, 0.40, 0.95, 0.18)
                                     Icon {
@@ -221,7 +221,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 1
+                                Layout.preferredHeight: 1
                                 color: Theme.divider
                             }
 
@@ -231,8 +231,8 @@ Item {
                                 spacing: 12
 
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
                                     Icon {
@@ -345,8 +345,8 @@ Item {
                                 spacing: 12
 
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
                                     Icon {
@@ -389,7 +389,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 1
+                                Layout.preferredHeight: 1
                                 color: Theme.alpha(Theme.outlineVariant, 0.3)
                             }
 
@@ -478,7 +478,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 1
+                                Layout.preferredHeight: 1
                                 color: Theme.alpha(Theme.outlineVariant, 0.3)
                             }
 
@@ -551,8 +551,8 @@ Item {
                                 spacing: 12
 
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(0.20, 0.65, 1.0, 0.18)
                                     Icon {
@@ -615,8 +615,8 @@ Item {
                                 spacing: 12
 
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(1.0, 0.60, 0.15, 0.18)
                                     Icon {
@@ -714,8 +714,8 @@ Item {
                                 spacing: 12
 
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(0.55, 0.35, 1.0, 0.18)
                                     Icon {
@@ -850,8 +850,8 @@ Item {
                             RowLayout {
                                 spacing: 12
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(0.20, 0.55, 1.0, 0.18)
                                     Icon {
@@ -944,7 +944,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 1
+                                Layout.preferredHeight: 1
                                 color: Theme.divider
                             }
 
@@ -979,7 +979,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 1
+                                Layout.preferredHeight: 1
                                 color: Theme.divider
                             }
 
@@ -1016,7 +1016,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 1
+                                Layout.preferredHeight: 1
                                 color: Theme.divider
                             }
 
@@ -1111,8 +1111,8 @@ Item {
                             RowLayout {
                                 spacing: 12
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(0.15, 0.70, 0.90, 0.18)
                                     Icon {
@@ -1172,7 +1172,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 1
+                                Layout.preferredHeight: 1
                                 color: Theme.divider
                             }
 
@@ -1274,7 +1274,7 @@ Item {
 
                             Rectangle {
                                 Layout.fillWidth: true
-                                height: 1
+                                Layout.preferredHeight: 1
                                 color: Theme.divider
                             }
 
@@ -1337,8 +1337,8 @@ Item {
                             RowLayout {
                                 spacing: 12
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(0.50, 0.55, 0.65, 0.18)
                                     Icon {
@@ -1445,8 +1445,8 @@ Item {
                             RowLayout {
                                 spacing: 12
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(0.15, 0.75, 0.45, 0.18)
                                     Icon {
@@ -1530,8 +1530,8 @@ Item {
                             RowLayout {
                                 spacing: 12
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.20)
                                     Icon {
@@ -1610,8 +1610,8 @@ Item {
                                 spacing: 14
 
                                 Rectangle {
-                                    width: 40
-                                    height: 40
+                                    Layout.preferredWidth: 40
+                                    Layout.preferredHeight: 40
                                     radius: 12
                                     color: Qt.rgba(29/255, 185/255, 84/255, 0.18)
 
@@ -1690,8 +1690,8 @@ Item {
                                     spacing: 12
 
                                     Rectangle {
-                                        width: 36
-                                        height: 36
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 36
                                         radius: 10
                                         color: Qt.rgba(0.35, 0.40, 0.95, 0.18)
 
@@ -1734,7 +1734,7 @@ Item {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    height: 1
+                                    Layout.preferredHeight: 1
                                     color: Theme.outlineVariant
                                     opacity: 0.5
                                 }
@@ -1750,8 +1750,8 @@ Item {
                                     }
 
                                     Rectangle {
-                                        width: 8
-                                        height: 8
+                                        Layout.preferredWidth: 8
+                                        Layout.preferredHeight: 8
                                         radius: 4
                                         color: (root.integrationManager && root.integrationManager.discordConnected) ? "#4CAF50" : "#FF9800"
                                     }
@@ -1818,8 +1818,8 @@ Item {
                                     spacing: 12
 
                                     Rectangle {
-                                        width: 36
-                                        height: 36
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 36
                                         radius: 10
                                         color: Qt.rgba(0.85, 0.15, 0.15, 0.18)
 
@@ -1862,7 +1862,7 @@ Item {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    height: 1
+                                    Layout.preferredHeight: 1
                                     color: Theme.outlineVariant
                                     opacity: 0.5
                                 }
@@ -2003,8 +2003,8 @@ Item {
                                     spacing: 12
 
                                     Rectangle {
-                                        width: 36
-                                        height: 36
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 36
                                         radius: 10
                                         color: Qt.rgba(0.95, 0.55, 0.15, 0.18)
 
@@ -2047,7 +2047,7 @@ Item {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    height: 1
+                                    Layout.preferredHeight: 1
                                     color: Theme.outlineVariant
                                     opacity: 0.5
                                 }
@@ -2142,8 +2142,8 @@ Item {
                             RowLayout {
                                 spacing: 12
                                 Rectangle {
-                                    width: 36
-                                    height: 36
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
                                     radius: 10
                                     color: Qt.rgba(0.20, 0.55, 1.0, 0.18)
                                     Icon {
