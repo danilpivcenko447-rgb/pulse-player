@@ -2409,6 +2409,46 @@ Item {
                         }
                     }
 
+                    // Статус подключения / точная причина ошибки API (например, 403)
+                    Rectangle {
+                        Layout.fillWidth: true
+                        visible: SpotifyManager.statusMessage.length > 0
+                        radius: Theme.radiusSmall
+                        color: SpotifyManager.statusMessage.indexOf("403") >= 0 || SpotifyManager.statusMessage.indexOf("Ошибка") >= 0
+                            ? Qt.rgba(231/255, 76/255, 60/255, 0.14)
+                            : Theme.surfaceContainerHigh
+                        border.color: SpotifyManager.statusMessage.indexOf("403") >= 0 || SpotifyManager.statusMessage.indexOf("Ошибка") >= 0
+                            ? Qt.rgba(231/255, 76/255, 60/255, 0.45)
+                            : Theme.outlineVariant
+                        border.width: 1
+                        implicitHeight: statusBannerRow.implicitHeight + 20
+
+                        RowLayout {
+                            id: statusBannerRow
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 10
+
+                            Icon {
+                                name: "info"
+                                size: 16
+                                color: SpotifyManager.statusMessage.indexOf("403") >= 0 || SpotifyManager.statusMessage.indexOf("Ошибка") >= 0
+                                    ? "#E74C3C"
+                                    : "#1DB954"
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: SpotifyManager.statusMessage
+                                font.pixelSize: Theme.fontSizeCaption
+                                color: Theme.textPrimary
+                                wrapMode: Text.WordWrap
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+                        }
+                    }
+
                     // Карточка быстрого доступа к "Любимым трекам"
                     GlassSurface {
                         Layout.fillWidth: true
@@ -2519,7 +2559,7 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: qsTr("Spotify ограничивает доступ к общему Client ID в режиме разработки. Создайте собственное приложение в Spotify Developer Dashboard — это бесплатно и откроет доступ для вашего аккаунта.")
+                                text: qsTr("Zapret обходит блокировку только в браузере (open.spotify.com), но приложение обращается к Spotify Developer API (api.spotify.com). По правилам Spotify для работы API в режиме разработки нужна подписка Premium у владельца Client ID, а при блоке по IP — системный прокси или VPN.")
                                 font.pixelSize: Theme.fontSizeCaption
                                 color: Theme.textSecondary
                                 wrapMode: Text.WordWrap

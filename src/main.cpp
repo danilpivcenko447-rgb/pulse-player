@@ -10,6 +10,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QFile>
+#include <QNetworkProxyFactory>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shellapi.h>
@@ -75,6 +76,8 @@ int main(int argc, char *argv[])
 
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Pulse"));
+    // Подхватываем системный прокси Windows (VPN / Clash и др.) для всех сетевых запросов
+    QNetworkProxyFactory::setUseSystemConfiguration(true);
 
     // ================== SINGLE INSTANCE: ГАРАНТИЯ ОДНОГО ЭКЗЕМПЛЯРА ==================
     // Сбор файлов из аргументов командной строки (ассоциация файлов, "Открыть с помощью", drag-n-drop на exe)

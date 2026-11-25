@@ -165,6 +165,67 @@ static QString resolvePythonPath()
     return QStringLiteral("python");
 }
 
+// Формирует сетевой запрос к Spotify Web API с общими заголовками
+static QNetworkRequest makeSpotifyApiRequest(const QUrl &url, const QString &accessToken)
+{
+    QNetworkRequest request(url);
+    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(accessToken).toUtf8());
+    request.setRawHeader("Accept", "application/json");
+    request.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    return request;
+}
+
+// Извлекает человекочитаемое описание ошибки Spotify Web API и логирует HTTP-код в pulse_debug.log
+static QString extractSpotifyApiError(QNetworkReply *reply, int &outHttpCode, QString &outPlainBody)
+{
+    outHttpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray errData = reply->readAll();
+    outPlainBody = QString::fromUtf8(errData).trimmed();
+
+    QString detailedMsg;
+    const QJsonDocument errDoc = QJsonDocument::fromJson(errData);
+    if (errDoc.isObject()) {
+        const QJsonObject obj = errDoc.object();
+        if (obj.contains(QStringLiteral("error"))) {
+            const QJsonValue errVal = obj.value(QStringLiteral("error"));
+            if (errVal.isObject()) {
+                detailedMsg = errVal.toObject().value(QStringLiteral("message")).toString();
+            } else if (errVal.isString()) {
+                detailedMsg = errVal.toString();
+            }
+        }
+        if (detailedMsg.isEmpty() && obj.contains(QStringLiteral("error_description"))) {
+            detailedMsg = obj.value(QStringLiteral("error_description")).toString();
+        }
+    } else if (!outPlainBody.isEmpty() && !outPlainBody.startsWith(QLatin1Char('<'))) {
+        detailedMsg = outPlainBody.left(240);
+    }
+
+    qWarning().noquote() << QStringLiteral("[Spotify] HTTP %1 | %2 | %3 | %4")
+                            .arg(outHttpCode)
+                            .arg(reply->url().toString(),
+                                 detailedMsg.isEmpty() ? reply->errorString() : detailedMsg,
+                                 outPlainBody.left(200));
+    return detailedMsg;
+}
+
+static QString formatSpotify403Message(const QString &detailedMsg, const QString &plainBody)
+{
+    if (plainBody.contains(QStringLiteral("unavailable in this country"), Qt::CaseInsensitive) ||
+        detailedMsg.contains(QStringLiteral("unavailable in this country"), Qt::CaseInsensitive)) {
+        return QObject::tr("Spotify (403): Spotify Web API заблокирован для вашего IP-региона (unavailable in this country). Zapret обходит только DPI в браузере и не меняет IP — включите VPN (TUN) или системный прокси.");
+    }
+    if (plainBody.contains(QStringLiteral("premium subscription required"), Qt::CaseInsensitive) ||
+        detailedMsg.contains(QStringLiteral("premium subscription required"), Qt::CaseInsensitive)) {
+        return QObject::tr("Spotify (403): для работы Web API требуется активная подписка Premium у владельца Client ID.");
+    }
+    if (!detailedMsg.isEmpty()) {
+        return QObject::tr("Spotify (403): %1").arg(detailedMsg);
+    }
+    return QObject::tr("Spotify (403 Forbidden): доступ к API отклонён (проверьте регион IP / VPN или права в Developer Dashboard).");
+}
+
 static SpotifyManager *s_spotifyInstance = nullptr;
 
 SpotifyManager *SpotifyManager::instance()
@@ -485,8 +546,18 @@ void SpotifyManager::onRefreshTokenFinished(QNetworkReply *reply)
     reply->deleteLater();
 
     if (reply->error() != QNetworkReply::NoError) {
-        qWarning() << "Spotify token refresh failed:" << reply->errorString();
-        logout();
+        int httpCode = 0;
+        QString plainBody;
+        const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
+        if (httpCode == 403) {
+            setStatus(formatSpotify403Message(detailedMsg, plainBody));
+            emit loginFailed(m_statusMessage);
+        } else if (httpCode == 400 || httpCode == 401) {
+            // Сбрасываем сессию только если refresh_token действительно отозван или недействителен
+            logout();
+        } else {
+            setStatus(tr("Не удалось обновить токен Spotify: %1").arg(detailedMsg.isEmpty() ? reply->errorString() : detailedMsg));
+        }
         return;
     }
 
@@ -530,8 +601,7 @@ void SpotifyManager::fetchUserProfile()
         return;
     }
 
-    QNetworkRequest request(QUrl(QStringLiteral("https://api.spotify.com/v1/me")));
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+    const QNetworkRequest request = makeSpotifyApiRequest(QUrl(QStringLiteral("https://api.spotify.com/v1/me")), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -543,7 +613,7 @@ void SpotifyManager::onProfileReplyFinished(QNetworkReply *reply)
 {
     reply->deleteLater();
 
-    const int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 
     if (reply->error() != QNetworkReply::NoError || httpCode >= 400) {
         // Если 401 — пробуем обновить токен
@@ -552,30 +622,11 @@ void SpotifyManager::onProfileReplyFinished(QNetworkReply *reply)
             return;
         }
 
-        const QByteArray errData = reply->readAll();
-        const QString plainBody = QString::fromUtf8(errData).trimmed();
-        QString detailedMsg;
-        const QJsonDocument errDoc = QJsonDocument::fromJson(errData);
-        if (errDoc.isObject() && errDoc.object().contains(QStringLiteral("error"))) {
-            const QJsonValue errVal = errDoc.object().value(QStringLiteral("error"));
-            if (errVal.isObject()) {
-                detailedMsg = errVal.toObject().value(QStringLiteral("message")).toString();
-            } else if (errVal.isString()) {
-                detailedMsg = errVal.toString();
-            }
-        } else if (!plainBody.isEmpty() && !plainBody.startsWith(QLatin1Char('<'))) {
-            detailedMsg = plainBody;
-        }
+        QString plainBody;
+        const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
 
-        if (plainBody.contains(QStringLiteral("premium subscription required"), Qt::CaseInsensitive)) {
-            setStatus(tr("Spotify требует Premium-подписку у создателя приложения (аккаунта в Dashboard) для доступа к API"));
-            emit loginFailed(m_statusMessage);
-        } else if (httpCode == 403) {
-            if (!detailedMsg.isEmpty()) {
-                setStatus(tr("Spotify (403): %1").arg(detailedMsg));
-            } else {
-                setStatus(tr("Spotify отклонил доступ (403). Проверьте права и подписку Premium у создателя приложения."));
-            }
+        if (httpCode == 403) {
+            setStatus(formatSpotify403Message(detailedMsg, plainBody));
             emit loginFailed(m_statusMessage);
         } else if (!detailedMsg.isEmpty()) {
             setStatus(tr("Ошибка Spotify (%1): %2").arg(httpCode).arg(detailedMsg));
@@ -759,8 +810,7 @@ void SpotifyManager::fetchPlaylists()
     setLoadingPlaylists(true);
     setStatus(tr("Загрузка плейлистов из Spotify..."));
 
-    QNetworkRequest request(QUrl(QStringLiteral("https://api.spotify.com/v1/me/playlists?limit=50")));
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+    const QNetworkRequest request = makeSpotifyApiRequest(QUrl(QStringLiteral("https://api.spotify.com/v1/me/playlists?limit=50")), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -773,7 +823,7 @@ void SpotifyManager::onPlaylistsReplyFinished(QNetworkReply *reply)
     reply->deleteLater();
     setLoadingPlaylists(false);
 
-    const int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 
     if (reply->error() != QNetworkReply::NoError || httpCode >= 400) {
         if (httpCode == 401) {
@@ -781,29 +831,11 @@ void SpotifyManager::onPlaylistsReplyFinished(QNetworkReply *reply)
             return;
         }
 
-        const QByteArray errData = reply->readAll();
-        const QString plainBody = QString::fromUtf8(errData).trimmed();
-        QString detailedMsg;
-        const QJsonDocument errDoc = QJsonDocument::fromJson(errData);
-        if (errDoc.isObject() && errDoc.object().contains(QStringLiteral("error"))) {
-            const QJsonValue errVal = errDoc.object().value(QStringLiteral("error"));
-            if (errVal.isObject()) {
-                detailedMsg = errVal.toObject().value(QStringLiteral("message")).toString();
-            } else if (errVal.isString()) {
-                detailedMsg = errVal.toString();
-            }
-        } else if (!plainBody.isEmpty() && !plainBody.startsWith(QLatin1Char('<'))) {
-            detailedMsg = plainBody;
-        }
+        QString plainBody;
+        const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
 
-        if (plainBody.contains(QStringLiteral("premium subscription required"), Qt::CaseInsensitive)) {
-            setStatus(tr("Spotify требует Premium-подписку у создателя приложения в Dashboard"));
-        } else if (httpCode == 403) {
-            if (!detailedMsg.isEmpty()) {
-                setStatus(tr("Spotify (403): %1").arg(detailedMsg));
-            } else {
-                setStatus(tr("Spotify отклонил доступ (403). Проверьте права и подписку Premium у создателя приложения."));
-            }
+        if (httpCode == 403) {
+            setStatus(formatSpotify403Message(detailedMsg, plainBody));
         } else if (!detailedMsg.isEmpty()) {
             setStatus(tr("Ошибка Spotify (%1): %2").arg(httpCode).arg(detailedMsg));
         } else {
@@ -828,7 +860,11 @@ void SpotifyManager::onPlaylistsReplyFinished(QNetworkReply *reply)
         pl[QStringLiteral("name")] = item.value(QStringLiteral("name")).toString();
         pl[QStringLiteral("description")] = item.value(QStringLiteral("description")).toString();
 
-        const QJsonObject tracksObj = item.value(QStringLiteral("tracks")).toObject();
+        // Spotify API (февраль 2026+) использует поле items вместо tracks
+        QJsonObject tracksObj = item.value(QStringLiteral("items")).toObject();
+        if (tracksObj.isEmpty()) {
+            tracksObj = item.value(QStringLiteral("tracks")).toObject();
+        }
         const int totalCount = tracksObj.value(QStringLiteral("total")).toInt();
         pl[QStringLiteral("totalTracks")] = totalCount;
         pl[QStringLiteral("trackCount")] = totalCount;
@@ -867,13 +903,18 @@ void SpotifyManager::fetchPlaylistTracks(const QString &playlistId)
     }
 
     const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1/items?limit=100").arg(playlistId);
-    QNetworkRequest request((QUrl(url)));
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+    const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, playlistId]() {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
+            int httpCode = 0;
+            QString plainBody;
+            const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
+            if (httpCode == 403) {
+                setStatus(formatSpotify403Message(detailedMsg, plainBody));
+            }
             return;
         }
 
@@ -1023,9 +1064,9 @@ void SpotifyManager::importPlaylist(const QString &playlistId, const QString &cu
 
     setIsImporting(true, tr("Получение треков плейлиста из Spotify..."));
 
-    const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1/tracks?limit=100").arg(playlistId);
-    QNetworkRequest request((QUrl(url)));
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+    // Spotify Web API (февраль 2026+): /items вместо устаревшего /tracks
+    const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1/items?limit=100").arg(playlistId);
+    const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, playlistId, customName]() {
@@ -1038,8 +1079,14 @@ void SpotifyManager::onImportTracksReplyFinished(QNetworkReply *reply, const QSt
     reply->deleteLater();
 
     if (reply->error() != QNetworkReply::NoError) {
-        setIsImporting(false, tr("Ошибка запроса треков плейлиста"));
-        emit playlistImportFailed(reply->errorString());
+        int httpCode = 0;
+        QString plainBody;
+        const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
+        const QString errMsg = (httpCode == 403)
+            ? formatSpotify403Message(detailedMsg, plainBody)
+            : (!detailedMsg.isEmpty() ? detailedMsg : reply->errorString());
+        setIsImporting(false, errMsg);
+        emit playlistImportFailed(errMsg);
         return;
     }
 
@@ -1074,7 +1121,10 @@ void SpotifyManager::onImportTracksReplyFinished(QNetworkReply *reply, const QSt
 
     QVariantList parsedTracks;
     for (const auto &itemVal : items) {
-        const QJsonObject trackObj = itemVal.toObject().value(QStringLiteral("track")).toObject();
+        QJsonObject trackObj = itemVal.toObject().value(QStringLiteral("item")).toObject();
+        if (trackObj.isEmpty()) {
+            trackObj = itemVal.toObject().value(QStringLiteral("track")).toObject();
+        }
         if (trackObj.isEmpty()) continue;
 
         const QString spotTitle = trackObj.value(QStringLiteral("name")).toString();
@@ -2407,8 +2457,7 @@ void SpotifyManager::fetchLikedSongsPage(int offset)
     }
 
     const QString url = QStringLiteral("https://api.spotify.com/v1/me/tracks?limit=50&offset=%1").arg(offset);
-    QNetworkRequest request((QUrl(url)));
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+    const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, offset]() {
@@ -2424,8 +2473,17 @@ void SpotifyManager::onLikedSongsReplyFinished(QNetworkReply *reply, int offset)
     }
 
     if (reply->error() != QNetworkReply::NoError) {
+        int httpCode = 0;
+        QString plainBody;
+        const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
         if (offset == 0) {
-            setStatus(tr("Ошибка загрузки любимых треков: %1").arg(reply->errorString()));
+            if (httpCode == 403) {
+                setStatus(formatSpotify403Message(detailedMsg, plainBody));
+            } else if (!detailedMsg.isEmpty()) {
+                setStatus(tr("Ошибка загрузки любимых треков (%1): %2").arg(httpCode).arg(detailedMsg));
+            } else {
+                setStatus(tr("Ошибка загрузки любимых треков: %1").arg(reply->errorString()));
+            }
             emit playlistUrlError(m_statusMessage);
         }
         return;
@@ -2537,17 +2595,20 @@ void SpotifyManager::checkTracksLikedBatch(const QStringList &trackIds, const QL
     if (QDateTime::currentDateTime() >= m_tokenExpiry) return;
 
     QStringList chunk;
-    for (int i = 0; i < trackIds.size() && i < 50; ++i) {
+    QStringList uriChunk;
+    for (int i = 0; i < trackIds.size() && i < 40; ++i) {
         const QString tid = trackIds.at(i).trimmed();
         if (!tid.isEmpty()) {
             chunk.append(tid);
+            uriChunk.append(QStringLiteral("spotify:track:") + tid);
         }
     }
     if (chunk.isEmpty()) return;
 
-    const QString url = QStringLiteral("https://api.spotify.com/v1/me/tracks/contains?ids=%1").arg(chunk.join(QLatin1Char(',')));
-    QNetworkRequest request((QUrl(url)));
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+    // Spotify Web API (февраль 2026+): /v1/me/library/contains?uris=...
+    const QString encodedUris = QString::fromUtf8(QUrl::toPercentEncoding(uriChunk.join(QLatin1Char(','))));
+    const QString url = QStringLiteral("https://api.spotify.com/v1/me/library/contains?uris=%1").arg(encodedUris);
+    const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, chunk, artistTitles]() {
@@ -2611,10 +2672,10 @@ void SpotifyManager::toggleSpotifyTrackLiked(const QString &trackId,
             }
         }
 
-        // Если есть токен доступа — отправляем DELETE в Spotify Web API
+        // Если есть токен доступа — отправляем DELETE в Spotify Web API (февраль 2026+: /v1/me/library?uris=...)
         if (m_isConnected && !m_accessToken.isEmpty() && !trackId.isEmpty()) {
-            QNetworkRequest request(QUrl(QStringLiteral("https://api.spotify.com/v1/me/tracks?ids=%1").arg(trackId)));
-            request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+            const QString encodedUri = QString::fromUtf8(QUrl::toPercentEncoding(QStringLiteral("spotify:track:") + trackId));
+            const QNetworkRequest request = makeSpotifyApiRequest(QUrl(QStringLiteral("https://api.spotify.com/v1/me/library?uris=%1").arg(encodedUri)), m_accessToken);
             m_nam.deleteResource(request);
         }
     } else {
@@ -2636,10 +2697,10 @@ void SpotifyManager::toggleSpotifyTrackLiked(const QString &trackId,
 
         m_likedTracks.prepend(t);
 
-        // Если есть токен доступа — отправляем PUT в Spotify Web API
+        // Если есть токен доступа — отправляем PUT в Spotify Web API (февраль 2026+: /v1/me/library?uris=...)
         if (m_isConnected && !m_accessToken.isEmpty() && !trackId.isEmpty()) {
-            QNetworkRequest request(QUrl(QStringLiteral("https://api.spotify.com/v1/me/tracks?ids=%1").arg(trackId)));
-            request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+            const QString encodedUri = QString::fromUtf8(QUrl::toPercentEncoding(QStringLiteral("spotify:track:") + trackId));
+            QNetworkRequest request = makeSpotifyApiRequest(QUrl(QStringLiteral("https://api.spotify.com/v1/me/library?uris=%1").arg(encodedUri)), m_accessToken);
             request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
             m_nam.put(request, QByteArray());
         }
@@ -2763,8 +2824,7 @@ void SpotifyManager::openUserPlaylistById(const QString &playlistId, const QStri
         setStatus(tr("Загрузка плейлиста «%1»...").arg(!name.isEmpty() ? name : playlistId));
 
         const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1").arg(playlistId);
-        QNetworkRequest request((QUrl(url)));
-        request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+        const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
         QNetworkReply *reply = m_nam.get(request);
         connect(reply, &QNetworkReply::finished, this, [this, reply, playlistId, name, coverUrl]() {
@@ -2772,6 +2832,12 @@ void SpotifyManager::openUserPlaylistById(const QString &playlistId, const QStri
             setLoadingUrl(false);
 
             if (reply->error() != QNetworkReply::NoError) {
+                int httpCode = 0;
+                QString plainBody;
+                const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
+                if (httpCode == 403) {
+                    setStatus(formatSpotify403Message(detailedMsg, plainBody));
+                }
                 fetchPlaylistEmbed(QStringLiteral("playlist"), playlistId);
                 return;
             }
@@ -2794,7 +2860,10 @@ void SpotifyManager::openUserPlaylistById(const QString &playlistId, const QStri
                 plCover = plImages.first().toObject().value(QStringLiteral("url")).toString();
             }
 
-            const QJsonObject tracksObj = rootObj.value(QStringLiteral("tracks")).toObject();
+            QJsonObject tracksObj = rootObj.value(QStringLiteral("items")).toObject();
+            if (tracksObj.isEmpty()) {
+                tracksObj = rootObj.value(QStringLiteral("tracks")).toObject();
+            }
             const QJsonArray items = tracksObj.value(QStringLiteral("items")).toArray();
 
             QVariantList tracks;
@@ -2883,8 +2952,7 @@ void SpotifyManager::openAlbumById(const QString &albumId, const QString &name, 
         setStatus(tr("Загрузка альбома «%1»...").arg(!name.isEmpty() ? name : albumId));
 
         const QString url = QStringLiteral("https://api.spotify.com/v1/albums/%1").arg(albumId);
-        QNetworkRequest request((QUrl(url)));
-        request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+        const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
         QNetworkReply *reply = m_nam.get(request);
         connect(reply, &QNetworkReply::finished, this, [this, reply, albumId, name, coverUrl]() {
@@ -2892,6 +2960,12 @@ void SpotifyManager::openAlbumById(const QString &albumId, const QString &name, 
             setLoadingUrl(false);
 
             if (reply->error() != QNetworkReply::NoError) {
+                int httpCode = 0;
+                QString plainBody;
+                const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
+                if (httpCode == 403) {
+                    setStatus(formatSpotify403Message(detailedMsg, plainBody));
+                }
                 fetchPlaylistEmbed(QStringLiteral("album"), albumId);
                 return;
             }
@@ -3056,8 +3130,7 @@ void SpotifyManager::searchSpotify(const QString &query)
     const QString encoded = QString::fromUtf8(QUrl::toPercentEncoding(trimmed));
     const QString url = QStringLiteral("https://api.spotify.com/v1/search?q=%1&type=track,album,playlist&limit=10").arg(encoded);
 
-    QNetworkRequest request((QUrl(url)));
-    request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+    const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, trimmed]() {
@@ -3070,7 +3143,7 @@ void SpotifyManager::onSearchReplyFinished(QNetworkReply *reply, const QString &
     reply->deleteLater();
     m_isSearching = false;
 
-    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (statusCode == 401 && !m_refreshToken.isEmpty()) {
         qDebug() << "[Spotify] 401 Unauthorized during search, refreshing token and retrying for:" << query;
         m_pendingSearchQuery = query;
@@ -3081,7 +3154,15 @@ void SpotifyManager::onSearchReplyFinished(QNetworkReply *reply, const QString &
     }
 
     if (reply->error() != QNetworkReply::NoError) {
-        setStatus(tr("Ошибка поиска Spotify: %1").arg(reply->errorString()));
+        QString plainBody;
+        const QString detailedMsg = extractSpotifyApiError(reply, statusCode, plainBody);
+        if (statusCode == 403) {
+            setStatus(formatSpotify403Message(detailedMsg, plainBody));
+        } else if (!detailedMsg.isEmpty()) {
+            setStatus(tr("Ошибка поиска Spotify (%1): %2").arg(statusCode).arg(detailedMsg));
+        } else {
+            setStatus(tr("Ошибка поиска Spotify: %1").arg(reply->errorString()));
+        }
         emit searchChanged();
         return;
     }
@@ -3191,7 +3272,10 @@ void SpotifyManager::onSearchReplyFinished(QNetworkReply *reply, const QString &
         const QJsonObject ownerObj = pObj.value(QStringLiteral("owner")).toObject();
         p[QStringLiteral("owner")] = ownerObj.value(QStringLiteral("display_name")).toString();
 
-        const QJsonObject trObj = pObj.value(QStringLiteral("tracks")).toObject();
+        QJsonObject trObj = pObj.value(QStringLiteral("items")).toObject();
+        if (trObj.isEmpty()) {
+            trObj = pObj.value(QStringLiteral("tracks")).toObject();
+        }
         p[QStringLiteral("totalTracks")] = trObj.value(QStringLiteral("total")).toInt();
 
         const QJsonArray images = pObj.value(QStringLiteral("images")).toArray();
@@ -3234,8 +3318,7 @@ void SpotifyManager::fetchRecommendations()
     // 1. Запрос свежих релизов и популярных альбомов (лимит 10 для строгой совместимости с API)
     {
         const QString url = QStringLiteral("https://api.spotify.com/v1/search?q=tag:new&type=album&limit=10");
-        QNetworkRequest request((QUrl(url)));
-        request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+        const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
         QNetworkReply *reply = m_nam.get(request);
         connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -3246,8 +3329,7 @@ void SpotifyManager::fetchRecommendations()
     // 2. Запрос популярных подборок и миксов (лимит 10 для строгой совместимости с API)
     {
         const QString url = QStringLiteral("https://api.spotify.com/v1/search?q=top+hits+mix&type=playlist&limit=10");
-        QNetworkRequest request((QUrl(url)));
-        request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_accessToken).toUtf8());
+        const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
         QNetworkReply *reply = m_nam.get(request);
         connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -3260,10 +3342,21 @@ void SpotifyManager::onRecommendationsAlbumsReplyFinished(QNetworkReply *reply)
 {
     reply->deleteLater();
 
-    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (statusCode == 401 && !m_refreshToken.isEmpty()) {
         m_pendingRecommendations = true;
         refreshAccessToken();
+        return;
+    }
+
+    if (reply->error() != QNetworkReply::NoError) {
+        QString plainBody;
+        const QString detailedMsg = extractSpotifyApiError(reply, statusCode, plainBody);
+        if (statusCode == 403) {
+            setStatus(formatSpotify403Message(detailedMsg, plainBody));
+        }
+        m_isLoadingRecommendations = false;
+        emit recommendationsChanged();
         return;
     }
 
@@ -3314,10 +3407,21 @@ void SpotifyManager::onRecommendationsPlaylistsReplyFinished(QNetworkReply *repl
 {
     reply->deleteLater();
 
-    const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (statusCode == 401 && !m_refreshToken.isEmpty()) {
         m_pendingRecommendations = true;
         refreshAccessToken();
+        return;
+    }
+
+    if (reply->error() != QNetworkReply::NoError) {
+        QString plainBody;
+        const QString detailedMsg = extractSpotifyApiError(reply, statusCode, plainBody);
+        if (statusCode == 403) {
+            setStatus(formatSpotify403Message(detailedMsg, plainBody));
+        }
+        m_isLoadingRecommendations = false;
+        emit recommendationsChanged();
         return;
     }
 
@@ -3341,7 +3445,10 @@ void SpotifyManager::onRecommendationsPlaylistsReplyFinished(QNetworkReply *repl
                 const QJsonObject ownerObj = pObj.value(QStringLiteral("owner")).toObject();
                 p[QStringLiteral("owner")] = ownerObj.value(QStringLiteral("display_name")).toString();
 
-                const QJsonObject trObj = pObj.value(QStringLiteral("tracks")).toObject();
+                QJsonObject trObj = pObj.value(QStringLiteral("items")).toObject();
+                if (trObj.isEmpty()) {
+                    trObj = pObj.value(QStringLiteral("tracks")).toObject();
+                }
                 p[QStringLiteral("totalTracks")] = trObj.value(QStringLiteral("total")).toInt();
 
                 const QJsonArray images = pObj.value(QStringLiteral("images")).toArray();
