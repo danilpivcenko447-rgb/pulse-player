@@ -3760,10 +3760,10 @@ ApplicationWindow {
         blurMax: 48
         blurAmount: 1.0
         saturationBoost: 0.60
-        brightnessBoost: 0.14
-        tint: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
-        edgeColor: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.38) : Qt.rgba(1, 1, 1, 0.22)
-        highlightColor: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.32) : Qt.rgba(1, 1, 1, 0.25)
+        brightnessBoost: 0.10
+        tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+        edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
+        highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
         function getCoverGlobalRect(targetItem) {
             if (!targetItem || !miniCoverContainer) return Qt.rect(x + 10, y + 10, 44, 44);
@@ -4044,10 +4044,10 @@ ApplicationWindow {
             blurMax: 48
             blurAmount: 1.0
             saturationBoost: 0.60
-            brightnessBoost: 0.14
-            tint: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
-            edgeColor: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.38) : Qt.rgba(1, 1, 1, 0.22)
-            highlightColor: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.32) : Qt.rgba(1, 1, 1, 0.25)
+            brightnessBoost: 0.10
+            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+            edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
+            highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
             readonly property int activeTab: {
                 switch (root.currentSection) {
@@ -4071,8 +4071,8 @@ ApplicationWindow {
                 y: 7
                 height: 42
                 radius: height / 2
-                color: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.26) : Qt.rgba(1, 1, 1, 0.18)
-                border.color: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.52) : Qt.rgba(1, 1, 1, 0.32)
+                color: player.hasTrack ? Theme.alpha(Theme.primary, 0.26) : Qt.rgba(1, 1, 1, 0.18)
+                border.color: player.hasTrack ? Theme.alpha(Theme.primary, 0.52) : Qt.rgba(1, 1, 1, 0.32)
                 border.width: 1
                 width: {
                     var count = tabRepeater.count > 0 ? tabRepeater.count : 10;
@@ -4205,10 +4205,10 @@ ApplicationWindow {
             blurMax: 48
             blurAmount: 1.0
             saturationBoost: 0.60
-            brightnessBoost: 0.14
-            tint: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
-            edgeColor: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.38) : Qt.rgba(1, 1, 1, 0.22)
-            highlightColor: audioPlayer.hasTrack ? Theme.alpha(Theme.primary, 0.32) : Qt.rgba(1, 1, 1, 0.25)
+            brightnessBoost: 0.10
+            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+            edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
+            highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
             MouseArea {
                 id: searchMouse
