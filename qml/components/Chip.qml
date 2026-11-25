@@ -23,7 +23,7 @@ Control {
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()
     implicitHeight: 32
-    implicitWidth: Math.max(48, chipRow.width + 24)
+    implicitWidth: Math.max(48, chipRow.implicitWidth + 24)
     padding: 0
     topPadding: 0
     bottomPadding: 0

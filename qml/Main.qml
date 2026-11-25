@@ -165,9 +165,6 @@ ApplicationWindow {
     // а также боковых кнопок мыши для перемещения назад и вперёд
     Connections {
         target: (typeof globalKeyFilter !== "undefined") ? globalKeyFilter : null
-        function onNowPlayingRequested() {
-            root.toggleNowPlaying();
-        }
         function onNavigateBackRequested() {
             root.handleBack();
         }
