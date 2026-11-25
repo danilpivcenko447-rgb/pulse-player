@@ -50,6 +50,7 @@ Card {
 
             // Кнопка быстрого воспроизведения всех треков исполнителя при ховере
             IconButton {
+                id: artistPlayBtn
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 8
@@ -58,7 +59,7 @@ Card {
                 iconSize: 18
                 implicitWidth: 38
                 implicitHeight: 38
-                visible: root.hovered
+                visible: root.hovered || artistPlayBtn.hovered || artistPlayBtn.pressed
                 onClicked: root.playClicked()
             }
         }

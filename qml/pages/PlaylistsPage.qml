@@ -646,6 +646,7 @@ Item {
 
                             // Кнопка быстрого воспроизведения на обложке при ховере
                             IconButton {
+                                id: cardPlayBtn
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
                                 anchors.margins: 6
@@ -654,7 +655,7 @@ Item {
                                 iconSize: 18
                                 implicitWidth: 38
                                 implicitHeight: 38
-                                visible: cardItem.hovered && modelData.trackCount > 0
+                                visible: (cardItem.hovered || cardPlayBtn.hovered || cardPlayBtn.pressed) && modelData.trackCount > 0
                                 onClicked: playlistManager.playPlaylist(modelData.id, player)
                             }
                         }
@@ -1002,12 +1003,17 @@ Item {
                     readonly property bool isCurrentTrack: player.hasTrack && (player.currentFilePath === modelData.filePath)
                     readonly property bool isPlayingTrack: isCurrentTrack && player.isPlaying
                     readonly property bool isLiked: modelData.rating === 1
+                    readonly property bool isRowHovered: rowHoverHandler.hovered || rowMouseArea.containsMouse
 
                     color: isCurrentTrack
                         ? Theme.primaryContainer
-                        : (rowMouseArea.containsMouse ? Theme.surfaceContainerHighest : "transparent")
+                        : (trackRowItem.isRowHovered ? Theme.surfaceContainerHighest : "transparent")
 
                     Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                    HoverHandler {
+                        id: rowHoverHandler
+                    }
 
                     MouseArea {
                         id: rowMouseArea
@@ -1135,7 +1141,7 @@ Item {
                         // Кнопки управления порядком (вверх / вниз)
                         RowLayout {
                             spacing: 2
-                            visible: rowMouseArea.containsMouse
+                            visible: trackRowItem.isRowHovered
 
                             IconButton {
                                 z: 2
@@ -1189,7 +1195,7 @@ Item {
                             iconSize: 18
                             iconName: trackRowItem.isLiked ? "favorite" : "favorite_border"
                             iconColor: trackRowItem.isLiked ? Theme.primary : Theme.textTertiary
-                            opacity: (trackRowItem.isLiked || rowMouseArea.containsMouse) ? 1.0 : 0.0
+                            opacity: (trackRowItem.isLiked || trackRowItem.isRowHovered) ? 1.0 : 0.0
                             Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                             tooltipText: trackRowItem.isLiked ? qsTr("Удалить из избранного") : qsTr("В избранное")
                             onClicked: {

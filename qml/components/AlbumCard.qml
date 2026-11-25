@@ -73,13 +73,14 @@ Card {
                 iconSize: 16
                 implicitWidth: 34
                 implicitHeight: 34
-                visible: root.hovered || cardMenuBtn.hovered
+                visible: root.hovered || cardMenuBtn.hovered || cardMenuBtn.pressed
                 tooltipText: qsTr("Действия с альбомом")
                 onClicked: root.menuClicked(cardMenuBtn)
             }
 
             // Кнопка быстрого воспроизведения на обложке при ховере
             IconButton {
+                id: cardPlayBtn
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: 8
@@ -88,7 +89,7 @@ Card {
                 iconSize: 18
                 implicitWidth: 38
                 implicitHeight: 38
-                visible: root.hovered
+                visible: root.hovered || cardPlayBtn.hovered || cardPlayBtn.pressed
                 onClicked: root.playClicked()
             }
         }

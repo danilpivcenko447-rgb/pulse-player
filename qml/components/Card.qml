@@ -6,7 +6,8 @@ Rectangle {
 
     property string level: "container" // "low", "container", "high", "highest"
     property bool interactive: false
-    property bool hovered: cardMouse.containsMouse
+    // HoverHandler сохраняет hovered=true даже при наведении на дочерние IconButton поверх карточки
+    property bool hovered: cardHover.hovered || cardMouse.containsMouse
     property bool pressed: cardMouse.pressed
     signal clicked()
     activeFocusOnTab: interactive
@@ -24,6 +25,11 @@ Rectangle {
     border.color: "transparent"
 
     Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+    HoverHandler {
+        id: cardHover
+        enabled: root.interactive
+    }
 
     MouseArea {
         id: cardMouse
