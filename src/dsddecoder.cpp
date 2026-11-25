@@ -569,3 +569,64 @@ int DsdDecoder::readPcmFrames(float *interleavedOut, int maxFrames)
 
     return produced;
 }
+
+int DsdDecoder::readDopFrames(int32_t *interleaved24In32Out, int maxFrames)
+{
+    if (!m_isOpen || !interleaved24In32Out || maxFrames <= 0) {
+        return -1;
+    }
+
+    auto reverseBits = [](uint8_t b) -> uint8_t {
+        b = static_cast<uint8_t>((b & 0xF0u) >> 4 | (b & 0x0Fu) << 4);
+        b = static_cast<uint8_t>((b & 0xCCu) >> 2 | (b & 0x33u) << 2);
+        b = static_cast<uint8_t>((b & 0xAAu) >> 1 | (b & 0x55u) << 1);
+        return b;
+    };
+
+    const int channels = m_info.channels;
+    const bool lsb = m_info.lsbFirst;
+    int produced = 0;
+
+    while (produced < maxFrames) {
+        if (m_currentDsdByteIndex + 2ULL > m_totalDsdBytesPerChannel) {
+            break; // Достигнут конец DSD-потока
+        }
+
+        uint8_t b0[8]{};
+        uint8_t b1[8]{};
+
+        for (int byteStep = 0; byteStep < 2; ++byteStep) {
+            if (m_chunkPos >= m_chunkLen) {
+                if (!refillDsdChannelsChunk()) {
+                    return produced;
+                }
+            }
+            for (int c = 0; c < channels; ++c) {
+                const uint8_t raw = static_cast<uint8_t>(m_channelChunk[c][m_chunkPos]);
+                const uint8_t ordered = lsb ? reverseBits(raw) : raw;
+                if (byteStep == 0) {
+                    b0[c] = ordered;
+                } else {
+                    b1[c] = ordered;
+                }
+            }
+            ++m_chunkPos;
+            ++m_currentDsdByteIndex;
+        }
+
+        // Маркер DoP v1.1 чередуется каждый фрейм: 0x05, 0xFA, 0x05, 0xFA ...
+        const uint32_t marker = m_dopMarkerPhase ? 0xFAu : 0x05u;
+        m_dopMarkerPhase = !m_dopMarkerPhase;
+
+        for (int c = 0; c < channels; ++c) {
+            // Упаковка MSB-aligned 24-in-32: [31:24]=marker, [23:16]=b0 (ранний), [15:8]=b1, [7:0]=0
+            const uint32_t word = (marker << 24)
+                                | (static_cast<uint32_t>(b0[c]) << 16)
+                                | (static_cast<uint32_t>(b1[c]) << 8);
+            interleaved24In32Out[produced * channels + c] = static_cast<int32_t>(word);
+        }
+        ++produced;
+    }
+
+    return produced;
+}

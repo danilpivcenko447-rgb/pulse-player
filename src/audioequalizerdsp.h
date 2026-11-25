@@ -40,13 +40,17 @@ public:
     void setBalance(double balance);
     double balance() const;
 
+    void setMono(bool mono);
+    bool isMono() const;
+
     // Пакетное обновление всех целевых параметров эквалайзера под одним захватом мьютекса
     void configure(bool enabled,
                    double preampDb,
                    const std::vector<double> &gains,
                    double bassDb,
                    double trebleDb,
-                   double balance);
+                   double balance,
+                   bool mono = false);
 
     // Обработка входного QAudioBuffer с фильтрацией и записью в outBuffer для QAudioSink
     bool processAudioBuffer(const QAudioBuffer &inBuffer, QByteArray &outBuffer);
@@ -65,6 +69,7 @@ private:
 
     mutable QMutex m_mutex;
     std::atomic<bool> m_enabled{false};
+    std::atomic<bool> m_mono{false};
 
     // Целевые значения (обновляются из UI мгновенно)
     double m_preampDb{0.0};

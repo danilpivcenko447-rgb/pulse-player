@@ -192,7 +192,8 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
                                  int sampleRate,
                                  int channels,
                                  int bufferSizeMs,
-                                 QString *errorOut)
+                                 QString *errorOut,
+                                 bool raw24BitPassThrough)
 {
     close();
 
@@ -203,12 +204,19 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
 
     m_sampleRate = sampleRate;
     m_channels = channels;
+    m_rawPassThrough.store(raw24BitPassThrough, std::memory_order_release);
     m_stopRequested.store(false, std::memory_order_release);
     m_isPaused.store(false, std::memory_order_release);
 
     // Кольцевой буфер с запасом ~500 мс поверх периода WASAPI
     m_ringCapacityFrames = std::max(sampleRate, (sampleRate * std::clamp(bufferSizeMs, 25, 500) * 6) / 1000);
-    m_ring.assign(static_cast<size_t>(m_ringCapacityFrames) * channels, 0.0f);
+    if (raw24BitPassThrough) {
+        m_ring.clear();
+        m_rawRing.assign(static_cast<size_t>(m_ringCapacityFrames) * channels, 0);
+    } else {
+        m_rawRing.clear();
+        m_ring.assign(static_cast<size_t>(m_ringCapacityFrames) * channels, 0.0f);
+    }
     m_ringReadPos = 0;
     m_ringWritePos = 0;
     m_ringBufferedFrames = 0;
@@ -275,7 +283,11 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
         HardwareSampleType chosenType = HardwareSampleType::Unknown;
         const char *chosenLabel = "";
 
+        const bool rawDopMode = m_rawPassThrough.load(std::memory_order_acquire);
         for (const auto &cand : candidates) {
+            if (rawDopMode && (cand.type == HardwareSampleType::Float32 || cand.type == HardwareSampleType::Int16)) {
+                continue;
+            }
             WAVEFORMATEXTENSIBLE wfe = buildWaveFormat(m_sampleRate, m_channels, cand);
             if (audioClient->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE,
                                                reinterpret_cast<WAVEFORMATEX *>(&wfe), nullptr) == S_OK) {
@@ -434,6 +446,7 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
         initCv.notify_one();
 
         std::vector<float> tempPeriodFloat(static_cast<size_t>(bufferFrameCount) * m_channels, 0.0f);
+        std::vector<int32_t> tempPeriodRaw(rawDopMode ? static_cast<size_t>(bufferFrameCount) * m_channels : 0, 0);
         bool hardwareStoppedForPause = false;
 
         while (!m_stopRequested.load(std::memory_order_acquire)) {
@@ -474,14 +487,26 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
                 framesGot = std::min<int>(static_cast<int>(bufferFrameCount), m_ringBufferedFrames);
                 if (framesGot > 0) {
                     const int firstFrames = std::min(framesGot, m_ringCapacityFrames - m_ringReadPos);
-                    std::memcpy(tempPeriodFloat.data(),
-                                m_ring.data() + static_cast<size_t>(m_ringReadPos) * m_channels,
-                                static_cast<size_t>(firstFrames) * m_channels * sizeof(float));
-                    if (framesGot > firstFrames) {
-                        const int remain = framesGot - firstFrames;
-                        std::memcpy(tempPeriodFloat.data() + static_cast<size_t>(firstFrames) * m_channels,
-                                    m_ring.data(),
-                                    static_cast<size_t>(remain) * m_channels * sizeof(float));
+                    if (rawDopMode) {
+                        std::memcpy(tempPeriodRaw.data(),
+                                    m_rawRing.data() + static_cast<size_t>(m_ringReadPos) * m_channels,
+                                    static_cast<size_t>(firstFrames) * m_channels * sizeof(int32_t));
+                        if (framesGot > firstFrames) {
+                            const int remain = framesGot - firstFrames;
+                            std::memcpy(tempPeriodRaw.data() + static_cast<size_t>(firstFrames) * m_channels,
+                                        m_rawRing.data(),
+                                        static_cast<size_t>(remain) * m_channels * sizeof(int32_t));
+                        }
+                    } else {
+                        std::memcpy(tempPeriodFloat.data(),
+                                    m_ring.data() + static_cast<size_t>(m_ringReadPos) * m_channels,
+                                    static_cast<size_t>(firstFrames) * m_channels * sizeof(float));
+                        if (framesGot > firstFrames) {
+                            const int remain = framesGot - firstFrames;
+                            std::memcpy(tempPeriodFloat.data() + static_cast<size_t>(firstFrames) * m_channels,
+                                        m_ring.data(),
+                                        static_cast<size_t>(remain) * m_channels * sizeof(float));
+                        }
                     }
                     m_ringReadPos = (m_ringReadPos + framesGot) % m_ringCapacityFrames;
                     m_ringBufferedFrames -= framesGot;
@@ -490,6 +515,29 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
 
             if (framesGot == 0) {
                 renderClient->ReleaseBuffer(bufferFrameCount, AUDCLNT_BUFFERFLAGS_SILENT);
+            } else if (rawDopMode) {
+                if (framesGot < static_cast<int>(bufferFrameCount)) {
+                    // Заполняем остаток периода DSD-тишиной с корректным DoP-маркером (0x05696900 / 0xFA696900)
+                    for (int f = framesGot; f < static_cast<int>(bufferFrameCount); ++f) {
+                        const int32_t padWord = ((f & 1) ? 0xFA696900u : 0x05696900u);
+                        for (int c = 0; c < m_channels; ++c) {
+                            tempPeriodRaw[static_cast<size_t>(f) * m_channels + c] = padWord;
+                        }
+                    }
+                }
+                const int totalSamples = static_cast<int>(bufferFrameCount) * m_channels;
+                if (chosenType == HardwareSampleType::Int24_Packed) {
+                    uint8_t *dst = reinterpret_cast<uint8_t *>(pData);
+                    for (int i = 0; i < totalSamples; ++i) {
+                        const uint32_t w = static_cast<uint32_t>(tempPeriodRaw[i]);
+                        dst[i * 3 + 0] = static_cast<uint8_t>((w >> 8) & 0xFF);
+                        dst[i * 3 + 1] = static_cast<uint8_t>((w >> 16) & 0xFF);
+                        dst[i * 3 + 2] = static_cast<uint8_t>((w >> 24) & 0xFF);
+                    }
+                } else {
+                    std::memcpy(pData, tempPeriodRaw.data(), static_cast<size_t>(totalSamples) * sizeof(int32_t));
+                }
+                renderClient->ReleaseBuffer(bufferFrameCount, 0);
             } else {
                 if (framesGot < static_cast<int>(bufferFrameCount)) {
                     std::memset(tempPeriodFloat.data() + static_cast<size_t>(framesGot) * m_channels,
@@ -588,6 +636,37 @@ int WasapiExclusiveEngine::writeFloatFrames(const float *interleavedSamples, int
         std::memcpy(m_ring.data(),
                     interleavedSamples + static_cast<size_t>(firstFrames) * m_channels,
                     static_cast<size_t>(remain) * m_channels * sizeof(float));
+    }
+
+    m_ringWritePos = (m_ringWritePos + toWrite) % m_ringCapacityFrames;
+    m_ringBufferedFrames += toWrite;
+    return toWrite;
+}
+
+int WasapiExclusiveEngine::writeRaw24In32Frames(const int32_t *interleaved24In32Samples, int frameCount)
+{
+    if (!m_isOpen.load(std::memory_order_acquire)
+        || !m_rawPassThrough.load(std::memory_order_acquire)
+        || !interleaved24In32Samples || frameCount <= 0) {
+        return 0;
+    }
+
+    QMutexLocker locker(&m_ringMutex);
+    const int avail = m_ringCapacityFrames - m_ringBufferedFrames;
+    const int toWrite = std::min(frameCount, avail);
+    if (toWrite <= 0) {
+        return 0;
+    }
+
+    const int firstFrames = std::min(toWrite, m_ringCapacityFrames - m_ringWritePos);
+    std::memcpy(m_rawRing.data() + static_cast<size_t>(m_ringWritePos) * m_channels,
+                interleaved24In32Samples,
+                static_cast<size_t>(firstFrames) * m_channels * sizeof(int32_t));
+    if (toWrite > firstFrames) {
+        const int remain = toWrite - firstFrames;
+        std::memcpy(m_rawRing.data(),
+                    interleaved24In32Samples + static_cast<size_t>(firstFrames) * m_channels,
+                    static_cast<size_t>(remain) * m_channels * sizeof(int32_t));
     }
 
     m_ringWritePos = (m_ringWritePos + toWrite) % m_ringCapacityFrames;

@@ -955,8 +955,8 @@ ApplicationWindow {
     EqualizerManager {
         id: eqManager
         onPreampFactorChanged: (factor) => player.setPreampFactor(factor)
-        onEqChanged: (enabled, preampDb, gains, bassDb, trebleDb, balance) => {
-            player.updateEqualizer(enabled, preampDb, gains, bassDb, trebleDb, balance)
+        onEqChanged: (enabled, preampDb, gains, bassDb, trebleDb, balance, mono) => {
+            player.updateEqualizer(enabled, preampDb, gains, bassDb, trebleDb, balance, mono)
         }
         Component.onCompleted: {
             player.setPreampFactor(eqManager.effectivePreampFactor())
@@ -966,7 +966,8 @@ ApplicationWindow {
                 eqManager.gainsList(),
                 eqManager.bass,
                 eqManager.treble,
-                eqManager.balance
+                eqManager.balance,
+                eqManager.mono
             )
         }
     }
@@ -2672,6 +2673,24 @@ ApplicationWindow {
                     iconName: "restart_alt"
                     text: qsTr("Сбросить всё (Flat)")
                     onClicked: eqManager.resetToFlat()
+                }
+
+                RowLayout {
+                    spacing: 6
+                    opacity: eqManager.enabled ? 1.0 : 0.4
+                    enabled: eqManager.enabled
+
+                    Switch {
+                        id: monoSwitch
+                        checked: eqManager.mono
+                        onToggled: eqManager.mono = checked
+                    }
+
+                    Text {
+                        text: qsTr("Моно (L+R)")
+                        font.pixelSize: Theme.fontCaption
+                        color: eqManager.mono ? Theme.accent : Theme.textSecondary
+                    }
                 }
 
                 Item { Layout.fillWidth: true }

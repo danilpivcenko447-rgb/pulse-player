@@ -268,7 +268,8 @@ public slots:
                                      const QVariantList &gains,
                                      double bassDb = 0.0,
                                      double trebleDb = 0.0,
-                                     double balance = 0.0);
+                                     double balance = 0.0,
+                                     bool mono = false);
 
     // Управление аудиоустройствами вывода
     QVariantList audioDevices() const;
@@ -402,6 +403,8 @@ private:
     std::atomic<int> m_wasapiBufferMs{100};
     bool m_isDsdTrack{false};
     bool m_dsdPlaying{false};
+    bool m_dsdDopAttempted{false};
+    bool m_dsdDopActive{false};
     QString m_activeOutputModeText;
     QAudioDevice m_wasapiEngineDevice;
     QAudioFormat m_wasapiEngineFormat;

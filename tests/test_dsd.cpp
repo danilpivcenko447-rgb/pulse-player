@@ -263,6 +263,31 @@ private slots:
         }
         QVERIFY2(maxAbs < 0.05, qPrintable(QStringLiteral("Шум на паттерне тишины DFF: %1").arg(maxAbs)));
     }
+
+    void testDopMarkerPacking()
+    {
+        QTemporaryFile tmp(QDir::tempPath() + QStringLiteral("/pulse_dop_XXXXXX.dff"));
+        QVERIFY(tmp.open());
+        tmp.write(buildTestDff(50));
+        tmp.close();
+
+        DsdDecoder dec;
+        QVERIFY(dec.open(tmp.fileName(), 88200));
+        QCOMPARE(dec.dopSampleRate(), 176400);
+
+        std::vector<int32_t> dopWords(16 * 2, 0);
+        const int got = dec.readDopFrames(dopWords.data(), 16);
+        QCOMPARE(got, 16);
+
+        for (int f = 0; f < got; ++f) {
+            const uint8_t expectedMarker = (f % 2 == 0) ? 0x05u : 0xFAu;
+            for (int c = 0; c < 2; ++c) {
+                const uint32_t w = static_cast<uint32_t>(dopWords[f * 2 + c]);
+                QCOMPARE(static_cast<uint8_t>((w >> 24) & 0xFFu), expectedMarker);
+                QCOMPARE(static_cast<uint16_t>((w >> 8) & 0xFFFFu), static_cast<uint16_t>(0x6969u));
+            }
+        }
+    }
 };
 
 QTEST_MAIN(TestDsd)

@@ -710,6 +710,8 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
     }
     m_dsdPlaying = false;
     m_isDsdTrack = false;
+    m_dsdDopAttempted = false;
+    m_dsdDopActive = false;
     m_dsdDecoder.close();
 
     // 3. Сбрасываем буферы DSP и счётчики сторожевого таймера перед новым треком
@@ -3168,7 +3170,8 @@ void AudioPlayer::updateEqualizer(bool enabled,
                                   const QVariantList &gains,
                                   double bassDb,
                                   double trebleDb,
-                                  double balance)
+                                  double balance,
+                                  bool mono)
 {
     const bool wasEnabled = m_eqDsp.isEnabled();
 
@@ -3180,7 +3183,7 @@ void AudioPlayer::updateEqualizer(bool enabled,
 
     // При уже включённом эквалайзере меняем только целевые коэффициенты — плавное сглаживание
     // внутри AudioEqualizerDsp перестроит фильтры без сброса буферов и без щелчков.
-    m_eqDsp.configure(enabled, preampDb, gainVec, bassDb, trebleDb, balance);
+    m_eqDsp.configure(enabled, preampDb, gainVec, bassDb, trebleDb, balance, mono);
 
     if (enabled != wasEnabled) {
         if (m_player && !m_isDsdTrack) {
@@ -3511,8 +3514,90 @@ void AudioPlayer::pumpDsdAudio()
         return;
     }
 
+    QAudioDevice dev;
+    {
+        QMutexLocker devLock(&m_eqDeviceMutex);
+        dev = m_eqConfiguredDevice;
+    }
+    if (dev.isNull()) {
+        dev = QMediaDevices::defaultAudioOutput();
+    }
+
+    const bool canTryDop = m_wasapiExclusive.load(std::memory_order_acquire)
+                        && !m_eqDsp.isEnabled()
+                        && m_dsdDecoder.dopSampleRate() > 0;
+    const int channels = m_dsdDecoder.metadata().channels;
+
+    // 1. Нативный DSD-over-PCM (DoP v1.1) через WASAPI Exclusive при отключённом эквалайзере
+    if (canTryDop && !m_dsdDopAttempted) {
+        m_dsdDopAttempted = true;
+        const int dopRate = m_dsdDecoder.dopSampleRate();
+        const int bufMs = m_wasapiBufferMs.load(std::memory_order_acquire);
+        const QString formatLabel = m_dsdDecoder.metadata().formatLabel;
+        if (m_eqWorkerObj) {
+            bool opened = false;
+            QMetaObject::invokeMethod(m_eqWorkerObj, [this, dev, dopRate, channels, bufMs, &opened]() {
+                QString errText;
+                opened = m_wasapiEngine && m_wasapiEngine->open(dev, dopRate, channels, bufMs, &errText, true);
+                if (opened) {
+                    m_wasapiEngineDevice = dev;
+                    m_wasapiEngineFormat = QAudioFormat{};
+                }
+            }, Qt::BlockingQueuedConnection);
+            if (opened) {
+                m_dsdDopActive = true;
+                setActiveOutputModeText(QStringLiteral("WASAPI Exclusive • DoP %1 (%2 кГц)")
+                                            .arg(formatLabel)
+                                            .arg(dopRate / 1000.0, 0, 'f', 1));
+            }
+        }
+    } else if (!canTryDop && m_dsdDopActive) {
+        // Если пользователь включил эквалайзер или отключил WASAPI Exclusive на лету — переключаемся в PCM
+        m_dsdDopActive = false;
+        m_dsdDopAttempted = false;
+        resetEqualizerBuffers();
+    }
+
+    if (m_dsdDopActive) {
+        constexpr int kDopFrames = 2048;
+        std::vector<int32_t> dopWords(static_cast<size_t>(kDopFrames) * channels);
+        const int framesRead = m_dsdDecoder.readDopFrames(dopWords.data(), kDopFrames);
+        if (framesRead < 0) {
+            m_dsdPlaying = false;
+            if (m_dsdPumpTimer) m_dsdPumpTimer->stop();
+            handlePlaybackFailure(m_currentFilePath, tr("Ошибка декодирования DSD DoP"));
+            return;
+        }
+        if (framesRead == 0) {
+            m_dsdPlaying = false;
+            if (m_dsdPumpTimer) m_dsdPumpTimer->stop();
+            flushCurrentPlaySession(false);
+            emit trackFinished();
+            emit isPlayingChanged();
+            if (!m_playbackQueue.isEmpty()) {
+                m_playbackQueue.playNext(true);
+            }
+            return;
+        }
+        dopWords.resize(static_cast<size_t>(framesRead) * channels);
+        const quint64 gen = m_dspGeneration.load(std::memory_order_acquire);
+        if (m_eqWorkerObj) {
+            QMetaObject::invokeMethod(m_eqWorkerObj, [this, dopWords = std::move(dopWords), framesRead, gen]() {
+                if (m_workerDspGeneration != gen || !m_eqPlayingFlag.load(std::memory_order_acquire)) {
+                    return;
+                }
+                if (m_wasapiEngine && m_wasapiEngine->isOpen() && m_wasapiEngine->isRawPassThrough()) {
+                    m_wasapiEngine->writeRaw24In32Frames(dopWords.data(), framesRead);
+                }
+            }, Qt::QueuedConnection);
+        }
+        const qint64 posMs = m_dsdDecoder.positionMs();
+        m_lastReportedPos = posMs;
+        emit positionChanged(posMs);
+        return;
+    }
+
     const QAudioFormat fmt = m_dsdDecoder.outputPcmFormat();
-    const int channels = fmt.channelCount();
     constexpr int kChunkFrames = 2048;
 
     QByteArray pcmRaw;
@@ -3546,15 +3631,6 @@ void AudioPlayer::pumpDsdAudio()
         if (m_eqDsp.processAudioBuffer(buf, dspOut) && !dspOut.isEmpty()) {
             outPcm = std::move(dspOut);
         }
-    }
-
-    QAudioDevice dev;
-    {
-        QMutexLocker devLock(&m_eqDeviceMutex);
-        dev = m_eqConfiguredDevice;
-    }
-    if (dev.isNull()) {
-        dev = QMediaDevices::defaultAudioOutput();
     }
 
     const quint64 gen = m_dspGeneration.load(std::memory_order_acquire);

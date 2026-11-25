@@ -180,15 +180,39 @@ private slots:
         mgr.setBass(3.5);
         mgr.setTreble(-2.0);
         mgr.setBalance(-0.25);
+        mgr.setMono(true);
         QCOMPARE(mgr.bass(), 3.5);
         QCOMPARE(mgr.treble(), -2.0);
         QCOMPARE(mgr.balance(), -0.25);
+        QCOMPARE(mgr.isMono(), true);
+
+        // Проверка моно-суммирования в DSP: левый и правый каналы становятся идентичными
+        AudioEqualizerDsp monoDsp;
+        std::vector<double> zeroGains(AudioEqualizerDsp::kNumBands, 0.0);
+        monoDsp.configure(true, 0.0, zeroGains, 0.0, 0.0, 0.0, true);
+        QAudioFormat fmt;
+        fmt.setSampleRate(48000);
+        fmt.setChannelCount(2);
+        fmt.setSampleFormat(QAudioFormat::Float);
+        QByteArray stereoRaw(4 * 2 * static_cast<int>(sizeof(float)), '\0');
+        float *sPtr = reinterpret_cast<float *>(stereoRaw.data());
+        sPtr[0] = 0.6f; sPtr[1] = -0.2f; // L=0.6, R=-0.2 -> Mono=0.2
+        sPtr[2] = 0.4f; sPtr[3] = 0.0f;  // L=0.4, R=0.0  -> Mono=0.2
+        QAudioBuffer stereoBuf(stereoRaw, fmt);
+        QByteArray monoOut;
+        QVERIFY(monoDsp.processAudioBuffer(stereoBuf, monoOut));
+        const float *mPtr = reinterpret_cast<const float *>(monoOut.constData());
+        QVERIFY(std::abs(mPtr[0] - 0.2f) < 1e-4f);
+        QVERIFY(std::abs(mPtr[1] - 0.2f) < 1e-4f);
+        QVERIFY(std::abs(mPtr[2] - 0.2f) < 1e-4f);
+        QVERIFY(std::abs(mPtr[3] - 0.2f) < 1e-4f);
 
         mgr.resetToFlat();
         QCOMPARE(mgr.preamp(), 0.0);
         QCOMPARE(mgr.bass(), 0.0);
         QCOMPARE(mgr.treble(), 0.0);
         QCOMPARE(mgr.balance(), 0.0);
+        QCOMPARE(mgr.isMono(), false);
         for (const QVariant &v : mgr.gainsList()) {
             QCOMPARE(v.toDouble(), 0.0);
         }

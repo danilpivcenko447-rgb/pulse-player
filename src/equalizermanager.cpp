@@ -236,6 +236,7 @@ void EqualizerManager::resetToFlat()
     m_bass = 0.0;
     m_treble = 0.0;
     m_balance = 0.0;
+    m_mono = false;
     scheduleSaveSettings();
     emit presetChanged();
     emit bandGainsChanged();
@@ -243,8 +244,24 @@ void EqualizerManager::resetToFlat()
     emit bassChanged();
     emit trebleChanged();
     emit balanceChanged();
+    emit monoChanged();
     emit preampFactorChanged(effectivePreampFactor());
     emitEqChanged();
+}
+
+bool EqualizerManager::isMono() const
+{
+    return m_mono;
+}
+
+void EqualizerManager::setMono(bool mono)
+{
+    if (m_mono != mono) {
+        m_mono = mono;
+        scheduleSaveSettings();
+        emit monoChanged();
+        emitEqChanged();
+    }
 }
 
 double EqualizerManager::effectivePreampFactor() const
@@ -257,7 +274,7 @@ double EqualizerManager::effectivePreampFactor() const
 
 void EqualizerManager::emitEqChanged()
 {
-    emit eqChanged(m_enabled, m_preamp, gainsList(), m_bass, m_treble, m_balance);
+    emit eqChanged(m_enabled, m_preamp, gainsList(), m_bass, m_treble, m_balance, m_mono);
 }
 
 void EqualizerManager::scheduleSaveSettings()
@@ -270,6 +287,7 @@ void EqualizerManager::loadSettings()
     QSettings settings;
     settings.beginGroup(QStringLiteral("Equalizer"));
     m_enabled = settings.value(QStringLiteral("enabled"), false).toBool();
+    m_mono = settings.value(QStringLiteral("mono"), false).toBool();
     m_currentPreset = settings.value(QStringLiteral("preset"), QStringLiteral("Обычный (Flat)")).toString();
     m_preamp = std::clamp(settings.value(QStringLiteral("preamp"), 0.0).toDouble(), -6.0, 6.0);
     m_bass = std::clamp(settings.value(QStringLiteral("bass"), 0.0).toDouble(), -12.0, 12.0);
@@ -303,6 +321,7 @@ void EqualizerManager::saveSettings()
     QSettings settings;
     settings.beginGroup(QStringLiteral("Equalizer"));
     settings.setValue(QStringLiteral("enabled"), m_enabled);
+    settings.setValue(QStringLiteral("mono"), m_mono);
     settings.setValue(QStringLiteral("preset"), m_currentPreset);
     settings.setValue(QStringLiteral("preamp"), m_preamp);
     settings.setValue(QStringLiteral("bass"), m_bass);

@@ -116,14 +116,26 @@ double AudioEqualizerDsp::balance() const
     return m_balance;
 }
 
+void AudioEqualizerDsp::setMono(bool mono)
+{
+    m_mono.store(mono, std::memory_order_release);
+}
+
+bool AudioEqualizerDsp::isMono() const
+{
+    return m_mono.load(std::memory_order_acquire);
+}
+
 void AudioEqualizerDsp::configure(bool enabled,
                                   double preampDb,
                                   const std::vector<double> &gains,
                                   double bassDb,
                                   double trebleDb,
-                                  double balance)
+                                  double balance,
+                                  bool mono)
 {
     m_enabled.store(enabled, std::memory_order_release);
+    m_mono.store(mono, std::memory_order_release);
     QMutexLocker locker(&m_mutex);
     m_preampDb = std::clamp(preampDb, -12.0, 12.0);
     m_targetPreampLinear = std::pow(10.0, m_preampDb / 20.0);
@@ -263,6 +275,7 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
     };
 
     std::array<float, kMaxInlineChannels> frameBuf{};
+    const bool monoDownmix = m_mono.load(std::memory_order_acquire) && channels >= 2;
 
     int f = 0;
     while (f < frameCount) {
@@ -280,7 +293,6 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
             const float rightGain = static_cast<float>(m_currentRightGain);
 
             const int baseIdx = f * channels;
-            float framePeak = 0.0f;
 
             for (int c = 0; c < channels; ++c) {
                 const int ch = std::min(c, 1);
@@ -291,15 +303,23 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
                 }
                 s = m_bassFilter.process(s, ch);
                 s = m_trebleFilter.process(s, ch);
-
-                if (c == 0) {
-                    s *= leftGain;
-                } else if (c == 1) {
-                    s *= rightGain;
-                }
-
                 frameBuf[c] = s;
-                const float absS = std::abs(s);
+            }
+
+            if (monoDownmix) {
+                const float monoSample = 0.5f * (frameBuf[0] + frameBuf[1]);
+                frameBuf[0] = monoSample;
+                frameBuf[1] = monoSample;
+            }
+
+            frameBuf[0] *= leftGain;
+            if (channels > 1) {
+                frameBuf[1] *= rightGain;
+            }
+
+            float framePeak = 0.0f;
+            for (int c = 0; c < channels; ++c) {
+                const float absS = std::abs(frameBuf[c]);
                 if (absS > framePeak) {
                     framePeak = absS;
                 }

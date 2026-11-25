@@ -37,9 +37,11 @@ public:
               int sampleRate,
               int channels,
               int bufferSizeMs,
-              QString *errorOut = nullptr);
+              QString *errorOut = nullptr,
+              bool raw24BitPassThrough = false);
     void close();
     bool isOpen() const { return m_isOpen.load(std::memory_order_acquire); }
+    bool isRawPassThrough() const { return m_rawPassThrough.load(std::memory_order_acquire); }
 
     void setPaused(bool paused);
     bool isPaused() const { return m_isPaused.load(std::memory_order_acquire); }
@@ -50,6 +52,8 @@ public:
     // Потокобезопасная запись интерливированных Float32 фреймов [-1.0..1.0].
     // Возвращает число принятых фреймов (не блокирует надолго).
     int writeFloatFrames(const float *interleavedSamples, int frameCount);
+    // Прямая bit-exact запись 24-bit слов (выровненных в старшие 24 бита int32: << 8), напр. для DoP
+    int writeRaw24In32Frames(const int32_t *interleaved24In32Samples, int frameCount);
     int freeFrames() const;
     int bufferedFrames() const;
     int capacityFrames() const { return m_ringCapacityFrames; }
@@ -72,6 +76,7 @@ private:
     void renderLoop(void *deviceHandleVoid, int bufferMs, bool *initOk, QString *initError);
 
     std::atomic<bool> m_isOpen{false};
+    std::atomic<bool> m_rawPassThrough{false};
     std::atomic<bool> m_stopRequested{false};
     std::atomic<bool> m_isPaused{false};
     std::atomic<float> m_volume{1.0f};
@@ -81,9 +86,10 @@ private:
     HardwareSampleType m_hwType{HardwareSampleType::Unknown};
     QString m_negotiatedFormatText;
 
-    // Кольцевой буфер Float32 интерливированных семплов (защищён лёгким мьютексом)
+    // Кольцевой буфер Float32 или Raw 24-in-32 семплов (защищён лёгким мьютексом)
     mutable QMutex m_ringMutex;
     std::vector<float> m_ring;
+    std::vector<int32_t> m_rawRing;
     int m_ringCapacityFrames{0};
     int m_ringReadPos{0};
     int m_ringWritePos{0};

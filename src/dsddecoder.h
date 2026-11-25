@@ -61,6 +61,13 @@ public:
     // Возвращает количество записанных PCM-фреймов, 0 в конце файла, -1 при ошибке
     int readPcmFrames(float *interleavedOut, int maxFrames);
 
+    // Частота PCM-контейнера для DSD-over-PCM (DoP v1.1): dsdSampleRate / 16 (176400 для DSD64)
+    int dopSampleRate() const { return m_info.dsdSampleRate > 0 ? (m_info.dsdSampleRate / 16) : 0; }
+
+    // Упаковка сырых 1-битных DSD-потоков в 24-bit DoP (выровненные в старшие 24 бита int32: << 8)
+    // с чередующимися маркерами 0x05 / 0xFA в старшем байте [31:24] (MSB-aligned 24-in-32).
+    int readDopFrames(int32_t *interleaved24In32Out, int maxFrames);
+
 private:
     enum class ContainerType {
         None,
@@ -111,4 +118,5 @@ private:
     std::vector<std::array<uint8_t, kRingSize>> m_ring;
     int m_ringHead{0};
     std::array<std::array<float, 256>, kFirBytes> m_lut{};
+    bool m_dopMarkerPhase{false}; // Чередование маркеров DoP: false -> 0x05, true -> 0xFA
 };

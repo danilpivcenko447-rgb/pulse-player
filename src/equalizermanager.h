@@ -24,6 +24,7 @@ class EqualizerManager : public QObject
     Q_PROPERTY(double bass READ bass WRITE setBass NOTIFY bassChanged)
     Q_PROPERTY(double treble READ treble WRITE setTreble NOTIFY trebleChanged)
     Q_PROPERTY(double balance READ balance WRITE setBalance NOTIFY balanceChanged)
+    Q_PROPERTY(bool mono READ isMono WRITE setMono NOTIFY monoChanged)
     // Метаданные 10 полос (freq, label) постоянны — делегаты Repeater в QML не пересоздаются при drag
     Q_PROPERTY(QVariantList bands READ bands CONSTANT)
     // Живые значения усиления 10 полос (дБ) для привязки слайдеров без пересоздания UI
@@ -52,6 +53,9 @@ public:
     double balance() const;
     void setBalance(double balance);
 
+    bool isMono() const;
+    void setMono(bool mono);
+
     QVariantList bands() const;
     Q_INVOKABLE void setBandGain(int index, double gainDb);
 
@@ -72,6 +76,7 @@ signals:
     void bassChanged();
     void trebleChanged();
     void balanceChanged();
+    void monoChanged();
     void bandGainsChanged();
     void preampFactorChanged(double factor);
     void eqChanged(bool enabled,
@@ -79,7 +84,8 @@ signals:
                    const QVariantList &gains,
                    double bassDb,
                    double trebleDb,
-                   double balance);
+                   double balance,
+                   bool mono);
 
 private:
     void loadSettings();
@@ -89,6 +95,7 @@ private:
     static QList<double> presetGainsForName(const QString &presetName);
 
     bool m_enabled{false};
+    bool m_mono{false};
     QString m_currentPreset{QStringLiteral("Обычный (Flat)")};
     double m_preamp{0.0};  // дБ (-6.0 .. +6.0)
     double m_bass{0.0};    // дБ (-12.0 .. +12.0)
