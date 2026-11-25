@@ -463,6 +463,7 @@ private:
     bool m_isRestoringSession{false};
     qint64 m_pendingRestorePosition{0};
     bool m_pendingAutoPlay{false};
+    bool m_pendingAutoPlayStart{false};
     bool m_wasPlayingBeforeQuit{false};
     bool m_isFadingToPause{false};
     int m_consecutivePlaybackFailures{0};

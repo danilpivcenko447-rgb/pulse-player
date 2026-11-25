@@ -54,6 +54,7 @@ add_player_test(test_database
     test_database.cpp
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/dsddecoder.cpp
 )
 
 # 2. Тесты текстов песен и .lrc

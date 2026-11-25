@@ -158,7 +158,12 @@ void ScannerWorker::scanDirectoryRecursive(const QString &dirPath, QStringList &
             return;
         }
         it.next();
-        foundFiles.append(QDir::fromNativeSeparators(it.filePath()));
+        const QString normalized = QDir::fromNativeSeparators(it.filePath());
+        // Исключаем внутреннюю папку кэша/загрузок Spotify, чтобы эти треки не смешивались с локальной библиотекой
+        if (normalized.contains(QLatin1String("/Pulse/Spotify/"), Qt::CaseInsensitive)) {
+            continue;
+        }
+        foundFiles.append(normalized);
     }
 }
 

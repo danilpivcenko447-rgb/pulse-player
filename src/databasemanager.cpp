@@ -59,6 +59,28 @@ bool DatabaseManager::init(const QString &customDbPath)
 
     // Автоматическая консолидация и валидация библиотеки при старте
     consolidateLibrary();
+
+    // Очищаем случайно просканированные ранее файлы из кэша Spotify (Music/Pulse/Spotify)
+    {
+        QSqlDatabase db = getDatabase();
+        if (db.isValid() && db.isOpen()) {
+            QSqlQuery q(db);
+            q.exec(QStringLiteral(
+                "DELETE FROM playlist_tracks WHERE track_id IN "
+                "(SELECT id FROM tracks WHERE LOWER(REPLACE(file_path, '\\\\', '/')) LIKE '%/pulse/spotify/%');"));
+            q.exec(QStringLiteral(
+                "DELETE FROM plays WHERE track_id IN "
+                "(SELECT id FROM tracks WHERE LOWER(REPLACE(file_path, '\\\\', '/')) LIKE '%/pulse/spotify/%');"));
+            q.exec(QStringLiteral(
+                "DELETE FROM tracks WHERE LOWER(REPLACE(file_path, '\\\\', '/')) LIKE '%/pulse/spotify/%';"));
+            if (q.numRowsAffected() > 0) {
+                q.exec(QStringLiteral("DELETE FROM albums WHERE id NOT IN (SELECT DISTINCT album_id FROM tracks WHERE album_id IS NOT NULL);"));
+                q.exec(QStringLiteral(
+                    "DELETE FROM artists WHERE id NOT IN (SELECT DISTINCT artist_id FROM tracks WHERE artist_id IS NOT NULL) "
+                    "AND id NOT IN (SELECT DISTINCT artist_id FROM albums WHERE artist_id IS NOT NULL);"));
+            }
+        }
+    }
     return true;
 }
 
