@@ -13,6 +13,7 @@
 #include <QAudioDevice>
 #include <QFileInfo>
 #include <QFile>
+#include <QSaveFile>
 #include <QDir>
 #include <QRegularExpression>
 #include <QRandomGenerator>
@@ -280,6 +281,31 @@ AudioPlayer::AudioPlayer(QObject *parent)
             }
         }
     });
+
+    // Автосохранение сессии с задержкой 1.2 с (переживает «Завершение задачи» / краш)
+    m_saveSessionTimer = new QTimer(this);
+    m_saveSessionTimer->setSingleShot(true);
+    m_saveSessionTimer->setInterval(1200);
+    connect(m_saveSessionTimer, &QTimer::timeout, this, &AudioPlayer::saveSession);
+
+    auto scheduleSaveSession = [this]() {
+        if (!m_isRestoringSession && m_saveSessionTimer) {
+            m_saveSessionTimer->start();
+        }
+    };
+
+    // Периодическое обновление позиции каждые 15 с во время игры
+    auto *periodicSaveTimer = new QTimer(this);
+    periodicSaveTimer->setInterval(15000);
+    connect(periodicSaveTimer, &QTimer::timeout, this, [this]() {
+        if (!m_isRestoringSession && isPlaying()) {
+            saveSession();
+        }
+    });
+    periodicSaveTimer->start();
+
+    connect(this, &AudioPlayer::currentFilePathChanged, this, scheduleSaveSession);
+    connect(this, &AudioPlayer::isPlayingChanged, this, scheduleSaveSession);
 
     // Сохранение сессии при нормальном завершении приложения
     if (qApp) {
@@ -821,10 +847,10 @@ void AudioPlayer::saveSession()
     }
     rootObj[QStringLiteral("tracks")] = tracksArr;
 
-    QFile file(sessionFilePath);
+    QSaveFile file(sessionFilePath);
     if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         file.write(QJsonDocument(rootObj).toJson(QJsonDocument::Compact));
-        file.close();
+        file.commit();
     }
 
     // Дублируем базовые настройки в QSettings
@@ -835,6 +861,7 @@ void AudioPlayer::saveSession()
     settings.setValue(QStringLiteral("session/shuffle"), m_playbackQueue.isShuffle());
     settings.setValue(QStringLiteral("session/repeatMode"), static_cast<int>(m_playbackQueue.repeatMode()));
     settings.setValue(QStringLiteral("session/queueIndex"), m_playbackQueue.currentIndex());
+    settings.sync();
 }
 
 void AudioPlayer::restoreSession()
