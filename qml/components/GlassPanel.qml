@@ -8,6 +8,7 @@
 //   }
 import QtQuick
 import QtQuick.Effects
+import MusicPlayer
 
 Item {
     id: root
@@ -16,13 +17,13 @@ Item {
     required property Item backdrop
 
     property real cornerRadius: height / 2
-    property real blurAmount: 1.0                        // 0..1 (множитель blurMax)
-    property int  blurMax: 48
-    property real saturationBoost: 0.5                   // стекло делает цвета насыщеннее
-    property real brightnessBoost: 0.06
-    property color tint: Qt.rgba(1, 1, 1, 0.10)           // белая вуаль
-    property color edgeColor: Qt.rgba(1, 1, 1, 0.28)      // тонкая обводка
-    property color highlightColor: Qt.rgba(1, 1, 1, 0.30) // блик сверху
+    property real blurAmount: Theme.glassBlurAmount        // 0..1 (множитель blurMax)
+    property int  blurMax: Theme.glassBlur
+    property real saturationBoost: Theme.glassSaturation   // стекло делает цвета насыщеннее
+    property real brightnessBoost: Theme.glassBrightness
+    property color tint: Theme.glassTint                   // вуаль стекла
+    property color edgeColor: Theme.glassEdge              // тонкая обводка
+    property color highlightColor: Theme.glassHighlight    // блик сверху
 
     default property alias content: contentItem.data
 

@@ -3741,28 +3741,15 @@ ApplicationWindow {
             }
         }
     }
-
-    // Мягкое рассеянное свечение палитры обложки в нижней зоне дока для эффекта преломления стекла GlassPanel
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: -65
-        width: Math.min(parent.width * 0.80, 760)
-        height: 200
-        radius: height / 2
-        visible: player.hasTrack && !root.isMiniPlayer
-        color: Theme.alpha(Theme.primary, 0.14)
-        z: 10
-        layer.enabled: Theme.ambientMotion
-        layer.effect: MultiEffect {
-            blurEnabled: true
-            blurMax: 80
-            blur: 1.0
-        }
-    }
 }
 
-    // ================== ПЛАВАЮЩИЙ МИНИ-ПЛЕЕР LIQUID GLASS (APPLE STYLE) ==================
+    Binding {
+        target: Theme
+        property: "hasActiveTrack"
+        value: player.hasTrack
+    }
+
+    // ================== ПЛАВАЮЩИЙ МИНИ-ПЛЕЕР LIQUID GLASS (ЕДИНЫЕ ТОКЕНЫ Theme) ==================
     GlassPanel {
         id: floatingMiniPlayer
         backdrop: pageContent
@@ -3775,14 +3762,6 @@ ApplicationWindow {
         visible: !root.isMiniPlayer && (!root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress < 0.99))
         opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.0) ? Math.max(0.0, 1.0 - nowPlayingOverlay.transitionProgress * 3.0) : 1.0
         z: 25
-
-        blurMax: 48
-        blurAmount: 1.0
-        saturationBoost: 0.60
-        brightnessBoost: 0.0
-        tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.10) : Qt.rgba(1, 1, 1, 0.10)
-        edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
-        highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
         function getCoverGlobalRect(targetItem) {
             if (!targetItem || !miniCoverContainer) return Qt.rect(x + 10, y + 10, 44, 44);
@@ -4049,26 +4028,18 @@ ApplicationWindow {
         opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.0) ? Math.max(0.0, 1.0 - nowPlayingOverlay.transitionProgress * 3.0) : 1.0
         z: 25
 
-        // ТАБ-БАР (Liquid Glass пилюля)
-        GlassPanel {
+        // ТАБ-БАР (ОБЩИЙ КОМПОНЕНТ GlassTabBar С ЕДИНЫМИ ТОКЕНАМИ СТЕКЛА)
+        GlassTabBar {
             id: floatingTabBar
             backdrop: pageContent
             anchors.left: parent.left
             anchors.right: floatingSearchButton.left
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            height: 56
-            cornerRadius: height / 2
+            maxCapsuleWidth: 76
+            labelPixelSize: 10
 
-            blurMax: 48
-            blurAmount: 1.0
-            saturationBoost: 0.60
-            brightnessBoost: 0.0
-            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.10) : Qt.rgba(1, 1, 1, 0.10)
-            edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
-            highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
-
-            readonly property int activeTab: {
+            activeIndex: {
                 switch (root.currentSection) {
                     case 9: return 0;  // Главная
                     case 0: return 1;  // Треки
@@ -4084,129 +4055,22 @@ ApplicationWindow {
                 }
             }
 
-            // Полупрозрачная акцентная капсула под активной вкладкой (жидкое стекло в тон обложки)
-            Rectangle {
-                id: activeTabCapsule
-                y: 7
-                height: 42
-                radius: height / 2
-                color: player.hasTrack ? Theme.alpha(Theme.primary, 0.26) : Qt.rgba(1, 1, 1, 0.18)
-                border.color: player.hasTrack ? Theme.alpha(Theme.primary, 0.52) : Qt.rgba(1, 1, 1, 0.32)
-                border.width: 1
-                width: {
-                    var count = tabRepeater.count > 0 ? tabRepeater.count : 10;
-                    var availW = floatingTabBar.width - 32;
-                    var tabW = availW / count;
-                    return Math.min(Math.round(tabW - 6), 76);
-                }
-                visible: floatingTabBar.activeTab >= 0
+            model: [
+                { name: qsTr("Главная"), icon: "home", section: 9 },
+                { name: qsTr("Треки"), icon: "library_music", section: 0 },
+                { name: qsTr("Альбомы"), icon: "album", section: 1 },
+                { name: qsTr("Артисты"), icon: "person", section: 2 },
+                { name: qsTr("Любимые"), icon: "favorite", section: 8 },
+                { name: qsTr("Плейлисты"), icon: "queue_music", section: 10 },
+                { name: qsTr("Плейлист дня"), icon: "auto_awesome", section: 7 },
+                { name: qsTr("Статистика"), icon: "bar_chart", section: 5 },
+                { name: qsTr("Spotify"), icon: "spotify", section: 11, accentColor: Theme.spotifyGreen },
+                { name: qsTr("Настройки"), icon: "tune", section: 6 }
+            ]
 
-                x: {
-                    if (floatingTabBar.activeTab < 0) return -100;
-                    var count = tabRepeater.count > 0 ? tabRepeater.count : 10;
-                    var availW = floatingTabBar.width - 32;
-                    var tabW = availW / count;
-                    return Math.round(16 + floatingTabBar.activeTab * tabW + (tabW - width) / 2);
-                }
-
-                Behavior on x {
-                    NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic }
-                }
-            }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                spacing: 0
-
-                Repeater {
-                    id: tabRepeater
-                    model: [
-                        { name: qsTr("Главная"), icon: "home", section: 9 },
-                        { name: qsTr("Треки"), icon: "library_music", section: 0 },
-                        { name: qsTr("Альбомы"), icon: "album", section: 1 },
-                        { name: qsTr("Артисты"), icon: "person", section: 2 },
-                        { name: qsTr("Любимые"), icon: "favorite", section: 8 },
-                        { name: qsTr("Плейлисты"), icon: "queue_music", section: 10 },
-                        { name: qsTr("Плейлист дня"), icon: "auto_awesome", section: 7 },
-                        { name: qsTr("Статистика"), icon: "bar_chart", section: 5 },
-                        { name: qsTr("Spotify"), icon: "spotify", section: 11, isSpotify: true },
-                        { name: qsTr("Настройки"), icon: "tune", section: 6 }
-                    ]
-
-                    delegate: Item {
-                        id: tabItem
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Layout.fillHeight: true
-                        clip: true
-                        Accessible.role: Accessible.Button
-                        Accessible.name: modelData.name
-                        Accessible.onPressAction: activateTab()
-
-                        readonly property bool isActive: floatingTabBar.activeTab === index
-                        readonly property bool isHovered: tabMouse.containsMouse
-
-                        function activateTab() {
-                            root.goToSection(modelData.section);
-                        }
-
-                        MouseArea {
-                            id: tabMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            Accessible.role: Accessible.Button
-                            Accessible.name: modelData.name
-                            Accessible.onPressAction: tabItem.activateTab()
-                            onClicked: tabItem.activateTab()
-                        }
-
-                        ColumnLayout {
-                            anchors.centerIn: parent
-                            spacing: 2
-                            width: Math.min(parent.width - 2, 74)
-
-                            Icon {
-                                Layout.alignment: Qt.AlignHCenter
-                                name: modelData.icon
-                                size: 19
-                                color: {
-                                    if (tabItem.isActive) {
-                                        return modelData.isSpotify ? Theme.spotifyGreen : "#FFFFFF";
-                                    }
-                                    if (tabItem.isHovered) {
-                                        return "#FFFFFF";
-                                    }
-                                    return Qt.rgba(1, 1, 1, 0.65);
-                                }
-                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                            }
-
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignHCenter
-                                text: modelData.name
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 10
-                                font.bold: tabItem.isActive
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
-                                color: {
-                                    if (tabItem.isActive) {
-                                        return modelData.isSpotify ? Theme.spotifyGreen : "#FFFFFF";
-                                    }
-                                    if (tabItem.isHovered) {
-                                        return "#FFFFFF";
-                                    }
-                                    return Qt.rgba(1, 1, 1, 0.65);
-                                }
-                                Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                            }
-                        }
-                    }
+            onTabClicked: (index, tabData) => {
+                if (tabData && tabData.section !== undefined) {
+                    root.goToSection(tabData.section);
                 }
             }
         }
@@ -4219,15 +4083,7 @@ ApplicationWindow {
             anchors.verticalCenter: parent.verticalCenter
             width: 56
             height: 56
-            cornerRadius: 28
-
-            blurMax: 48
-            blurAmount: 1.0
-            saturationBoost: 0.60
-            brightnessBoost: 0.0
-            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.10) : Qt.rgba(1, 1, 1, 0.10)
-            edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
-            highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
+            cornerRadius: height / 2
 
             MouseArea {
                 id: searchMouse

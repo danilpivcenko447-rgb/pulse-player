@@ -128,4 +128,16 @@ QtObject {
     readonly property color buttonFilledPressed: Qt.rgba(215/255, 215/255, 220/255, 1.0)
     readonly property color buttonFilledText: Qt.color("#111114")
     readonly property color spotifyGreen: Qt.color("#1DB954")
+
+    // ================== ЕДИНЫЕ ПАРАМЕТРЫ ЖИДКОГО СТЕКЛА (ЭТАЛОН LIQUID GLASS) ==================
+    property bool hasActiveTrack: false
+    readonly property int glassBlur: 48
+    readonly property real glassBlurAmount: 1.0
+    readonly property real glassSaturation: 0.60
+    readonly property real glassBrightness: -0.04
+    readonly property color glassTint: hasActiveTrack ? alpha(primary, 0.08) : Qt.rgba(1, 1, 1, 0.06)
+    readonly property color glassEdge: hasActiveTrack ? alpha(primary, 0.34) : Qt.rgba(1, 1, 1, 0.24)
+    readonly property color glassHighlight: hasActiveTrack ? alpha(primary, 0.22) : Qt.rgba(1, 1, 1, 0.20)
+    readonly property color glassCapsuleFill: hasActiveTrack ? alpha(primary, 0.22) : Qt.rgba(1, 1, 1, 0.16)
+    readonly property color glassCapsuleBorder: hasActiveTrack ? alpha(primary, 0.50) : Qt.rgba(1, 1, 1, 0.32)
 }

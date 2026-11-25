@@ -1759,28 +1759,18 @@ Item {
                 }
             }
 
-            // ПЛАВАЮЩИЙ ДОК НАВИГАЦИИ (LIQUID GLASS FLOATING DOCK — В 100% ЕДИНОМ СТИЛЕ С ГЛАВНЫМ ТАБ-БАРОМ)
-            GlassPanel {
+            // ПЛАВАЮЩИЙ ДОК НАВИГАЦИИ (ОБЩИЙ КОМПОНЕНТ GlassTabBar С ЕДИНЫМИ ТОКЕНАМИ СТЕКЛА)
+            GlassTabBar {
                 id: pillDockSurface
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredWidth: Math.min(root.width - 48, 420)
-                Layout.preferredHeight: 56
                 implicitWidth: Layout.preferredWidth
-                implicitHeight: 56
                 width: Layout.preferredWidth
-                height: 56
-                cornerRadius: height / 2
                 backdrop: npBackdrop
+                maxCapsuleWidth: 72
+                labelPixelSize: 11
 
-                blurMax: 48
-                blurAmount: 1.0
-                saturationBoost: 0.60
-                brightnessBoost: 0.04
-                tint: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
-                edgeColor: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
-                highlightColor: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
-
-                readonly property int activeDockIndex: {
+                activeIndex: {
                     if (root.queueOpen) return 2;
                     if (npOutputPicker.visible) return 3;
                     if (!root.showLyrics) return 1;
@@ -1788,163 +1778,69 @@ Item {
                     return 0; // Текст песни
                 }
 
-                // Полупрозрачная акцентная капсула под активным пунктом (принимает цвет текущего трека)
-                Rectangle {
-                    id: activeDockCapsule
-                    y: 7
-                    height: 42
-                    radius: height / 2
-                    color: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.26) : Qt.rgba(1, 1, 1, 0.18)
-                    border.color: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.52) : Qt.rgba(1, 1, 1, 0.32)
-                    border.width: 1
-                    width: {
-                        var availW = pillDockSurface.width - 32;
-                        var tabW = availW / 5;
-                        return Math.min(Math.round(tabW - 6), 72);
+                model: [
+                    {
+                        id: "lyrics",
+                        name: (root.lyricsManager && root.lyricsManager.isInstrumental) ? qsTr("Инструм.") : qsTr("Текст"),
+                        icon: (root.lyricsManager && root.lyricsManager.isInstrumental) ? "music_note" : "lyrics"
+                    },
+                    {
+                        id: "vinyl",
+                        name: qsTr("Винил"),
+                        icon: "album"
+                    },
+                    {
+                        id: "queue",
+                        name: qsTr("Очередь"),
+                        icon: "queue"
+                    },
+                    {
+                        id: "device",
+                        name: qsTr("Вывод"),
+                        icon: (root.player && root.player.currentAudioDeviceIcon) ? root.player.currentAudioDeviceIcon : "devices"
+                    },
+                    {
+                        id: "artist",
+                        name: qsTr("Артист"),
+                        icon: "person"
                     }
-                    visible: pillDockSurface.activeDockIndex >= 0
+                ]
 
-                    x: {
-                        if (pillDockSurface.activeDockIndex < 0) return -100;
-                        var availW = pillDockSurface.width - 32;
-                        var tabW = availW / 5;
-                        return Math.round(16 + pillDockSurface.activeDockIndex * tabW + (tabW - width) / 2);
-                    }
-
-                    Behavior on x {
-                        NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic }
-                    }
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
-                    spacing: 0
-
-                    Repeater {
-                        model: [
-                            {
-                                id: "lyrics",
-                                name: (root.lyricsManager && root.lyricsManager.isInstrumental) ? qsTr("Инструм.") : qsTr("Текст"),
-                                icon: (root.lyricsManager && root.lyricsManager.isInstrumental) ? "music_note" : "lyrics"
-                            },
-                            {
-                                id: "vinyl",
-                                name: qsTr("Винил"),
-                                icon: "album"
-                            },
-                            {
-                                id: "queue",
-                                name: qsTr("Очередь"),
-                                icon: "queue"
-                            },
-                            {
-                                id: "device",
-                                name: qsTr("Вывод"),
-                                icon: (root.player && root.player.currentAudioDeviceIcon) ? root.player.currentAudioDeviceIcon : "devices"
-                            },
-                            {
-                                id: "artist",
-                                name: qsTr("Артист"),
-                                icon: "person"
-                            }
-                        ]
-
-                        delegate: Item {
-                            id: tabItem
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            Layout.fillHeight: true
-                            clip: true
-
-                            readonly property bool isActive: pillDockSurface.activeDockIndex === index
-                            readonly property bool isHovered: tabMouse.containsMouse
-
-                            MouseArea {
-                                id: tabMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                Accessible.role: Accessible.Button
-                                Accessible.name: modelData.name
-                                onClicked: {
-                                    switch (index) {
-                                    case 0: // Текст песни
-                                        if (root.lyricsManager && root.lyricsManager.isInstrumental) {
-                                            root.showToast(qsTr("Инструментальный трек — композиция исполняется без слов"));
-                                            return;
-                                        }
-                                        if (!root.lyricsManager || !root.lyricsManager.hasLyrics) {
-                                            root.showToast(qsTr("Текст песни отсутствует — отображается винил"));
-                                            return;
-                                        }
-                                        root.showLyrics = true;
-                                        break;
-                                    case 1: // Винил
-                                        root.showLyrics = false;
-                                        break;
-                                    case 2: // Очередь
-                                        root.openQueueRequested();
-                                        break;
-                                    case 3: // Вывод
-                                        if (npOutputPicker.visible) {
-                                            npOutputPicker.close();
-                                        } else {
-                                            npOutputPicker.open();
-                                        }
-                                        break;
-                                    case 4: // Артист
-                                        if (root.player && root.player.hasTrack) {
-                                            var artistName = root.player.artist || "";
-                                            root.openArtistRequested(artistName);
-                                            root.showToast(artistName ? qsTr("Исполнитель: %1").arg(artistName) : qsTr("Неизвестный исполнитель"));
-                                        } else {
-                                            root.showToast(qsTr("Нет активного трека"));
-                                        }
-                                        break;
-                                    }
-                                }
-                            }
-
-                            ColumnLayout {
-                                anchors.centerIn: parent
-                                spacing: 2
-                                width: Math.min(parent.width - 4, 68)
-
-                                Icon {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    name: modelData.icon
-                                    size: 19
-                                    color: {
-                                        if (tabItem.isActive || tabItem.isHovered) {
-                                            return "#FFFFFF";
-                                        }
-                                        return Qt.rgba(1, 1, 1, 0.65);
-                                    }
-                                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                                }
-
-                                Text {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    Layout.fillWidth: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: modelData.name
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 11
-                                    font.bold: tabItem.isActive
-                                    elide: Text.ElideRight
-                                    maximumLineCount: 1
-                                    color: {
-                                        if (tabItem.isActive || tabItem.isHovered) {
-                                            return "#FFFFFF";
-                                        }
-                                        return Qt.rgba(1, 1, 1, 0.65);
-                                    }
-                                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                                }
-                            }
+                onTabClicked: (index, tabData) => {
+                    switch (index) {
+                    case 0: // Текст песни
+                        if (root.lyricsManager && root.lyricsManager.isInstrumental) {
+                            root.showToast(qsTr("Инструментальный трек — композиция исполняется без слов"));
+                            return;
                         }
+                        if (!root.lyricsManager || !root.lyricsManager.hasLyrics) {
+                            root.showToast(qsTr("Текст песни отсутствует — отображается винил"));
+                            return;
+                        }
+                        root.showLyrics = true;
+                        break;
+                    case 1: // Винил
+                        root.showLyrics = false;
+                        break;
+                    case 2: // Очередь
+                        root.openQueueRequested();
+                        break;
+                    case 3: // Вывод
+                        if (npOutputPicker.visible) {
+                            npOutputPicker.close();
+                        } else {
+                            npOutputPicker.open();
+                        }
+                        break;
+                    case 4: // Артист
+                        if (root.player && root.player.hasTrack) {
+                            var artistName = root.player.artist || "";
+                            root.openArtistRequested(artistName);
+                            root.showToast(artistName ? qsTr("Исполнитель: %1").arg(artistName) : qsTr("Неизвестный исполнитель"));
+                        } else {
+                            root.showToast(qsTr("Нет активного трека"));
+                        }
+                        break;
                     }
                 }
             }
