@@ -376,6 +376,13 @@ private:
     QMutex m_eqDeviceMutex;
     std::atomic<bool> m_eqFallbackBypass{false};
     std::atomic<bool> m_eqFirstBufferReceived{false};
+    std::atomic<qint64> m_eqLastBufferTimeMs{0};
+    QElapsedTimer m_eqLastSinkWriteTimer;
+    QTimer *m_playbackWatchdogTimer{nullptr};
+    qint64 m_watchdogLastPos{-1};
+    int m_watchdogStallCount{0};
+    int m_watchdogRecoveryCount{0};
+    void checkPlaybackWatchdog();
     std::atomic<bool> m_eqCrossfadingFlag{false};
     std::atomic<bool> m_eqPlayingFlag{false};
     std::atomic<float> m_currentDspFadeVolume{0.7f};

@@ -99,6 +99,11 @@ AudioPlayer::AudioPlayer(QObject *parent)
     m_dsdPumpTimer->setInterval(15);
     connect(m_dsdPumpTimer, &QTimer::timeout, this, &AudioPlayer::pumpDsdAudio);
 
+    // Сторожевой таймер зависаний аудиопотока / буферов DSP (автовосстановление без перемотки вручную)
+    m_playbackWatchdogTimer = new QTimer(this);
+    m_playbackWatchdogTimer->setInterval(1000);
+    connect(m_playbackWatchdogTimer, &QTimer::timeout, this, &AudioPlayer::checkPlaybackWatchdog);
+
     m_audioBufferOutput = new QAudioBufferOutput(this);
     // Подключаем захват буферов при активном EQ или WASAPI Exclusive
     m_player->setAudioBufferOutput(nullptr);
@@ -707,7 +712,10 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
     m_isDsdTrack = false;
     m_dsdDecoder.close();
 
-    // 3. Сбрасываем буферы DSP перед новым треком
+    // 3. Сбрасываем буферы DSP и счётчики сторожевого таймера перед новым треком
+    m_watchdogLastPos = -1;
+    m_watchdogStallCount = 0;
+    m_watchdogRecoveryCount = 0;
     resetEqualizerBuffers();
     m_eqFallbackBypass.store(false, std::memory_order_release);
 
@@ -2661,7 +2669,15 @@ void AudioPlayer::setupActivePlayerConnections()
                 m_lastReportedPos = m_player->position();
             }
             m_smoothPosTimer->start();
+            if (m_playbackWatchdogTimer && !m_playbackWatchdogTimer->isActive()) {
+                m_watchdogLastPos = -1;
+                m_watchdogStallCount = 0;
+                m_playbackWatchdogTimer->start();
+            }
         } else {
+            if (m_playbackWatchdogTimer && m_playbackWatchdogTimer->isActive()) {
+                m_playbackWatchdogTimer->stop();
+            }
             if (state == QMediaPlayer::PausedState) {
                 m_wasPlayingBeforeQuit = false;
             }
@@ -3177,6 +3193,61 @@ void AudioPlayer::updateEqualizer(bool enabled,
     updateEffectiveVolume();
 }
 
+void AudioPlayer::checkPlaybackWatchdog()
+{
+    if (m_isDsdTrack || !m_player || m_player->playbackState() != QMediaPlayer::PlayingState || m_isFadingToPause) {
+        m_watchdogStallCount = 0;
+        return;
+    }
+
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const qint64 curPos = m_player->position();
+
+    // 1. Контроль зависания потока PCM-буферов при активном DSP / WASAPI Exclusive
+    if (isDspOutputActive() && m_eqFirstBufferReceived.load(std::memory_order_acquire)) {
+        const qint64 lastBufMs = m_eqLastBufferTimeMs.load(std::memory_order_acquire);
+        if (lastBufMs > 0 && (nowMs - lastBufMs) > 1600) {
+            qWarning() << "AudioPlayer: DSP buffer stream stalled at" << curPos << "ms — auto-recovering";
+            if (m_watchdogRecoveryCount < 1) {
+                ++m_watchdogRecoveryCount;
+                m_eqLastBufferTimeMs.store(nowMs, std::memory_order_release);
+                resetEqualizerBuffers();
+                if (m_player->isSeekable()) {
+                    m_player->setPosition(curPos);
+                }
+            } else {
+                m_eqFallbackBypass.store(true, std::memory_order_release);
+                resetEqualizerBuffers();
+                updateEffectiveVolume();
+            }
+            return;
+        }
+    }
+
+    // 2. Контроль зависания самой позиции декодера QMediaPlayer (подвисший буфер / демуксер)
+    const auto st = m_player->mediaStatus();
+    if (st == QMediaPlayer::BufferingMedia || st == QMediaPlayer::LoadingMedia) {
+        m_watchdogStallCount = 0;
+        return;
+    }
+
+    if (m_watchdogLastPos >= 0 && curPos == m_watchdogLastPos) {
+        ++m_watchdogStallCount;
+        if (m_watchdogStallCount >= 3 && m_watchdogRecoveryCount < 2) {
+            qWarning() << "AudioPlayer: playback frozen at" << curPos << "ms — nudging decoder";
+            ++m_watchdogRecoveryCount;
+            m_watchdogStallCount = 0;
+            resetEqualizerBuffers();
+            if (m_player->isSeekable()) {
+                m_player->setPosition(curPos);
+            }
+        }
+    } else {
+        m_watchdogLastPos = curPos;
+        m_watchdogStallCount = 0;
+    }
+}
+
 void AudioPlayer::resetWorkerAudioSink()
 {
     // Вызывается строго в выделенном аудиопотоке m_eqWorkerThread
@@ -3198,12 +3269,14 @@ void AudioPlayer::resetWorkerAudioSink()
     m_eqSinkDevice = nullptr;
     m_eqAudioSinkFormat = QAudioFormat{};
     m_eqSinkDeviceId.clear();
+    m_eqLastSinkWriteTimer.invalidate();
 }
 
 void AudioPlayer::resetEqualizerBuffers()
 {
     // Инкремент поколения мгновенно отсеивает устаревшие буферы, ещё лежащие в очереди потока
     m_eqFirstBufferReceived.store(false, std::memory_order_release);
+    m_eqLastBufferTimeMs.store(0, std::memory_order_release);
     m_dspGeneration.fetch_add(1, std::memory_order_release);
     if (m_eqWorkerObj) {
         QMetaObject::invokeMethod(m_eqWorkerObj, [this]() {
@@ -3223,7 +3296,27 @@ void AudioPlayer::flushPendingEqAudio()
         return;
     }
 
-    if (m_eqAudioSink->state() == QAudio::StoppedState) {
+    const auto err = m_eqAudioSink->error();
+    if (err == QAudio::OpenError || err == QAudio::FatalError || err == QAudio::IOError) {
+        qWarning() << "AudioPlayer: QAudioSink error during flush, resetting sink:" << err;
+        const QAudioFormat fmt = m_eqAudioSinkFormat;
+        QByteArray pendingCopy = m_eqPendingPcmData;
+        resetWorkerAudioSink();
+        QAudioDevice dev;
+        {
+            QMutexLocker devLock(&m_eqDeviceMutex);
+            dev = m_eqConfiguredDevice;
+        }
+        if (dev.isNull()) dev = QMediaDevices::defaultAudioOutput();
+        if (fmt.isValid()) {
+            writeFloatBufferToWasapiOrSink(pendingCopy, fmt, dev);
+        }
+        return;
+    }
+
+    if (m_eqAudioSink->state() == QAudio::SuspendedState) {
+        m_eqAudioSink->resume();
+    } else if (m_eqAudioSink->state() == QAudio::StoppedState) {
         m_eqSinkDevice = m_eqAudioSink->start();
     }
     if (!m_eqSinkDevice) {
@@ -3239,7 +3332,24 @@ void AudioPlayer::flushPendingEqAudio()
         const qint64 written = m_eqSinkDevice->write(m_eqPendingPcmData.constData(), chunkSize);
         if (written > 0) {
             m_eqPendingPcmData.remove(0, static_cast<int>(written));
+            m_eqLastSinkWriteTimer.restart();
         }
+    } else if (m_eqLastSinkWriteTimer.isValid() && m_eqLastSinkWriteTimer.elapsed() > 600) {
+        // Если WASAPI-приёмник перестал принимать байты >600 мс — переоткрываем QAudioSink
+        qWarning() << "AudioPlayer: QAudioSink stalled (0 bytesFree for >600ms), recreating sink";
+        const QAudioFormat fmt = m_eqAudioSinkFormat;
+        QByteArray pendingCopy = m_eqPendingPcmData;
+        resetWorkerAudioSink();
+        QAudioDevice dev;
+        {
+            QMutexLocker devLock(&m_eqDeviceMutex);
+            dev = m_eqConfiguredDevice;
+        }
+        if (dev.isNull()) dev = QMediaDevices::defaultAudioOutput();
+        if (fmt.isValid()) {
+            writeFloatBufferToWasapiOrSink(pendingCopy, fmt, dev);
+        }
+        return;
     }
 
     if (m_eqFlushTimer) {
@@ -3334,13 +3444,14 @@ void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, con
         m_eqSinkDevice = nullptr;
 
         m_eqAudioSink = std::make_unique<QAudioSink>(dev, fmt);
-        // Буфер ~250 мс в отдельном потоке полностью устраняет прерывания и щелчки WASAPI
-        const qint64 targetBytes = fmt.bytesForDuration(250000);
+        // Буфер 500 мс в отдельном потоке исключает подтормаживания и подвисания WASAPI
+        const qint64 targetBytes = fmt.bytesForDuration(500000);
         if (targetBytes > 0) {
             m_eqAudioSink->setBufferSize(static_cast<qsizetype>(targetBytes));
         }
         m_eqAudioSink->setVolume(m_currentDspFadeVolume.load(std::memory_order_acquire));
         m_eqSinkDevice = m_eqAudioSink->start();
+        m_eqLastSinkWriteTimer.restart();
 
         if (!m_eqSinkDevice || m_eqAudioSink->error() == QAudio::OpenError || m_eqAudioSink->error() == QAudio::FatalError) {
             qWarning() << "AudioPlayer: failed to start QAudioSink for EQ DSP, bypassing:" << m_eqAudioSink->error();
@@ -3358,7 +3469,7 @@ void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, con
     }
 
     m_eqPendingPcmData.append(pcmBytes);
-    const qint64 maxPendingBytes = qMax<qint64>(fmt.bytesForDuration(1000000), 262144);
+    const qint64 maxPendingBytes = qMax<qint64>(fmt.bytesForDuration(2000000), 524288);
     if (m_eqPendingPcmData.size() > maxPendingBytes) {
         const qint64 excess = m_eqPendingPcmData.size() - maxPendingBytes;
         const qint64 alignedExcess = (fmt.bytesPerFrame() > 0)
@@ -3369,7 +3480,9 @@ void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, con
         }
     }
 
-    if (m_eqAudioSink->state() == QAudio::StoppedState) {
+    if (m_eqAudioSink->state() == QAudio::SuspendedState) {
+        m_eqAudioSink->resume();
+    } else if (m_eqAudioSink->state() == QAudio::StoppedState) {
         m_eqSinkDevice = m_eqAudioSink->start();
     }
 
@@ -3379,6 +3492,7 @@ void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, con
         const qint64 written = m_eqSinkDevice->write(m_eqPendingPcmData.constData(), chunkSize);
         if (written > 0) {
             m_eqPendingPcmData.remove(0, static_cast<int>(written));
+            m_eqLastSinkWriteTimer.restart();
         }
     }
 
@@ -3477,6 +3591,7 @@ void AudioPlayer::handleAudioBufferReceived(const QAudioBuffer &buffer)
     }
 
     m_eqFirstBufferReceived.store(true, std::memory_order_release);
+    m_eqLastBufferTimeMs.store(QDateTime::currentMSecsSinceEpoch(), std::memory_order_release);
 
     const QAudioFormat fmt = buffer.format();
     if (!fmt.isValid()) {

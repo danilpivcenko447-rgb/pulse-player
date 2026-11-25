@@ -207,7 +207,7 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
     m_isPaused.store(false, std::memory_order_release);
 
     // Кольцевой буфер с запасом ~500 мс поверх периода WASAPI
-    m_ringCapacityFrames = std::max(sampleRate / 2, (sampleRate * std::clamp(bufferSizeMs, 25, 500) * 3) / 1000);
+    m_ringCapacityFrames = std::max(sampleRate, (sampleRate * std::clamp(bufferSizeMs, 25, 500) * 6) / 1000);
     m_ring.assign(static_cast<size_t>(m_ringCapacityFrames) * channels, 0.0f);
     m_ringReadPos = 0;
     m_ringWritePos = 0;
