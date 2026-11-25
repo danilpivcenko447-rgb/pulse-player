@@ -32,7 +32,7 @@ ScrollView {
     contentWidth: availableWidth
     clip: true
     topPadding: 24
-    bottomPadding: 140
+    bottomPadding: 170
     leftPadding: Theme.pagePadding
     rightPadding: Theme.pagePadding
 

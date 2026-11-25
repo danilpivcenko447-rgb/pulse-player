@@ -267,7 +267,7 @@ Item {
             cellHeight: cellWidth + 56
             clip: true
             reuseItems: true
-            bottomMargin: 140
+            bottomMargin: 170
 
             ScrollBar.vertical: ScrollBar { active: artistsGrid.moving || hovered }
 
@@ -520,6 +520,7 @@ Item {
             cellHeight: cellWidth + 68
             clip: true
             reuseItems: true
+            bottomMargin: 170
 
             ScrollBar.vertical: ScrollBar { active: artistAlbumsGrid.moving || hovered }
 
@@ -585,7 +586,7 @@ Item {
             spacing: 2
             clip: true
             reuseItems: true
-            bottomMargin: 140
+            bottomMargin: 170
 
             ScrollBar.vertical: ScrollBar { active: artistTracksListView.moving || hovered }
 
@@ -628,6 +629,7 @@ Item {
                 cellHeight: cellWidth + 72
                 clip: true
                 reuseItems: true
+                bottomMargin: 170
 
                 ScrollBar.vertical: ScrollBar { active: artistDiscographyGrid.moving || hovered }
 
@@ -790,7 +792,7 @@ Item {
             Layout.fillHeight: true
             visible: root.artistDetailTab === "bio"
             contentWidth: width
-            contentHeight: bioCol.implicitHeight + 40
+            contentHeight: bioCol.implicitHeight + 170
             clip: true
 
             ScrollBar.vertical: ScrollBar { active: artistBioFlickable.moving || hovered }

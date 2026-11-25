@@ -424,7 +424,7 @@ Item {
             cellHeight: cellWidth + 68
             clip: true
             reuseItems: true
-            bottomMargin: 140
+            bottomMargin: 170
 
             ScrollBar.vertical: ScrollBar { active: albumsGrid.moving || hovered }
 
@@ -681,7 +681,7 @@ Item {
             spacing: 2
             clip: true
             reuseItems: true
-            bottomMargin: 140
+            bottomMargin: 170
 
             ScrollBar.vertical: ScrollBar { active: albumTracksListView.moving || hovered }
 

@@ -16,14 +16,12 @@ Item {
     property int currentSlide: 0
     property real slideProgress: 0.0
     property bool isPaused: false
-    readonly property int totalSlides: 10
+    readonly property int totalSlides: 9
 
     // ================== ВЫЧИСЛЯЕМЫЕ СВОЙСТВА НА УРОВНЕ ROOT ==================
     // Гарантирует доступ ко всем метрикам из любого слайда без поломок контекста
     readonly property var topArtist: (statsManager && statsManager.topArtists && statsManager.topArtists.length > 0)
         ? statsManager.topArtists[0] : null
-    readonly property var topAlbum: (statsManager && statsManager.topAlbums && statsManager.topAlbums.length > 0)
-        ? statsManager.topAlbums[0] : null
     readonly property var topTrack: (statsManager && statsManager.topTracks && statsManager.topTracks.length > 0)
         ? statsManager.topTracks[0] : null
     readonly property var obsession: (statsManager && statsManager.obsessionTrack)
@@ -106,30 +104,28 @@ Item {
     property color slideColorA: {
         switch (root.currentSlide) {
             case 0: return Theme.primary; // Время с музыкой
-            case 1: return "#3D5AFE";     // Ночной вайб / пиковый час
-            case 2: return "#FFB300";     // Главный артист
-            case 3: return "#00E676";     // Топ треков
-            case 4: return "#FF4081";     // Главный альбом
-            case 5: return "#AB47BC";     // Залипон на повторе
-            case 6: return "#00E5FF";     // Эпоха
-            case 7: return "#26A69A";     // Ритм недели
-            case 8: return (root.archetype && root.archetype.accentColor) ? root.archetype.accentColor : "#FF9100"; // ДНК
-            case 9: return Theme.primary; // Итоги
+            case 1: return "#FFB300";     // Главный артист
+            case 2: return "#00E676";     // Топ треков
+            case 3: return "#AB47BC";     // Залипон на повторе
+            case 4: return "#3D5AFE";     // Аудиофильский профиль
+            case 5: return "#00E5FF";     // Эпоха
+            case 6: return "#26A69A";     // Ритм недели
+            case 7: return (root.archetype && root.archetype.accentColor) ? root.archetype.accentColor : "#FF9100"; // ДНК
+            case 8: return Theme.primary; // Итоги
             default: return Theme.primary;
         }
     }
     property color slideColorB: {
         switch (root.currentSlide) {
             case 0: return Theme.secondary;
-            case 1: return "#7C4DFF";
-            case 2: return "#FF5252";
-            case 3: return "#1DE9B6";
-            case 4: return "#FF6E40";
-            case 5: return "#7C4DFF";
-            case 6: return "#E040FB";
-            case 7: return "#80D8FF";
-            case 8: return "#FFD700";
-            case 9: return Theme.secondary;
+            case 1: return "#FF5252";
+            case 2: return "#1DE9B6";
+            case 3: return "#7C4DFF";
+            case 4: return "#7C4DFF";
+            case 5: return "#E040FB";
+            case 6: return "#80D8FF";
+            case 7: return "#FFD700";
+            case 8: return Theme.secondary;
             default: return Theme.secondary;
         }
     }
@@ -714,122 +710,11 @@ Item {
                     }
                 }
 
-                // Слайд 3: Альбом на репите (Топ-1 Альбом периода)
-                Item {
-                    id: slide2
-                    anchors.fill: parent
-                    readonly property bool isActive: root.currentSlide === 2
-                    visible: opacity > 0.001
-                    opacity: isActive ? 1.0 : 0.0
-                    scale: isActive ? 1.0 : 0.94
-                    transform: Translate {
-                        y: slide2.isActive ? 0 : 20
-                        Behavior on y { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
-                    }
-                    Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 16
-
-                        Item { Layout.fillHeight: true }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: qsTr("Альбом на репите")
-                            font.pixelSize: 16
-                            color: Theme.textSecondary
-                            horizontalAlignment: Text.AlignHCenter
-                        }
-
-                        // Большая обложка альбома
-                        Rectangle {
-                            Layout.alignment: Qt.AlignHCenter
-                            implicitWidth: 160
-                            implicitHeight: 160
-                            radius: Theme.radiusLarge
-                            color: Theme.surfaceContainerHighest
-                            clip: true
-
-                            RoundedImage {
-                                anchors.fill: parent
-                                radius: Theme.radiusLarge
-                                source: (root.topAlbum && root.topAlbum.coverUri) ? root.topAlbum.coverUri : ""
-                                visible: !!(root.topAlbum && root.topAlbum.coverUri)
-                            }
-
-                            Icon {
-                                anchors.centerIn: parent
-                                name: "album"
-                                size: 64
-                                color: Theme.textTertiary
-                                visible: !root.topAlbum || !root.topAlbum.coverUri
-                            }
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: root.topAlbum ? root.topAlbum.title : qsTr("Недостаточно данных")
-                                font.family: Theme.fontDisplay
-                                font.pixelSize: 24
-                                font.bold: true
-                                color: Theme.textPrimary
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: root.topAlbum ? (root.topAlbum.artist + (root.topAlbum.year > 0 ? (" • " + root.topAlbum.year) : "")) : ""
-                                font.pixelSize: Theme.fontBody
-                                color: Theme.textSecondary
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 48
-                            radius: Theme.radiusPill
-                            color: Qt.rgba(255/255, 64/255, 129/255, 0.15)
-                            border.color: Qt.rgba(255/255, 64/255, 129/255, 0.35)
-
-                            RowLayout {
-                                anchors.centerIn: parent
-                                spacing: 8
-
-                                Icon {
-                                    name: "album"
-                                    size: 18
-                                    color: "#FF4081"
-                                }
-
-                                Text {
-                                    text: root.topAlbum
-                                        ? qsTr("%1 воспроизведений • %2 мин").arg(root.topAlbum.playCount).arg(root.topAlbum.totalMinutes)
-                                        : qsTr("Слушайте альбомы целиком")
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: true
-                                    color: Theme.textPrimary
-                                }
-                            }
-                        }
-
-                        Item { Layout.fillHeight: true }
-                    }
-                }
-
-                // Слайд 4: Топ-5 треков («Застряли в голове»)
+                // Слайд 3: Топ-5 треков («Застряли в голове»)
                 Item {
                     id: slide3
                     anchors.fill: parent
-                    readonly property bool isActive: root.currentSlide === 3
+                    readonly property bool isActive: root.currentSlide === 2
                     visible: opacity > 0.001
                     opacity: isActive ? 1.0 : 0.0
                     scale: isActive ? 1.0 : 0.94
@@ -966,11 +851,11 @@ Item {
                     }
                 }
 
-                // Слайд 5: Главный залипон (Obsession — трек на повторе)
+                // Слайд 4: Главный залипон (Obsession — трек на повторе)
                 Item {
                     id: slide4
                     anchors.fill: parent
-                    readonly property bool isActive: root.currentSlide === 4
+                    readonly property bool isActive: root.currentSlide === 3
                     visible: opacity > 0.001
                     opacity: isActive ? 1.0 : 0.0
                     scale: isActive ? 1.0 : 0.94
@@ -1106,11 +991,11 @@ Item {
                     }
                 }
 
-                // Слайд 6: Аудиофильский профиль (FLAC / Lossless vs MP3)
+                // Слайд 5: Аудиофильский профиль (FLAC / Lossless vs MP3)
                 Item {
                     id: slide5
                     anchors.fill: parent
-                    readonly property bool isActive: root.currentSlide === 5
+                    readonly property bool isActive: root.currentSlide === 4
                     visible: opacity > 0.001
                     opacity: isActive ? 1.0 : 0.0
                     scale: isActive ? 1.0 : 0.94
@@ -1225,11 +1110,11 @@ Item {
                     }
                 }
 
-                // Слайд 7: Машина времени (Любимая эпоха)
+                // Слайд 6: Машина времени (Любимая эпоха)
                 Item {
                     id: slide6
                     anchors.fill: parent
-                    readonly property bool isActive: root.currentSlide === 6
+                    readonly property bool isActive: root.currentSlide === 5
                     visible: opacity > 0.001
                     opacity: isActive ? 1.0 : 0.0
                     scale: isActive ? 1.0 : 0.94
@@ -1344,11 +1229,11 @@ Item {
                     }
                 }
 
-                // Слайд 8: Пиковый день недели & Индекс терпения
+                // Слайд 7: Пиковый день недели & Индекс терпения
                 Item {
                     id: slide7
                     anchors.fill: parent
-                    readonly property bool isActive: root.currentSlide === 7
+                    readonly property bool isActive: root.currentSlide === 6
                     visible: opacity > 0.001
                     opacity: isActive ? 1.0 : 0.0
                     scale: isActive ? 1.0 : 0.94
@@ -1482,11 +1367,11 @@ Item {
                     }
                 }
 
-                // Слайд 9: Музыкальная ДНК и жанры
+                // Слайд 8: Музыкальная ДНК и жанры
                 Item {
                     id: slide8
                     anchors.fill: parent
-                    readonly property bool isActive: root.currentSlide === 8
+                    readonly property bool isActive: root.currentSlide === 7
                     visible: opacity > 0.001
                     opacity: isActive ? 1.0 : 0.0
                     scale: isActive ? 1.0 : 0.94
@@ -1609,11 +1494,11 @@ Item {
                     }
                 }
 
-                // Слайд 10: Итоговая карточка / Pulse Snapshot
+                // Слайд 9: Итоговая карточка / Pulse Snapshot
                 Item {
                     id: slide9
                     anchors.fill: parent
-                    readonly property bool isActive: root.currentSlide === 9
+                    readonly property bool isActive: root.currentSlide === 8
                     visible: opacity > 0.001
                     opacity: isActive ? 1.0 : 0.0
                     scale: isActive ? 1.0 : 0.94
@@ -1757,39 +1642,6 @@ Item {
                                         Text { text: qsTr("Любимый трек"); font.pixelSize: Theme.fontCaption; color: Theme.textTertiary }
                                         Text {
                                             text: root.topTrack ? root.topTrack.title : "—"
-                                            font.pixelSize: 16
-                                            font.bold: true
-                                            color: Theme.textPrimary
-                                            elide: Text.ElideRight
-                                            Layout.fillWidth: true
-                                        }
-                                    }
-                                }
-
-                                // 3.5. Топ альбом
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 12
-
-                                    Rectangle {
-                                        implicitWidth: 34
-                                        implicitHeight: 34
-                                        radius: 17
-                                        color: Qt.rgba(Theme.tertiary.r, Theme.tertiary.g, Theme.tertiary.b, 0.18)
-                                        Icon {
-                                            anchors.centerIn: parent
-                                            name: "album"
-                                            size: 18
-                                            color: Theme.tertiary
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-                                        Text { text: qsTr("Любимый альбом"); font.pixelSize: Theme.fontCaption; color: Theme.textTertiary }
-                                        Text {
-                                            text: root.topAlbum ? root.topAlbum.title : "—"
                                             font.pixelSize: 16
                                             font.bold: true
                                             color: Theme.textPrimary

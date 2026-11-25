@@ -320,6 +320,7 @@ Item {
             spacing: 2
             clip: true
             reuseItems: true
+            bottomMargin: 170
 
             ScrollBar.vertical: ScrollBar {
                 active: dailyListView.moving || hovered

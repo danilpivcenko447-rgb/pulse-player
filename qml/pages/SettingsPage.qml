@@ -121,7 +121,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: activeCategoryContainer.implicitHeight + 24
+            contentHeight: activeCategoryContainer.implicitHeight + 170
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: ScrollBar { active: settingsFlickable.moving || hovered }

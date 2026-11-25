@@ -1138,7 +1138,7 @@ Item {
                 anchors.fill: parent
                 visible: !lyricsManager.isLoading && lyricsManager.hasLyrics && !lyricsManager.isSynced && !root.showAlternatives
                 contentWidth: width
-                contentHeight: plainLyricsText.implicitHeight + 60
+                contentHeight: plainLyricsText.implicitHeight + 170
                 clip: true
 
                 ScrollBar.vertical: ScrollBar { active: true }

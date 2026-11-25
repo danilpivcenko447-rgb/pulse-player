@@ -12,7 +12,6 @@ Item {
     required property var clearStatsConfirmDialog
 
     signal openArtist(int artistId, var artistData)
-    signal openAlbum(int albumId, var albumData)
     signal openWrappedRequested()
 
     function currentScrollY() {
@@ -91,7 +90,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: statsContentCol.implicitHeight + 20
+            contentHeight: statsContentCol.implicitHeight + 170
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: ScrollBar { active: statsFlickable.moving || hovered }
@@ -776,12 +775,6 @@ Item {
                                     checked: topSectionCard.currentTopTab === 1
                                     onClicked: topSectionCard.currentTopTab = 1
                                 }
-                                Chip {
-                                    text: qsTr("Альбомы")
-                                    iconName: "album"
-                                    checked: topSectionCard.currentTopTab === 2
-                                    onClicked: topSectionCard.currentTopTab = 2
-                                }
                             }
                         }
 
@@ -982,114 +975,6 @@ Item {
                                             color: Theme.textPrimary
                                             elide: Text.ElideRight
                                             Layout.fillWidth: true
-                                        }
-
-                                        Text {
-                                            text: qsTr("%1 прослушиваний").arg(modelData.playCount)
-                                            font.pixelSize: Theme.fontCaption
-                                            color: Theme.textSecondary
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Топ альбомов
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 4
-                            visible: topSectionCard.currentTopTab === 2
-
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 64
-                                visible: statsManager.topAlbums.length === 0
-
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 8
-
-                                    Icon {
-                                        name: "album"
-                                        size: 18
-                                        color: Theme.textTertiary
-                                    }
-
-                                    Text {
-                                        text: qsTr("Нет данных об альбомах за выбранный период")
-                                        font.pixelSize: Theme.fontBody
-                                        color: Theme.textSecondary
-                                    }
-                                }
-                            }
-
-                            Repeater {
-                                model: statsManager.topAlbums
-
-                                delegate: Card {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 52
-                                    level: "high"
-                                    interactive: true
-                                    onClicked: root.openAlbum(modelData.id, modelData)
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 12
-                                        anchors.rightMargin: 12
-                                        spacing: 12
-
-                                        Text {
-                                            text: "#" + (index + 1)
-                                            font.pixelSize: Theme.fontCaption
-                                            font.bold: true
-                                            color: index === 0 ? "#FFD700" : (index === 1 ? "#C0C0C0" : (index === 2 ? "#CD7F32" : Theme.textTertiary))
-                                            Layout.preferredWidth: 24
-                                        }
-
-                                        // Обложка альбома
-                                        Rectangle {
-                                            Layout.preferredWidth: 38
-                                            Layout.preferredHeight: 38
-                                            radius: Theme.radiusSmall
-                                            color: Theme.surfaceContainerHighest
-                                            clip: true
-
-                                            Image {
-                                                anchors.fill: parent
-                                                source: modelData.coverUri || ""
-                                                fillMode: Image.PreserveAspectCrop
-                                                visible: !!modelData.coverUri
-                                                cache: true
-                                            }
-
-                                            Icon {
-                                                anchors.centerIn: parent
-                                                name: "album"
-                                                size: 20
-                                                color: Theme.textTertiary
-                                                visible: !modelData.coverUri
-                                            }
-                                        }
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 1
-                                            Text {
-                                                text: modelData.title
-                                                font.pixelSize: Theme.fontBody
-                                                font.bold: true
-                                                color: Theme.textPrimary
-                                                elide: Text.ElideRight
-                                                Layout.fillWidth: true
-                                            }
-                                            Text {
-                                                text: modelData.artist
-                                                font.pixelSize: Theme.fontCaption
-                                                color: Theme.textSecondary
-                                                elide: Text.ElideRight
-                                                Layout.fillWidth: true
-                                            }
                                         }
 
                                         Text {

@@ -532,6 +532,7 @@ Item {
                 reuseItems: true
                 cellWidth: 200
                 cellHeight: 250
+                bottomMargin: 170
                 model: playlistManager ? playlistManager.allPlaylists : []
 
                 ScrollBar.vertical: ScrollBar {
@@ -986,6 +987,7 @@ Item {
                 spacing: 2
                 clip: true
                 reuseItems: true
+                bottomMargin: 170
 
                 ScrollBar.vertical: ScrollBar {
                     active: playlistTracksListView.moving || hovered

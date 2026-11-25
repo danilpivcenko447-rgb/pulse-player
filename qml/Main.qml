@@ -293,7 +293,6 @@ ApplicationWindow {
         if (root.currentSection === 4 && typeof lyricsPage !== "undefined" && lyricsPage && lyricsPage.hasOpenPopup()) return true;
         if (root.currentSection === 6 && typeof settingsPage !== "undefined" && settingsPage && settingsPage.hasOpenPopup()) return true;
         if (root.currentSection === 11 && typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.hasOpenPopup()) return true;
-        if (root.moreMenuPopupOpen) return true;
         if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay && pulseWrappedOverlay.isOpen) return true;
         if (root.queueDrawerOpen) return true;
         if (root.nowPlayingOpen) return true;
@@ -344,10 +343,6 @@ ApplicationWindow {
         if (root.currentSection === 4 && typeof lyricsPage !== "undefined" && lyricsPage && lyricsPage.closeTopPopup()) return true;
         if (root.currentSection === 6 && typeof settingsPage !== "undefined" && settingsPage && settingsPage.closeTopPopup()) return true;
         if (root.currentSection === 11 && typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.closeTopPopup()) return true;
-        if (root.moreMenuPopupOpen) {
-            root.moreMenuPopupOpen = false;
-            return true;
-        }
         if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay && pulseWrappedOverlay.isOpen) {
             pulseWrappedOverlay.close();
             return true;
@@ -660,12 +655,8 @@ ApplicationWindow {
 
     // Сворачиваемая боковая панель и карточка текущего трека (в стиле Spotify)
     property bool sidebarCollapsed: false
-    property bool moreMenuPopupOpen: false
     property bool nowPlayingCollapsed: !player.hasTrack
     property bool nowPlayingOpen: false
-    onNowPlayingOpenChanged: {
-        if (nowPlayingOpen) moreMenuPopupOpen = false;
-    }
 
     // Выбранный альбом для детального просмотра (-1 = сетка альбомов)
     property int selectedAlbumId: -1
@@ -3286,7 +3277,6 @@ ApplicationWindow {
                         }
                         Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
                         onOpenArtist: (id, data) => root.openArtist(id, data)
-                        onOpenAlbum: (id, data) => root.openAlbum(id, data, 5)
                         onOpenWrappedRequested: root.openPulseWrapped()
                     }
 
@@ -3421,14 +3411,6 @@ ApplicationWindow {
     }
 }
 
-    // Фоновый перехватчик кликов для закрытия всплывающего меню «Ещё»
-    MouseArea {
-        anchors.fill: parent
-        z: 24
-        visible: root.moreMenuPopupOpen
-        onClicked: root.moreMenuPopupOpen = false
-    }
-
     // ================== ПЛАВАЮЩИЙ МИНИ-ПЛЕЕР LIQUID GLASS (APPLE STYLE) ==================
     GlassPanel {
         id: floatingMiniPlayer
@@ -3436,7 +3418,7 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: floatingBottomControls.top
         anchors.bottomMargin: 10
-        width: Math.min(parent.width - 48, 788)
+        width: Math.min(parent.width - 48, 860)
         height: 64
         cornerRadius: height / 2
         visible: !root.isMiniPlayer && (!root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress < 0.99))
@@ -3699,7 +3681,7 @@ ApplicationWindow {
     // ================== НИЖНИЕ ЭЛЕМЕНТЫ: ТАБ-БАР И КНОПКА ПОИСКА ==================
     Item {
         id: floatingBottomControls
-        width: Math.min(parent.width - 48, 788)
+        width: Math.min(parent.width - 48, 860)
         height: 56
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
@@ -3707,161 +3689,6 @@ ApplicationWindow {
         visible: !root.isMiniPlayer && (!root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress < 0.99))
         opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.0) ? Math.max(0.0, 1.0 - nowPlayingOverlay.transitionProgress * 3.0) : 1.0
         z: 25
-
-        // Всплывающее меню «Ещё» (Папки, Статистика, Плейлист дня)
-        GlassPanel {
-            id: moreMenuPopup
-            backdrop: pageContent
-            visible: root.moreMenuPopupOpen
-            opacity: visible ? 1.0 : 0.0
-            Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
-            z: 50
-            anchors.bottom: floatingTabBar.top
-            anchors.bottomMargin: 10
-            anchors.horizontalCenter: floatingTabBar.left
-            anchors.horizontalCenterOffset: Math.round(16 + 7.5 * ((floatingTabBar.width - 32) / 9))
-            width: 200
-            height: moreMenuColumn.implicitHeight + 16
-            cornerRadius: 18
-
-            blurMax: 48
-            blurAmount: 1.0
-            saturationBoost: 0.60
-            brightnessBoost: 0.0
-            tint: Qt.rgba(20/255, 22/255, 28/255, 0.45)
-            edgeColor: Qt.rgba(1, 1, 1, 0.22)
-            highlightColor: Qt.rgba(1, 1, 1, 0.25)
-
-            ColumnLayout {
-                id: moreMenuColumn
-                anchors.fill: parent
-                anchors.margins: 8
-                spacing: 4
-
-                // 1. Плейлист дня (секция 7) — самый частый ежедневный сценарий
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 38
-                    radius: 12
-                    color: dailyMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : (root.currentSection === 7 ? Qt.rgba(1, 1, 1, 0.18) : "transparent")
-                    border.width: root.currentSection === 7 ? 1 : 0
-                    border.color: Qt.rgba(1, 1, 1, 0.25)
-
-                    MouseArea {
-                        id: dailyMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.goToSection(7);
-                            root.moreMenuPopupOpen = false;
-                        }
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 10
-
-                        Icon {
-                            name: "auto_awesome"
-                            size: 18
-                            color: root.currentSection === 7 ? "#FFFFFF" : (dailyMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
-                        }
-                        Text {
-                            text: qsTr("Плейлист дня")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 13
-                            font.bold: root.currentSection === 7
-                            color: root.currentSection === 7 ? "#FFFFFF" : (dailyMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
-                            Layout.fillWidth: true
-                        }
-                    }
-                }
-
-                // 2. Статистика (секция 5)
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 38
-                    radius: 12
-                    color: statsMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : (root.currentSection === 5 ? Qt.rgba(1, 1, 1, 0.18) : "transparent")
-                    border.width: root.currentSection === 5 ? 1 : 0
-                    border.color: Qt.rgba(1, 1, 1, 0.25)
-
-                    MouseArea {
-                        id: statsMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.goToSection(5);
-                            root.moreMenuPopupOpen = false;
-                        }
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 10
-
-                        Icon {
-                            name: "bar_chart"
-                            size: 18
-                            color: root.currentSection === 5 ? "#FFFFFF" : (statsMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
-                        }
-                        Text {
-                            text: qsTr("Статистика")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 13
-                            font.bold: root.currentSection === 5
-                            color: root.currentSection === 5 ? "#FFFFFF" : (statsMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75))
-                            Layout.fillWidth: true
-                        }
-                    }
-                }
-
-                // 3. Pulse Wrapped (Итоги историй)
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 38
-                    radius: 12
-                    color: wrappedMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
-
-                    MouseArea {
-                        id: wrappedMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            root.moreMenuPopupOpen = false;
-                            root.openPulseWrapped();
-                        }
-                    }
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 10
-
-                        Icon {
-                            name: "diamond"
-                            size: 18
-                            color: wrappedMouse.containsMouse ? Theme.primary : Qt.rgba(1, 1, 1, 0.75)
-                        }
-                        Text {
-                            text: qsTr("Pulse Wrapped")
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 13
-                            color: wrappedMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75)
-                            Layout.fillWidth: true
-                        }
-                    }
-                }
-            }
-        }
 
         // ТАБ-БАР (Liquid Glass пилюля)
         GlassPanel {
@@ -3884,18 +3711,16 @@ ApplicationWindow {
 
             readonly property int activeTab: {
                 switch (root.currentSection) {
-                    case 9: return 0; // Главная
-                    case 0: return 1; // Треки
-                    case 1: return 2; // Альбомы
-                    case 2: return 3; // Артисты
-                    case 8: return 4; // Любимые
+                    case 9: return 0;  // Главная
+                    case 0: return 1;  // Треки
+                    case 1: return 2;  // Альбомы
+                    case 2: return 3;  // Артисты
+                    case 8: return 4;  // Любимые
                     case 10: return 5; // Плейлисты
-                    case 11: return 6; // Spotify
-                    case 3:
-                    case 5:
-                    case 7:
-                        return 7; // Ещё (Папки / Статистика / Плейлист дня)
-                    case 6: return 8; // Настройки
+                    case 7: return 6;  // Плейлист дня
+                    case 5: return 7;  // Статистика
+                    case 11: return 8; // Spotify
+                    case 6: return 9;  // Настройки
                     default: return -1;
                 }
             }
@@ -3910,16 +3735,18 @@ ApplicationWindow {
                 border.color: Qt.rgba(1, 1, 1, 0.32)
                 border.width: 1
                 width: {
+                    var count = tabRepeater.count > 0 ? tabRepeater.count : 10;
                     var availW = floatingTabBar.width - 32;
-                    var tabW = availW / 9;
-                    return Math.min(Math.round(tabW - 6), 72);
+                    var tabW = availW / count;
+                    return Math.min(Math.round(tabW - 6), 76);
                 }
                 visible: floatingTabBar.activeTab >= 0
 
                 x: {
                     if (floatingTabBar.activeTab < 0) return -100;
+                    var count = tabRepeater.count > 0 ? tabRepeater.count : 10;
                     var availW = floatingTabBar.width - 32;
-                    var tabW = availW / 9;
+                    var tabW = availW / count;
                     return Math.round(16 + floatingTabBar.activeTab * tabW + (tabW - width) / 2);
                 }
 
@@ -3935,6 +3762,7 @@ ApplicationWindow {
                 spacing: 0
 
                 Repeater {
+                    id: tabRepeater
                     model: [
                         { name: qsTr("Главная"), icon: "home", section: 9 },
                         { name: qsTr("Треки"), icon: "library_music", section: 0 },
@@ -3942,8 +3770,9 @@ ApplicationWindow {
                         { name: qsTr("Артисты"), icon: "person", section: 2 },
                         { name: qsTr("Любимые"), icon: "favorite", section: 8 },
                         { name: qsTr("Плейлисты"), icon: "queue_music", section: 10 },
+                        { name: qsTr("Плейлист дня"), icon: "auto_awesome", section: 7 },
+                        { name: qsTr("Статистика"), icon: "bar_chart", section: 5 },
                         { name: qsTr("Spotify"), icon: "spotify", section: 11, isSpotify: true },
-                        { name: qsTr("Ещё"), icon: "more_horiz", section: -1, isMore: true },
                         { name: qsTr("Настройки"), icon: "tune", section: 6 }
                     ]
 
@@ -3961,12 +3790,7 @@ ApplicationWindow {
                         readonly property bool isHovered: tabMouse.containsMouse
 
                         function activateTab() {
-                            if (modelData.isMore) {
-                                root.moreMenuPopupOpen = !root.moreMenuPopupOpen;
-                            } else {
-                                root.moreMenuPopupOpen = false;
-                                root.goToSection(modelData.section);
-                            }
+                            root.goToSection(modelData.section);
                         }
 
                         MouseArea {
@@ -3983,7 +3807,7 @@ ApplicationWindow {
                         ColumnLayout {
                             anchors.centerIn: parent
                             spacing: 2
-                            width: Math.min(parent.width - 4, 68)
+                            width: Math.min(parent.width - 2, 74)
 
                             Icon {
                                 Layout.alignment: Qt.AlignHCenter
@@ -4007,7 +3831,7 @@ ApplicationWindow {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: modelData.name
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: 10
                                 font.bold: tabItem.isActive
                                 elide: Text.ElideRight
                                 maximumLineCount: 1

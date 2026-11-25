@@ -943,7 +943,7 @@ Item {
                                 Layout.fillHeight: true
                                 clip: true
                                 spacing: 2
-                                bottomMargin: 140
+                                bottomMargin: 170
                                 model: (SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.tracks) || []
                                 boundsBehavior: Flickable.StopAtBounds
 
@@ -1029,6 +1029,7 @@ Item {
                         Layout.fillHeight: true
                         clip: true
                         contentWidth: availableWidth
+                        bottomPadding: 170
 
                         ColumnLayout {
                             width: parent.width
@@ -1686,7 +1687,7 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             spacing: 2
-                            bottomMargin: 140
+                            bottomMargin: 170
                             model: SpotifyManager.likedTracks
 
                                 delegate: SpotifyTrackRow {
@@ -1752,6 +1753,7 @@ Item {
                     Layout.fillHeight: true
                     clip: true
                     contentWidth: availableWidth
+                    bottomPadding: 170
                     visible: !SpotifyManager.isLoadingRecommendations
 
                     ColumnLayout {
@@ -2164,6 +2166,7 @@ Item {
                     cellWidth: Math.floor(width / columnsCount)
                     cellHeight: 110
                     clip: true
+                    bottomMargin: 170
 
                     model: [
                         {
@@ -2285,6 +2288,7 @@ Item {
                 Layout.fillHeight: true
                 clip: true
                 contentWidth: availableWidth
+                bottomPadding: 170
 
                 ColumnLayout {
                     width: Math.min(parent.width - 32, 700)
