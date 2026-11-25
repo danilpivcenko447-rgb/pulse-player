@@ -214,10 +214,10 @@ Item {
             text: qsTr("Добавить в очередь")
             icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/queue.svg"
             onTriggered: {
-                if (!albumContextMenu.targetAlbum || !artistAlbumModel) return;
-                var tracks = artistAlbumModel.getTracksForAlbum(albumContextMenu.targetAlbum.id);
+                if (!albumContextMenu.targetAlbum || !root.artistAlbumModel) return;
+                var tracks = root.artistAlbumModel.getTracksForAlbum(albumContextMenu.targetAlbum.id);
                 for (var i = 0; i < tracks.length; ++i) {
-                    player.addToQueue(tracks[i]);
+                    root.player.addToQueue(tracks[i]);
                 }
                 root.showToastRequested(qsTr("Альбом «%1» добавлен в очередь").arg(albumContextMenu.targetAlbum.title));
             }
@@ -267,8 +267,9 @@ Item {
             cellWidth: Math.floor(width / Math.max(2, Math.floor(width / 150)))
             cellHeight: cellWidth + 56
             clip: true
+            cacheBuffer: 1200
             reuseItems: true
-            bottomMargin: 170
+            bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar { active: artistsGrid.moving || hovered }
 
@@ -346,7 +347,7 @@ Item {
                     Layout.preferredWidth: 96
                     Layout.preferredHeight: 96
                     radius: Theme.radiusLarge
-                    color: Qt.rgba(1, 1, 1, 0.10)
+                    color: Theme.pillFill
 
                     Icon {
                         anchors.centerIn: parent
@@ -369,14 +370,16 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
+                    clip: true
 
                     Text {
                         text: root.selectedArtistData ? root.selectedArtistData.name : ""
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 22
+                        font.pixelSize: Theme.fontHeader
                         font.bold: true
                         color: Theme.textPrimary
                         elide: Text.ElideRight
+                        maximumLineCount: 1
                         Layout.fillWidth: true
                     }
 
@@ -384,14 +387,18 @@ Item {
                         text: (root.artistBioManager && root.artistBioManager.description.length > 0)
                             ? root.artistBioManager.description
                             : ""
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fontBody
                         color: Theme.accent
                         elide: Text.ElideRight
+                        maximumLineCount: 1
                         Layout.fillWidth: true
                         visible: text.length > 0
                     }
 
                     Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
                         text: {
                             if (root.isOnlineOnlyArtist) {
                                 var albLen = (root.artistBioManager && root.artistBioManager.onlineAlbums) ? root.artistBioManager.onlineAlbums.length : 0;
@@ -630,7 +637,7 @@ Item {
                 cellHeight: cellWidth + 72
                 clip: true
                 reuseItems: true
-                bottomMargin: 170
+                bottomMargin: Theme.bottomScrollMargin
 
                 ScrollBar.vertical: ScrollBar { active: artistDiscographyGrid.moving || hovered }
 
@@ -639,30 +646,22 @@ Item {
                     height: artistDiscographyGrid.cellHeight
 
                     Card {
+                        id: discogCard
                         anchors.fill: parent
                         anchors.margins: 6
-                        level: "mid"
-
-                        MouseArea {
-                            id: albumMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            Accessible.role: Accessible.Button
-                            Accessible.name: modelData.title || ""
-                            Accessible.onPressAction: openDiscographyItem()
-                            function openDiscographyItem() {
-                                var artistName = (root.selectedArtistData && root.selectedArtistData.name) ? root.selectedArtistData.name : "";
-                                var cover = modelData.coverUri || modelData.coverBig || "";
-                                root.openAlbumInSpotifyRequested(modelData.title || "", artistName, cover, modelData.id || 0);
-                            }
-                            onClicked: openDiscographyItem()
+                        interactive: true
+                        Accessible.name: modelData.title || ""
+                        onClicked: {
+                            var artistName = (root.selectedArtistData && root.selectedArtistData.name) ? root.selectedArtistData.name : "";
+                            var cover = modelData.coverUri || modelData.coverBig || "";
+                            root.openAlbumInSpotifyRequested(modelData.title || "", artistName, cover, modelData.id || 0);
                         }
 
                         ColumnLayout {
                             anchors.fill: parent
-                            anchors.margins: 8
+                            anchors.margins: 12
                             spacing: 6
+                            clip: true
 
                             // Обложка альбома
                             Rectangle {
@@ -715,7 +714,7 @@ Item {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontBody
                                 font.bold: true
-                                color: albumMouse.containsMouse ? Theme.accent : Theme.textPrimary
+                                color: discogCard.hovered ? Theme.accent : Theme.textPrimary
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                             }
@@ -739,18 +738,21 @@ Item {
                                 }
 
                                 Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
                                     text: Theme.tracks(modelData.trackCount)
                                     font.pixelSize: 11
                                     color: Theme.textSecondary
                                     visible: modelData.trackCount > 0
                                 }
 
-                                Item { Layout.fillWidth: true }
+                                Item { Layout.fillWidth: true; visible: modelData.trackCount <= 0 }
 
                                 Icon {
                                     name: "spotify"
                                     size: 14
-                                    color: albumMouse.containsMouse ? "#1DB954" : Theme.textTertiary
+                                    color: discogCard.hovered ? Theme.spotifyGreen : Theme.textTertiary
                                 }
                             }
                         }
@@ -794,7 +796,7 @@ Item {
             Layout.fillHeight: true
             visible: root.artistDetailTab === "bio"
             contentWidth: width
-            contentHeight: bioCol.implicitHeight + 170
+            contentHeight: bioCol.implicitHeight + Theme.bottomScrollMargin
             clip: true
 
             ScrollBar.vertical: ScrollBar { active: artistBioFlickable.moving || hovered }
@@ -976,27 +978,20 @@ Item {
                             model: root.artistBioManager ? root.artistBioManager.similarArtists : []
 
                             delegate: Card {
+                                id: simCard
                                 implicitWidth: 170
                                 implicitHeight: 180
-                                level: "mid"
+                                interactive: true
+                                onClicked: root.openArtistByName(modelData.name, modelData)
 
                                 readonly property var localArtist: root.artistModel ? root.artistModel.getArtistByName(modelData.name) : null
                                 readonly property bool inLibrary: !!(localArtist && localArtist.id !== undefined && localArtist.id > 0)
-
-                                MouseArea {
-                                    id: simMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.openArtistByName(modelData.name, modelData);
-                                    }
-                                }
 
                                 ColumnLayout {
                                     anchors.fill: parent
                                     anchors.margins: 12
                                     spacing: 8
+                                    clip: true
 
                                     Rectangle {
                                         Layout.preferredWidth: 84
@@ -1018,7 +1013,7 @@ Item {
                                             anchors.fill: parent
                                             radius: 42
                                             source: modelData.coverUri || ""
-                                            sourceSize: Qt.size(120, 120)
+                                            sourceSize: Qt.size(168, 168)
                                             visible: !!modelData.coverUri
                                             fillMode: Image.PreserveAspectCrop
                                         }
@@ -1027,11 +1022,12 @@ Item {
                                     Text {
                                         Layout.fillWidth: true
                                         text: modelData.name || ""
-                                        font.pixelSize: 13
+                                        font.pixelSize: Theme.fontBody
                                         font.bold: true
                                         horizontalAlignment: Text.AlignHCenter
                                         elide: Text.ElideRight
-                                        color: simMouse.containsMouse ? Theme.accent : Theme.textPrimary
+                                        maximumLineCount: 1
+                                        color: simCard.hovered ? Theme.accent : Theme.textPrimary
                                     }
 
                                     Rectangle {

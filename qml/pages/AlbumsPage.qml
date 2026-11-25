@@ -179,36 +179,26 @@ Item {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.60)
-            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
+            Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
         }
 
-        background: Rectangle {
+        background: GlassSurface {
             implicitWidth: 420
             radius: Theme.radiusCard
-            color: Theme.isDark ? "#202024" : Theme.surface
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                radius: Theme.radiusCard - 1
-                color: "transparent"
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(255, 255, 255, 0.35)
-                border.width: 1
-            }
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
@@ -351,15 +341,17 @@ Item {
             // Локальное поле быстрого поиска альбомов прямо на странице
             Rectangle {
                 implicitWidth: 230
-                implicitHeight: 34
+                implicitHeight: 36
                 radius: Theme.radiusPill
-                color: Theme.surfaceVariant
-                border.color: albumSearchField.activeFocus ? Theme.primary : Theme.glassBorder
+                color: Theme.pillFill
+                border.color: albumSearchField.activeFocus ? Theme.primary : Theme.glassBorderColor
                 border.width: 1
+
+                Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
+                    anchors.leftMargin: 12
                     anchors.rightMargin: 8
                     spacing: 6
 
@@ -391,24 +383,20 @@ Item {
                             font.pixelSize: Theme.fontBody
                             visible: !albumSearchField.text && !albumSearchField.activeFocus
                             verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
                         }
                     }
 
-                    Button {
+                    IconButton {
                         visible: albumSearchField.text !== ""
-                        implicitWidth: 18
-                        implicitHeight: 18
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        iconName: "close"
+                        iconSize: 14
+                        tooltipText: qsTr("Очистить поиск")
                         onClicked: {
                             albumSearchField.text = "";
                             albumModel.filterText = "";
-                        }
-                        background: Rectangle { color: "transparent" }
-                        contentItem: Text {
-                            text: "×"
-                            font.pixelSize: 16
-                            color: Theme.textSecondary
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
                         }
                     }
                 }
@@ -423,8 +411,9 @@ Item {
             cellWidth: Math.floor(width / Math.max(2, Math.floor(width / 160)))
             cellHeight: cellWidth + 68
             clip: true
+            cacheBuffer: 1200
             reuseItems: true
-            bottomMargin: 170
+            bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar { active: albumsGrid.moving || hovered }
 
@@ -516,7 +505,7 @@ Item {
                     Layout.preferredWidth: 108
                     Layout.preferredHeight: 108
                     radius: Theme.radiusLarge
-                    color: Qt.rgba(1, 1, 1, 0.10)
+                    color: Theme.pillFill
 
                     Icon {
                         anchors.centerIn: parent
@@ -539,14 +528,16 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
+                    clip: true
 
                     Text {
                         text: root.selectedAlbumData ? root.selectedAlbumData.title : ""
                         font.family: Theme.fontDisplay
-                        font.pixelSize: 22
+                        font.pixelSize: Theme.fontHeader
                         font.bold: true
                         color: Theme.textPrimary
                         elide: Text.ElideRight
+                        maximumLineCount: 1
                         Layout.fillWidth: true
                     }
 
@@ -556,10 +547,14 @@ Item {
                         font.pixelSize: Theme.fontSubtitle
                         color: Theme.textSecondary
                         elide: Text.ElideRight
+                        maximumLineCount: 1
                         Layout.fillWidth: true
                     }
 
                     Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
                         text: {
                             if (!root.selectedAlbumData) return "";
                             var yr = root.selectedAlbumData.year > 0 ? (root.selectedAlbumData.year + " год  •  ") : "";
@@ -577,6 +572,7 @@ Item {
                             variant: "filled"
                             iconName: "play_arrow"
                             text: qsTr("Играть альбом")
+                            enabled: albumTrackModel.count > 0
                             onClicked: {
                                 player.shuffle = false;
                                 player.setQueue(albumTrackModel.getAllTracksAsList(), 0);
@@ -587,6 +583,7 @@ Item {
                             variant: "tonal"
                             iconName: "shuffle"
                             text: qsTr("Перемешать")
+                            enabled: albumTrackModel.count > 0
                             onClicked: {
                                 player.shuffle = true;
                                 player.setQueue(albumTrackModel.getAllTracksAsList(), Math.floor(Math.random() * albumTrackModel.count));
@@ -680,8 +677,9 @@ Item {
             model: albumTrackModel
             spacing: 2
             clip: true
+            cacheBuffer: 1200
             reuseItems: true
-            bottomMargin: 170
+            bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar { active: albumTracksListView.moving || hovered }
 

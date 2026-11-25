@@ -82,7 +82,7 @@ Item {
 
                             Rectangle {
                                 anchors.fill: parent
-                                color: Qt.rgba(1, 1, 1, 0.08)
+                                color: Theme.pillFill
                             }
 
                             Grid {
@@ -95,7 +95,7 @@ Item {
                                     delegate: Rectangle {
                                         width: 42
                                         height: 42
-                                        color: Qt.rgba(1, 1, 1, 0.04)
+                                        color: Theme.cardFill
                                         clip: true
 
                                         Image {
@@ -164,11 +164,14 @@ Item {
                         }
 
                         Text {
+                            Layout.fillWidth: true
                             text: qsTr("Любимые треки")
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 22
+                            font.pixelSize: Theme.fontHeader
                             font.bold: true
                             color: Theme.textPrimary
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
                             Layout.alignment: Qt.AlignLeft
                         }
 
@@ -179,6 +182,7 @@ Item {
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textSecondary
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignLeft
                         }
@@ -301,8 +305,9 @@ Item {
             model: favoriteTrackModel
             spacing: 2
             clip: true
+            cacheBuffer: 1200
             reuseItems: true
-            bottomMargin: 170
+            bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar {
                 active: favoriteListView.moving || hovered
