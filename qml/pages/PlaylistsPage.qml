@@ -534,7 +534,7 @@ Item {
                 reuseItems: true
                 cellWidth: 200
                 cellHeight: 250
-                cacheBuffer: 1200
+                cacheBuffer: 320
                 bottomMargin: Theme.bottomScrollMargin
                 model: playlistManager ? playlistManager.allPlaylists : []
 
@@ -986,7 +986,7 @@ Item {
                 spacing: 2
                 clip: true
                 reuseItems: true
-                cacheBuffer: 1200
+                cacheBuffer: 320
                 bottomMargin: Theme.bottomScrollMargin
 
                 ScrollBar.vertical: ScrollBar {

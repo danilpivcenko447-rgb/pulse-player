@@ -9,9 +9,8 @@
 CoverImageProvider::CoverImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
 {
-    // Расширяем LRU-кэш в оперативной памяти до 128 МБ (128 * 1024 КБ)
-    // для мгновенной плавной прокрутки сотен треков и мгновенного отображения обложек
-    m_cache.setMaxCost(128 * 1024);
+    // Оптимальный LRU-кэш в ОЗУ (24 МБ ≈ 400+ миниатюр обложек) — баланс между скоростью и расходом памяти
+    m_cache.setMaxCost(24 * 1024);
 }
 
 void CoverImageProvider::clearMemoryCache()

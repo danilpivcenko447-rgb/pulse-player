@@ -411,7 +411,7 @@ Item {
             cellWidth: Math.floor(width / Math.max(2, Math.floor(width / 160)))
             cellHeight: cellWidth + 68
             clip: true
-            cacheBuffer: 1200
+            cacheBuffer: 320
             reuseItems: true
             bottomMargin: Theme.bottomScrollMargin
 
@@ -677,7 +677,7 @@ Item {
             model: albumTrackModel
             spacing: 2
             clip: true
-            cacheBuffer: 1200
+            cacheBuffer: 320
             reuseItems: true
             bottomMargin: Theme.bottomScrollMargin
 

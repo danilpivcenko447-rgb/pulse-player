@@ -39,7 +39,7 @@ Item {
             model: folderModel
             spacing: 6
             clip: true
-            cacheBuffer: 1200
+            cacheBuffer: 320
             bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar { active: foldersListView.moving || hovered }

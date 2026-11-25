@@ -337,7 +337,7 @@ Item {
                 orientation: ListView.Horizontal
                 flickableDirection: Flickable.HorizontalFlick
                 boundsBehavior: Flickable.StopAtBounds
-                cacheBuffer: 1200
+                cacheBuffer: 320
                 spacing: 12
                 clip: true
                 model: albumModel
@@ -495,7 +495,7 @@ Item {
             clip: true
             displayMarginBeginning: 200
             displayMarginEnd: 200
-            cacheBuffer: 1200
+            cacheBuffer: 320
             reuseItems: true
             bottomMargin: Theme.bottomScrollMargin
 

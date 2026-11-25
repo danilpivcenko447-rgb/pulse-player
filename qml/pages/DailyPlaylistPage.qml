@@ -329,7 +329,7 @@ Item {
             spacing: 2
             clip: true
             reuseItems: true
-            cacheBuffer: 1200
+            cacheBuffer: 320
             bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar {

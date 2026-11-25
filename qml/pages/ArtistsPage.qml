@@ -267,7 +267,7 @@ Item {
             cellWidth: Math.floor(width / Math.max(2, Math.floor(width / 150)))
             cellHeight: cellWidth + 56
             clip: true
-            cacheBuffer: 1200
+            cacheBuffer: 320
             reuseItems: true
             bottomMargin: Theme.bottomScrollMargin
 

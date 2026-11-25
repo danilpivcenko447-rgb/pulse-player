@@ -18,6 +18,7 @@ Item {
     property alias sourceSize: sourceItem.sourceSize
 
     readonly property bool hasValidImage: sourceItem.status === Image.Ready && sourceItem.source.toString() !== ""
+    readonly property bool useRoundedLayer: root.radius > 0 && root.hasValidImage && root.width > 0 && root.height > 0
 
     // Исходное изображение
     Image {
@@ -25,31 +26,31 @@ Item {
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
         smooth: true
-        mipmap: true
+        mipmap: root.width > 128 || root.height > 128
         asynchronous: true
         cache: true
         // Если скругление не требуется, показываем изображение напрямую без шейдера
         visible: root.hasValidImage && root.radius <= 0
-        // Для передачи текстуры в MultiEffect при visible: false включаем слой
-        layer.enabled: root.radius > 0
+        // Включаем FBO-слой только когда изображение реально загружено и имеет размер
+        layer.enabled: root.useRoundedLayer
     }
 
-    // Векторная маска скругления (рендерится в текстуру через layer)
+    // Векторная маска скругления (рендерится в текстуру только при активном изображении)
     Rectangle {
         id: maskItem
         anchors.fill: parent
         radius: root.radius
         color: "black"
         visible: false
-        layer.enabled: root.radius > 0
+        layer.enabled: root.useRoundedLayer
     }
 
     // Аппаратное наложение маски на изображение
     MultiEffect {
         anchors.fill: parent
         source: sourceItem
-        maskEnabled: root.radius > 0
+        maskEnabled: root.useRoundedLayer
         maskSource: maskItem
-        visible: root.hasValidImage && root.radius > 0
+        visible: root.useRoundedLayer
     }
 }

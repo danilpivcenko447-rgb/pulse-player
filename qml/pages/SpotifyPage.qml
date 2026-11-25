@@ -960,7 +960,7 @@ Item {
                                 Layout.fillHeight: true
                                 clip: true
                                 spacing: 2
-                                cacheBuffer: 1200
+                                cacheBuffer: 320
                                 bottomMargin: Theme.bottomScrollMargin
                                 model: (SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.tracks) || []
                                 boundsBehavior: Flickable.StopAtBounds
@@ -1733,7 +1733,7 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             spacing: 2
-                            cacheBuffer: 1200
+                            cacheBuffer: 320
                             bottomMargin: Theme.bottomScrollMargin
                             model: SpotifyManager.likedTracks
 
@@ -2213,7 +2213,7 @@ Item {
                     cellWidth: Math.floor(width / columnsCount)
                     cellHeight: 110
                     clip: true
-                    cacheBuffer: 1200
+                    cacheBuffer: 320
                     bottomMargin: Theme.bottomScrollMargin
 
                     model: [
