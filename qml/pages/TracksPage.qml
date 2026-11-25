@@ -188,11 +188,15 @@ Item {
 
             ComboBox {
                 id: sortComboBox
-                Layout.alignment: Qt.AlignRight
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 Layout.preferredWidth: 210
             Accessible.name: qsTr("Сортировка треков")
             model: [qsTr("Порядок библиотеки"), qsTr("По названию"), qsTr("По исполнителю"), qsTr("По альбому"), qsTr("По длительности"), qsTr("Сначала изменённые")]
             onActivated: trackModel.sortMode = ["default", "title", "artist", "album", "duration", "newest"][currentIndex]
+
+            HoverHandler {
+                cursorShape: Qt.PointingHandCursor
+            }
 
             // Полупрозрачный фон и окантовка как у ExpressiveMenu
             background: Rectangle {
@@ -200,10 +204,10 @@ Item {
                 radius: Theme.radiusSmall
                 color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
                 border.color: sortComboBox.hovered
-                    ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.20))
-                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12))
+                    ? Theme.alpha(Theme.textPrimary, 0.22)
+                    : Theme.glassBorderColor
                 border.width: 1
-                Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+                Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             }
 
             contentItem: Text {
@@ -491,8 +495,9 @@ Item {
             clip: true
             displayMarginBeginning: 200
             displayMarginEnd: 200
+            cacheBuffer: 1200
             reuseItems: true
-            bottomMargin: 170
+            bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar {
                 active: tracksListView.moving || hovered
@@ -545,7 +550,7 @@ Item {
                     if (trackModel.filterText.length > 0) {
                         root.clearSearch();
                     } else if (trackModel.smartFilter !== "all") {
-                        trackModel.smartFilter = "all";
+                        root.selectSmartFilter("all");
                     } else {
                         root.addFolder();
                     }

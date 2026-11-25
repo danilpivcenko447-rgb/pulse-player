@@ -32,7 +32,7 @@ ScrollView {
     contentWidth: availableWidth
     clip: true
     topPadding: 24
-    bottomPadding: 170
+    bottomPadding: Theme.bottomScrollMargin
     leftPadding: Theme.pagePadding
     rightPadding: Theme.pagePadding
 
@@ -86,8 +86,6 @@ ScrollView {
                 // 2x2 коллаж обложек
                 Item {
                     id: dailyCollageBox
-                    width: 88
-                    height: 88
                     implicitWidth: 88
                     implicitHeight: 88
                     Layout.preferredWidth: 88
@@ -102,7 +100,7 @@ ScrollView {
 
                         Rectangle {
                             anchors.fill: parent
-                            color: Qt.rgba(1, 1, 1, 0.08)
+                            color: Theme.pillFill
                         }
 
                         Grid {
@@ -115,7 +113,7 @@ ScrollView {
                                 delegate: Rectangle {
                                     width: 44
                                     height: 44
-                                    color: Qt.rgba(1, 1, 1, 0.04)
+                                    color: Theme.cardFill
 
                                     Image {
                                         id: cellImage
@@ -201,11 +199,6 @@ ScrollView {
                     }
                 }
 
-                // Распорка для выравнивания кнопок точно по правому краю карточки
-                Item {
-                    Layout.fillWidth: true
-                }
-
                 // Кнопки управления (прижаты к правому краю карточки)
                 RowLayout {
                     Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
@@ -251,7 +244,7 @@ ScrollView {
                     Layout.preferredHeight: 48
                     Layout.alignment: Qt.AlignVCenter
                     radius: 14
-                    color: Qt.rgba(1, 1, 1, 0.10)
+                    color: Theme.pillFill
 
                     Icon {
                         anchors.centerIn: parent
@@ -311,10 +304,6 @@ ScrollView {
                     }
                 }
 
-                Item {
-                    Layout.fillWidth: true
-                }
-
                 ExpressiveButton {
                     variant: "tonal"
                     iconName: "play_arrow"
@@ -364,7 +353,7 @@ ScrollView {
                             Layout.preferredHeight: 44
                             Layout.alignment: Qt.AlignVCenter
                             radius: 12
-                            color: Qt.rgba(1, 1, 1, 0.10)
+                            color: Theme.pillFill
 
                             Icon {
                                 anchors.centerIn: parent
@@ -430,7 +419,7 @@ ScrollView {
                             Layout.preferredHeight: 44
                             Layout.alignment: Qt.AlignVCenter
                             radius: 12
-                            color: Qt.rgba(1, 1, 1, 0.10)
+                            color: Theme.pillFill
 
                             Icon {
                                 anchors.centerIn: parent
@@ -490,7 +479,7 @@ ScrollView {
                             Layout.preferredHeight: 44
                             Layout.alignment: Qt.AlignVCenter
                             radius: 12
-                            color: Qt.rgba(1, 1, 1, 0.10)
+                            color: Theme.pillFill
 
                             Icon {
                                 anchors.centerIn: parent
@@ -565,7 +554,7 @@ ScrollView {
                         Layout.preferredHeight: 48
                         Layout.alignment: Qt.AlignVCenter
                         radius: 12
-                        color: Qt.rgba(1, 1, 1, 0.10)
+                        color: Theme.pillFill
 
                         RoundedImage {
                             anchors.fill: parent
@@ -593,7 +582,7 @@ ScrollView {
                         clip: true
 
                         Text {
-                            text: (player && player.hasTrack) ? player.trackTitle : ""
+                            text: (player && player.hasTrack) ? (player.trackTitle || qsTr("Без названия")) : ""
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSubtitle
                             font.bold: true
@@ -604,7 +593,7 @@ ScrollView {
                         }
 
                         Text {
-                            text: (player && player.hasTrack) ? (player.artist + (player.album ? ("  •  " + player.album) : "")) : ""
+                            text: (player && player.hasTrack) ? ((player.artist || qsTr("Неизвестный исполнитель")) + (player.album ? ("  •  " + player.album) : "")) : ""
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontCaption
                             color: Theme.textSecondary
@@ -614,19 +603,19 @@ ScrollView {
                         }
                     }
 
-                    // Кнопка Play/Pause (белый круг с тёмной иконкой)
+                    // Кнопка Play/Pause (круг с контрастной иконкой)
                     Rectangle {
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: 44
                         implicitHeight: 44
                         radius: 22
-                        color: "#FFFFFF"
+                        color: Theme.buttonFilledBg
 
                         Icon {
                             anchors.centerIn: parent
                             name: (player && player.isPlaying) ? "pause" : "play_arrow"
-                            size: 24
-                            color: "#111114"
+                            size: 22
+                            color: Theme.buttonFilledText
                         }
                     }
                 }
