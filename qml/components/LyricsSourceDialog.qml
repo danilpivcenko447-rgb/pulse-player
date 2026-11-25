@@ -580,14 +580,16 @@ Popup {
                         anchors.rightMargin: 16
                         spacing: 12
                         Icon {
-                            name: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? "lyrics" : "description"
+                            name: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? "lyrics" : "menu_book"
                             size: 20
                             color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Theme.primary : Theme.textSecondary
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 2
                             Text {
+                                Layout.fillWidth: true
                                 text: (modelData && modelData.trackName) ? (modelData.trackName + " — " + (modelData.artistName || "")) : ""
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 13
