@@ -23,9 +23,9 @@ Item {
         id: lights
         anchors.fill: parent
         layer.enabled: !root.isMinimized && root.visible
-        // Световые пятна сильно размыты — 1/4 разрешения даёт идентичную картинку при 1/16 расхода памяти GPU/ОЗУ
-        layer.textureSize: Qt.size(Math.max(128, Math.round(width / 4)), Math.max(128, Math.round(height / 4)))
-        layer.effect: MultiEffect { blurEnabled: true; blurMax: 16; blur: 1.0; blurMultiplier: 1.4 }
+        // Световые пятна сильно размыты — низкое разрешение + большой радиус убирают края кругов и экономят память
+        layer.textureSize: Qt.size(192, 128)
+        layer.effect: MultiEffect { blurEnabled: true; blurMax: 44; blur: 1.0; blurMultiplier: 1.7 }
 
         // Верхний левый световой акцент
         Rectangle {

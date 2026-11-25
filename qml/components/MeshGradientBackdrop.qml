@@ -82,117 +82,140 @@ Item {
         color: root.baseColor
     }
 
-    // ================== СЛОЙ 1: ЖИВЫЕ ОРГАНИЧЕСКИЕ СВЕТОВЫЕ ВОЛНЫ (MESH BLOBS) ==================
-    // Аппаратно-ускоренные через GPU MultiEffect размытые световые эллипсы,
-    // создающие текущий градиент жидкого света
+    // ================== СЛОЙ 1: МЯГКИЙ MESH-ГРАДИЕНТ (КОГДА НЕТ ОБЛОЖКИ) ==================
+    // Рендерится в низком разрешении (160x120) с большим радиусом размытия,
+    // чтобы границы пятен полностью растворялись без эффекта «кружков»
     Item {
         id: orbsLayer
         anchors.fill: parent
+        visible: !(root.player && root.player.hasCover)
         opacity: 0.88 * root.intensity
         layer.enabled: !root.isFrozen
-        // Живой градиент полностью размыт — рендер в 1/4 разрешения экономит десятки МБ видеопамяти/ОЗУ
-        layer.textureSize: Qt.size(Math.max(128, Math.round(width / 4)), Math.max(128, Math.round(height / 4)))
+        layer.textureSize: Qt.size(160, 120)
         layer.effect: MultiEffect {
             blurEnabled: true
-            blurMax: 24
+            blurMax: 52
+            blurMultiplier: 1.8
             blur: 1.0
         }
 
-        // Пятно 1: Верх-слева (Основной акцентный цвет)
+        // Волна 1: Верх-слева (Основной акцентный цвет)
         Rectangle {
-            width: Math.max(root.width * 0.72, 480)
-            height: width
-            radius: width / 2
-            x: -width * 0.22 + (root.active ? 60 * Math.sin(root.phase * 0.9) : 0)
-            y: -height * 0.20 + (root.active ? 45 * Math.cos(root.phase * 0.75) : 0)
+            width: Math.max(root.width * 0.82, 520)
+            height: width * 0.78
+            radius: height / 2
+            x: -width * 0.25 + (root.active ? 60 * Math.sin(root.phase * 0.9) : 0)
+            y: -height * 0.22 + (root.active ? 45 * Math.cos(root.phase * 0.75) : 0)
             scale: (1.0 + 0.14 * Math.sin(root.phase * 1.2)) * root.breathe
-            color: Theme.alpha(root.color0, 0.48)
+            color: Theme.alpha(root.color0, 0.44)
         }
 
-        // Пятно 2: Верх-справа (Вторичный цвет альбома)
+        // Волна 2: Верх-справа (Вторичный цвет альбома)
         Rectangle {
-            width: Math.max(root.width * 0.68, 440)
-            height: width
-            radius: width / 2
-            x: root.width - width * 0.68 + (root.active ? 55 * Math.cos(root.phase * 0.8) : 0)
-            y: -height * 0.05 + (root.active ? 50 * Math.sin(root.phase * 1.1) : 0)
+            width: Math.max(root.width * 0.76, 480)
+            height: width * 0.80
+            radius: height / 2
+            x: root.width - width * 0.65 + (root.active ? 55 * Math.cos(root.phase * 0.8) : 0)
+            y: -height * 0.08 + (root.active ? 50 * Math.sin(root.phase * 1.1) : 0)
             scale: (1.0 + 0.16 * Math.cos(root.phase * 0.95)) * root.breathe
-            color: Theme.alpha(root.color1, 0.42)
+            color: Theme.alpha(root.color1, 0.38)
         }
 
-        // Пятно 3: Низ-слева / центр (Третичный тон)
+        // Волна 3: Низ-слева (Третичный тон)
+        Rectangle {
+            width: Math.max(root.width * 0.86, 560)
+            height: width * 0.76
+            radius: height / 2
+            x: -width * 0.15 + (root.active ? 65 * Math.sin(root.phase * 0.65 + 1.8) : 0)
+            y: root.height - height * 0.60 + (root.active ? 42 * Math.cos(root.phase * 0.85 + 0.5) : 0)
+            scale: (1.0 + 0.13 * Math.sin(root.phase * 0.7 + 2.0)) * root.breathe
+            color: Theme.alpha(root.color2, 0.34)
+        }
+
+        // Волна 4: Низ-справа (Глубокий оттенок контейнера)
         Rectangle {
             width: Math.max(root.width * 0.78, 520)
-            height: width
-            radius: width / 2
-            x: -width * 0.10 + (root.active ? 65 * Math.sin(root.phase * 0.65 + 1.8) : 0)
-            y: root.height - height * 0.62 + (root.active ? 42 * Math.cos(root.phase * 0.85 + 0.5) : 0)
-            scale: (1.0 + 0.13 * Math.sin(root.phase * 0.7 + 2.0)) * root.breathe
-            color: Theme.alpha(root.color2, 0.38)
-        }
-
-        // Пятно 4: Низ-справа (Теплый оттенок контейнера)
-        Rectangle {
-            width: Math.max(root.width * 0.70, 500)
-            height: width
-            radius: width / 2
-            x: root.width - width * 0.52 + (root.active ? 48 * Math.cos(root.phase * 1.05 + 2.2) : 0)
-            y: root.height - height * 0.55 + (root.active ? 52 * Math.sin(root.phase * 0.8 + 1.1) : 0)
+            height: width * 0.82
+            radius: height / 2
+            x: root.width - width * 0.50 + (root.active ? 48 * Math.cos(root.phase * 1.05 + 2.2) : 0)
+            y: root.height - height * 0.52 + (root.active ? 52 * Math.sin(root.phase * 0.8 + 1.1) : 0)
             scale: (1.0 + 0.15 * Math.cos(root.phase * 1.15 + 1.0)) * root.breathe
-            color: Theme.alpha(root.color3, 0.36)
+            color: Theme.alpha(root.color3, 0.34)
         }
 
-        // Пятно 5: Центр (Пульсирующее глубокое сердце палитры)
+        // Волна 5: Центральное свечение
         Rectangle {
-            width: Math.max(root.width * 0.55, 380)
-            height: width
-            radius: width / 2
+            width: Math.max(root.width * 0.65, 420)
+            height: width * 0.75
+            radius: height / 2
             x: (root.width - width) / 2 + (root.active ? 32 * Math.sin(root.phase * 0.5 + 3.0) : 0)
             y: (root.height - height) / 2 + (root.active ? 30 * Math.cos(root.phase * 0.55 + 1.5) : 0)
-            scale: 0.92 + (root.isPlayingNow ? 0.22 * (root.breathe - 1.0) * 3.0 : 0.0)
-            color: Theme.alpha(root.color4, 0.32)
+            scale: 0.95 + (root.isPlayingNow ? 0.20 * (root.breathe - 1.0) * 3.0 : 0.0)
+            color: Theme.alpha(root.color4, 0.28)
         }
     }
 
-    // ================== СЛОЙ 2: АППАРАТНО РАЗМЫТАЯ ТЕКСТУРА ОБЛОЖКИ ==================
-    // Передаёт уникальный хроматический рисунок оригинального арта
-    Image {
-        id: coverSourceImg
+    // ================== СЛОЙ 2: ОРГАНИЧЕСКИЙ «ЖИДКИЙ» ПОТОК ИЗ ОБЛОЖКИ ==================
+    // Два встречно-дрейфующих слоя самой обложки в одном низкоразмерном размытом буфере (256x256):
+    // даёт плавное перетекание цветов в стиле Apple Music без геометрических кругов
+    Item {
+        id: liquidCoverCanvas
         anchors.fill: parent
-        source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
-        sourceSize: Qt.size(384, 384)
-        fillMode: Image.PreserveAspectCrop
-        visible: false
-        smooth: true
-        mipmap: false
-    }
-
-    MultiEffect {
-        id: coverBlurEffect
-        anchors.fill: parent
-        source: coverSourceImg
         visible: !!(root.player && root.player.hasCover) && !root.isFrozen
-        scale: 1.24 + 0.06 * (root.breathe - 1.0)
-        x: root.active ? 18 * Math.sin(root.phase * 0.35) : 0
-        y: root.active ? 14 * Math.cos(root.phase * 0.30) : 0
-        rotation: root.active ? 2.2 * Math.sin(root.phase * 0.20) : 0
-        blurEnabled: true
-        blurMax: 88
-        blur: 1.0
-        saturation: 0.48
-        brightness: -0.05
-        opacity: 0.65 * root.intensity
+        opacity: 0.88 * root.intensity
+        clip: true
+        layer.enabled: visible
+        layer.textureSize: Qt.size(256, 256)
+        layer.effect: MultiEffect {
+            blurEnabled: true
+            blurMax: 48
+            blurMultiplier: 1.4
+            blur: 1.0
+            saturation: 0.44
+            brightness: -0.06
+        }
+
+        // Основной слой обложки (медленный дрейф + мягкое дыхание)
+        Image {
+            id: coverLayerA
+            anchors.fill: parent
+            source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
+            sourceSize: Qt.size(160, 160)
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+            mipmap: false
+            scale: 1.48 + 0.08 * (root.breathe - 1.0)
+            x: root.active ? 42 * Math.sin(root.phase * 0.35) : 0
+            y: root.active ? 34 * Math.cos(root.phase * 0.28) : 0
+            rotation: root.active ? 10.0 * Math.sin(root.phase * 0.22) : 0
+        }
+
+        // Второй слой той же обложки (перевёрнут и смещён в противофазе для объёмного перетекания)
+        Image {
+            id: coverLayerB
+            anchors.fill: parent
+            source: coverLayerA.source
+            sourceSize: Qt.size(160, 160)
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+            mipmap: false
+            opacity: 0.58
+            scale: 1.74 + 0.10 * (root.breathe - 1.0)
+            x: root.active ? -48 * Math.cos(root.phase * 0.30) : 0
+            y: root.active ? -38 * Math.sin(root.phase * 0.25) : 0
+            rotation: 180 + (root.active ? -14.0 * Math.cos(root.phase * 0.18) : 0)
+        }
     }
 
     // ================== СЛОЙ 3: ДИНАМИЧЕСКИЙ МЯГКИЙ БЛИК ==================
     Rectangle {
         anchors.fill: parent
-        opacity: 0.14 * root.intensity
+        opacity: 0.12 * root.intensity
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Theme.alpha(root.color0, 0.35) }
+            GradientStop { position: 0.0; color: Theme.alpha(root.color0, 0.30) }
             GradientStop { position: 0.5; color: "transparent" }
-            GradientStop { position: 1.0; color: Theme.alpha(root.color1, 0.30) }
+            GradientStop { position: 1.0; color: Theme.alpha(root.color1, 0.26) }
         }
     }
 
