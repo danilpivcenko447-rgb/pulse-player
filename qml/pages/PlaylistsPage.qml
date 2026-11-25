@@ -1,9 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
-import QtQuick.Effects
 import MusicPlayer
+import ".."
 import "../components"
 
 Item {

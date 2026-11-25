@@ -17,7 +17,7 @@ Item {
     property alias status: sourceItem.status
     property alias sourceSize: sourceItem.sourceSize
 
-    readonly property bool hasValidImage: sourceItem.status === Image.Ready && sourceItem.source != ""
+    readonly property bool hasValidImage: sourceItem.status === Image.Ready && sourceItem.source.toString() !== ""
 
     // Исходное изображение
     Image {

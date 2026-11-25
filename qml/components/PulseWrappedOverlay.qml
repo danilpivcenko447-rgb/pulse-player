@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
 import MusicPlayer
@@ -465,8 +464,8 @@ Item {
                                         spacing: 6
 
                                         Rectangle {
-                                            width: 28
-                                            height: 28
+                                            Layout.preferredWidth: 28
+                                            Layout.preferredHeight: 28
                                             radius: 14
                                             color: Qt.rgba(255/255, 112/255, 67/255, 0.20)
                                             Icon {
@@ -508,8 +507,8 @@ Item {
                                         spacing: 6
 
                                         Rectangle {
-                                            width: 28
-                                            height: 28
+                                            Layout.preferredWidth: 28
+                                            Layout.preferredHeight: 28
                                             radius: 14
                                             color: Qt.rgba(66/255, 165/255, 245/255, 0.20)
                                             Icon {
@@ -599,8 +598,8 @@ Item {
                         // Аватар артиста с золотым нимбом
                         Item {
                             Layout.alignment: Qt.AlignHCenter
-                            width: 170
-                            height: 170
+                            Layout.preferredWidth: 170
+                            Layout.preferredHeight: 170
 
                             Rectangle {
                                 anchors.fill: parent
@@ -743,7 +742,7 @@ Item {
                             color: Theme.textSecondary
                         }
 
-                        Item { height: 4 }
+                        Item { Layout.preferredHeight: 4 }
 
                         ListView {
                             Layout.fillWidth: true
@@ -883,8 +882,8 @@ Item {
                         // Бейдж с обложкой и повтором
                         Item {
                             Layout.alignment: Qt.AlignHCenter
-                            width: 140
-                            height: 140
+                            Layout.preferredWidth: 140
+                            Layout.preferredHeight: 140
 
                             Rectangle {
                                 anchors.fill: parent
@@ -1275,8 +1274,8 @@ Item {
                                     Layout.alignment: Qt.AlignHCenter
                                     spacing: 8
                                     Rectangle {
-                                        width: 28
-                                        height: 28
+                                        Layout.preferredWidth: 28
+                                        Layout.preferredHeight: 28
                                         radius: 14
                                         color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
                                         Icon {
@@ -1331,8 +1330,8 @@ Item {
                                     Layout.alignment: Qt.AlignHCenter
                                     spacing: 8
                                     Rectangle {
-                                        width: 28
-                                        height: 28
+                                        Layout.preferredWidth: 28
+                                        Layout.preferredHeight: 28
                                         radius: 14
                                         color: Qt.rgba(Theme.secondary.r, Theme.secondary.g, Theme.secondary.b, 0.20)
                                         Icon {
@@ -1438,7 +1437,7 @@ Item {
                             }
                         }
 
-                        Item { height: 8 }
+                        Item { Layout.preferredHeight: 8 }
 
                         // Топ-3 жанра
                         ColumnLayout {
@@ -1557,7 +1556,7 @@ Item {
                                     }
                                 }
 
-                                Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.10) }
+                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
 
                                 // 1. Время
                                 RowLayout {

@@ -345,7 +345,7 @@ Item {
                 ScrollBar.horizontal: ScrollBar {
                     id: albumsScrollBar
                     policy: ScrollBar.AsNeeded
-                    active: searchAlbumsList.moving || searchAlbumsList.hovered || albumsScrollBar.hovered
+                    active: searchAlbumsList.moving || albumsScrollBar.hovered
                     onPressedChanged: {
                         if (pressed && searchAlbumsScrollAnim.running) searchAlbumsScrollAnim.stop();
                     }
@@ -415,7 +415,7 @@ Item {
         // Заголовок таблицы треков в стиле Spotify (#, НАЗВАНИЕ, АЛЬБОМ, ДЛИТЕЛЬНОСТЬ)
         Rectangle {
             Layout.fillWidth: true
-            height: 28
+            Layout.preferredHeight: 28
             color: "transparent"
             visible: trackModel.count > 0
 

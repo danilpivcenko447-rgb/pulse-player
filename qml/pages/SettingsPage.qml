@@ -2226,7 +2226,7 @@ Item {
                                     Rectangle {
                                         visible: index < 6
                                         Layout.fillWidth: true
-                                        height: 1
+                                        Layout.preferredHeight: 1
                                         color: Theme.divider
                                     }
                                 }
@@ -2251,9 +2251,9 @@ Item {
                             RowLayout {
                                 spacing: 12
                                 Rectangle {
-                                    width: 36
-                                    height: 36
-                                    radius: 10
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
+                                    radius: Theme.radiusSmall
                                     color: Qt.rgba(0.55, 0.40, 0.95, 0.18)
                                     Icon {
                                         anchors.centerIn: parent
@@ -2332,7 +2332,7 @@ Item {
                                     Rectangle {
                                         visible: index < 3
                                         Layout.fillWidth: true
-                                        height: 1
+                                        Layout.preferredHeight: 1
                                         color: Theme.divider
                                     }
                                 }
@@ -2363,10 +2363,10 @@ Item {
                             spacing: 14
 
                             Rectangle {
-                                width: 40
-                                height: 40
-                                radius: 12
-                                color: Qt.rgba(1, 1, 1, 0.10)
+                                Layout.preferredWidth: 40
+                                Layout.preferredHeight: 40
+                                radius: Theme.radiusMedium
+                                color: Theme.pillFill
                                 Icon {
                                     anchors.centerIn: parent
                                     name: "folder"

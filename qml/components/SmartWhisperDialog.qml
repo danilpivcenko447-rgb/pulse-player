@@ -94,9 +94,9 @@ Popup {
             spacing: 12
 
             Rectangle {
-                width: 40
-                height: 40
-                radius: 12
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 40
+                radius: Theme.radiusMedium
                 color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
                 border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
                 border.width: 1
@@ -190,8 +190,8 @@ Popup {
             Rectangle {
                 id: recTile
                 Layout.fillWidth: true
-                height: 58
-                radius: 16
+                Layout.preferredHeight: 58
+                radius: Theme.radiusMedium
                 color: recMouse.pressed
                     ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
                     : (recMouse.containsMouse
@@ -246,17 +246,19 @@ Popup {
                         spacing: 2
 
                         Text {
+                            Layout.fillWidth: true
                             text: root.isAlreadySynced
                                 ? qsTr("Оставить текущий текст")
                                 : qsTr("Загрузить точный текст из LRCLIB")
                             font.family: Theme.fontFamily
-                            font.pixelSize: 13
+                            font.pixelSize: Theme.fontBody
                             font.bold: true
                             color: Theme.textPrimary
                             elide: Text.ElideRight
                         }
 
                         Text {
+                            Layout.fillWidth: true
                             text: root.isAlreadySynced
                                 ? qsTr("Сохранить качественный проверенный текст")
                                 : qsTr("Проверенный текст караоке из открытой базы")
@@ -268,9 +270,9 @@ Popup {
                     }
 
                     Rectangle {
-                        height: 20
+                        Layout.preferredHeight: 20
                         radius: 10
-                        width: recBadgeText.implicitWidth + 12
+                        Layout.preferredWidth: recBadgeText.implicitWidth + 12
                         color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.25)
                         border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45)
                         border.width: 1
@@ -291,8 +293,8 @@ Popup {
             Rectangle {
                 id: whisperTile
                 Layout.fillWidth: true
-                height: 58
-                radius: 16
+                Layout.preferredHeight: 58
+                radius: Theme.radiusMedium
                 color: whisperMouse.pressed
                     ? Qt.rgba(1, 1, 1, 0.12)
                     : (whisperMouse.containsMouse
@@ -375,8 +377,8 @@ Popup {
             Rectangle {
                 id: deleteTile
                 Layout.fillWidth: true
-                height: 50
-                radius: 14
+                Layout.preferredHeight: 50
+                radius: Theme.radiusMedium
                 visible: root.hasLocalLrc
                 color: deleteMouse.pressed
                     ? Qt.rgba(255/255, 75/255, 75/255, 0.18)

@@ -23,7 +23,7 @@ Item {
     opacity: 0.0
 
     Behavior on opacity {
-        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
     }
 
     // Локальные модели для изоляции поиска от основных списков страниц

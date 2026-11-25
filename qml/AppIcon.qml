@@ -1,6 +1,6 @@
 import QtQuick
-import QtQuick.Effects
 import MusicPlayer
+import "components"
 
 Item {
     id: root

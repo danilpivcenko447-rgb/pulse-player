@@ -19,13 +19,15 @@ ScrollView {
     signal openPulseWrapped()
 
     function currentScrollY() {
-        return contentItem ? contentItem.contentY : 0;
+        const flick = root.contentItem as Flickable;
+        return flick ? flick.contentY : 0;
     }
 
     function setScrollY(y) {
-        if (contentItem) {
-            var maxY = Math.max(0, contentItem.contentHeight - height);
-            contentItem.contentY = Math.min(y, maxY);
+        const flick = root.contentItem as Flickable;
+        if (flick) {
+            const maxY = Math.max(0, flick.contentHeight - root.height);
+            flick.contentY = Math.min(y, maxY);
         }
     }
 

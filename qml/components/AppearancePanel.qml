@@ -72,14 +72,19 @@ ColumnLayout {
                 required property var modelData
                 implicitWidth: 144
                 implicitHeight: 76
+                hoverEnabled: true
                 Accessible.name: modelData.title
                 Accessible.description: qsTr("Применить цветовую палитру")
                 onClicked: { Theme.dynamicColors = false; AppearanceSettings.applyPreset(modelData.key); }
+                scale: pressed ? 0.96 : (hovered ? 1.02 : 1.0)
+                Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
                 background: Rectangle {
-                    radius: 16
-                    color: Theme.surfaceContainerHigh
+                    radius: Theme.radiusMedium
+                    color: presetButton.pressed ? Theme.cardFillPressed : (presetButton.hovered ? Theme.cardFillHover : Theme.cardFill)
                     border.width: presetButton.activeFocus || (!Theme.dynamicColors && AppearanceSettings.preset === presetButton.modelData.key) ? 2 : 1
-                    border.color: !Theme.dynamicColors && AppearanceSettings.preset === presetButton.modelData.key ? Theme.primary : Theme.outlineVariant
+                    border.color: presetButton.activeFocus || (!Theme.dynamicColors && AppearanceSettings.preset === presetButton.modelData.key) ? Theme.primary : Theme.outlineVariant
+                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
                 }
                 contentItem: Column {
                     spacing: 8
@@ -90,7 +95,17 @@ ColumnLayout {
                         Rectangle { width: 24; height: 24; radius: 12; color: presetButton.modelData.a }
                         Rectangle { width: 24; height: 24; radius: 12; color: presetButton.modelData.b }
                     }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: presetButton.modelData.title; color: Theme.textPrimary; font.pixelSize: 12 }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 124
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        text: presetButton.modelData.title
+                        color: Theme.textPrimary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontCaption
+                    }
                 }
             }
         }
@@ -109,14 +124,32 @@ ColumnLayout {
                 required property var modelData
                 implicitWidth: 178
                 implicitHeight: 44
+                hoverEnabled: true
                 Accessible.name: modelData.title + ": " + modelData.value
                 onClicked: root.editColor(modelData.key, modelData.value)
-                background: Rectangle { radius: 12; color: Theme.surfaceContainerHigh; border.color: colorButton.activeFocus ? Theme.primary : Theme.outlineVariant }
+                scale: pressed ? 0.96 : (hovered ? 1.02 : 1.0)
+                Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                background: Rectangle {
+                    radius: Theme.radiusMedium
+                    color: colorButton.pressed ? Theme.cardFillPressed : (colorButton.hovered ? Theme.cardFillHover : Theme.cardFill)
+                    border.width: 1
+                    border.color: colorButton.activeFocus ? Theme.primary : Theme.outlineVariant
+                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                }
                 contentItem: Row {
                     spacing: 8
                     anchors.centerIn: parent
-                    Rectangle { width: 22; height: 22; radius: 7; color: colorButton.modelData.value; border.color: Theme.outline }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: colorButton.modelData.title; color: Theme.textPrimary; font.pixelSize: Theme.fontBody }
+                    Rectangle { width: 22; height: 22; radius: Theme.radiusSmall; color: colorButton.modelData.value; border.color: Theme.outline }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: colorButton.modelData.title
+                        color: Theme.textPrimary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontBody
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
                 }
             }
         }

@@ -88,7 +88,7 @@ Menu {
                 name: "arrow_forward"
                 size: 14
                 color: menuItem.hovered ? Theme.primary : Theme.textTertiary
-                visible: !!menuItem.subMenu || (menuItem.hasSubMenu === true)
+                visible: !!menuItem.subMenu
             }
         }
 

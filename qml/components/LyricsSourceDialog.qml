@@ -117,10 +117,10 @@ Popup {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
             Layout.bottomMargin: 10
-            height: 52
-            radius: 16
-            color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.05 : 0.40)
-            border.color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.25)
+            Layout.preferredHeight: 52
+            radius: Theme.radiusMedium
+            color: Theme.cardFill
+            border.color: Theme.outlineVariant
             border.width: 1
             RowLayout {
                 anchors.fill: parent
@@ -136,16 +136,22 @@ Popup {
                     Layout.fillWidth: true
                     spacing: 1
                     Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
                         text: qsTr("Всегда предпочитать караоке (LRC)")
                         font.family: Theme.fontFamily
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fontBody
                         font.bold: true
                         color: Theme.textPrimary
                     }
                     Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
                         text: qsTr("Автопоиск караоке по всем доступным базам")
                         font.family: Theme.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fontCaption
                         color: Theme.textSecondary
                     }
                 }
@@ -173,10 +179,10 @@ Popup {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 4
-                height: 40
-                radius: 12
-                color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.06 : 0.40)
-                border.color: artistInput.activeFocus ? Theme.primary : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.20)
+                Layout.preferredHeight: 40
+                radius: Theme.radiusMedium
+                color: Theme.cardFill
+                border.color: artistInput.activeFocus ? Theme.primary : Theme.outlineVariant
                 border.width: 1
                 RowLayout {
                     anchors.fill: parent
@@ -230,10 +236,10 @@ Popup {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 5
-                height: 40
-                radius: 12
-                color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.06 : 0.40)
-                border.color: titleInput.activeFocus ? Theme.primary : Qt.rgba(1, 1, 1, Theme.isDark ? 0.12 : 0.20)
+                Layout.preferredHeight: 40
+                radius: Theme.radiusMedium
+                color: Theme.cardFill
+                border.color: titleInput.activeFocus ? Theme.primary : Theme.outlineVariant
                 border.width: 1
                 RowLayout {
                     anchors.fill: parent
@@ -469,16 +475,17 @@ Popup {
                                 Text {
                                     text: modelData.name || ""
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 14
+                                    font.pixelSize: Theme.fontBody
                                     font.bold: true
                                     color: Theme.textPrimary
                                     elide: Text.ElideRight
+                                    Layout.fillWidth: true
                                 }
                                 Rectangle {
                                     visible: !!modelData.badge
-                                    height: 18
+                                    Layout.preferredHeight: 18
                                     radius: 9
-                                    width: lrcBadgeText.implicitWidth + 10
+                                    Layout.preferredWidth: lrcBadgeText.implicitWidth + 10
                                     color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.20)
                                     Text {
                                         id: lrcBadgeText
@@ -491,9 +498,10 @@ Popup {
                                 }
                             }
                             Text {
+                                Layout.fillWidth: true
                                 text: providerDelegate.isCurrentSource ? qsTr("Текущий источник") : (modelData.description || qsTr("Нажмите, чтобы загрузить"))
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fontCaption
                                 color: providerDelegate.isCurrentSource ? Theme.primary : Theme.textSecondary
                                 elide: Text.ElideRight
                             }
@@ -598,9 +606,9 @@ Popup {
                             }
                         }
                         Rectangle {
-                            height: 20
+                            Layout.preferredHeight: 20
                             radius: 10
-                            width: resBadge.implicitWidth + 12
+                            Layout.preferredWidth: resBadge.implicitWidth + 12
                             color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22) : Qt.rgba(1, 1, 1, 0.10)
                             Text {
                                 id: resBadge
