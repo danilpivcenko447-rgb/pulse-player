@@ -17,6 +17,7 @@ Item {
 
     signal openAlbumRequested(int albumId, var albumData)
     signal openArtistRequested(int artistId, var artistData)
+    signal openAlbumInSpotifyRequested(string albumTitle, string artistName, string coverUrl, var deezerAlbumId)
     signal backRequested()
     signal showToastRequested(string message)
     signal artistTabChangedByUser(string tab)
@@ -647,13 +648,15 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (modelData.link) {
-                                    Qt.openUrlExternally(modelData.link);
-                                } else {
-                                    root.showToastRequested(qsTr("Альбом «%1» (%2 г.)").arg(modelData.title).arg(modelData.year));
-                                }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: modelData.title || ""
+                            Accessible.onPressAction: openDiscographyItem()
+                            function openDiscographyItem() {
+                                var artistName = (root.selectedArtistData && root.selectedArtistData.name) ? root.selectedArtistData.name : "";
+                                var cover = modelData.coverUri || modelData.coverBig || "";
+                                root.openAlbumInSpotifyRequested(modelData.title || "", artistName, cover, modelData.id || 0);
                             }
+                            onClicked: openDiscographyItem()
                         }
 
                         ColumnLayout {
@@ -745,10 +748,9 @@ Item {
                                 Item { Layout.fillWidth: true }
 
                                 Icon {
-                                    name: "open_in_new"
+                                    name: "spotify"
                                     size: 14
-                                    color: albumMouse.containsMouse ? Theme.accent : Theme.textTertiary
-                                    visible: !!modelData.link
+                                    color: albumMouse.containsMouse ? "#1DB954" : Theme.textTertiary
                                 }
                             }
                         }

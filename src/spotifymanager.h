@@ -137,6 +137,9 @@ public:
     // Открытие альбома по Spotify ID
     Q_INVOKABLE void openAlbumById(const QString &albumId, const QString &name = QString(), const QString &coverUrl = QString());
 
+    // Открытие альбома из дискографии артиста (через поиск Spotify API с резервной загрузкой из Deezer)
+    Q_INVOKABLE void openAlbumBySearch(const QString &albumTitle, const QString &artistName, const QString &coverUrl = QString(), qint64 deezerAlbumId = 0);
+
     // Удаление локального трека с диска и из медиатеки
     Q_INVOKABLE bool deleteLocalTrack(const QString &artist, const QString &title);
 
@@ -322,6 +325,7 @@ private:
 
     // Генерация уникального ключа трека для быстрого кэша
     static QString makeTrackKey(const QString &artist, const QString &title);
+    void fetchDeezerAlbumFallback(qint64 deezerAlbumId, const QString &albumTitle, const QString &artistName, const QString &coverUrl);
 
     // Кэш сопоставления Spotify треков с локальными треками (чтобы UI не сканировал базу при каждом рендере)
     mutable QHash<QString, int> m_matchedLocalTrackIds;

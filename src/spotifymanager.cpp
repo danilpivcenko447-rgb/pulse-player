@@ -1419,8 +1419,22 @@ void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
 
 void SpotifyManager::importPlaylistByUrl(const QString &urlOrId, const QString &customName)
 {
+    const QString trimmedInput = urlOrId.trimmed();
+    // Если альбом/плейлист уже загружен в предпросмотр (в т.ч. из Deezer-дискографии), импортируем напрямую без повторного запроса
+    if (!trimmedInput.isEmpty() &&
+        m_urlPlaylistInfo.value(QStringLiteral("id")).toString() == trimmedInput &&
+        m_urlPlaylistInfo.contains(QStringLiteral("tracks"))) {
+        const QVariantList tracks = m_urlPlaylistInfo.value(QStringLiteral("tracks")).toList();
+        QString targetName = customName.trimmed();
+        if (targetName.isEmpty()) {
+            targetName = m_urlPlaylistInfo.value(QStringLiteral("name")).toString();
+        }
+        importParsedTracks(targetName, tracks);
+        return;
+    }
+
     QString type, id;
-    if (!parseSpotifyUrl(urlOrId, type, id)) {
+    if (!parseSpotifyUrl(trimmedInput, type, id)) {
         emit playlistImportFailed(tr("Некорректная ссылка Spotify"));
         return;
     }
@@ -3059,6 +3073,183 @@ void SpotifyManager::openAlbumById(const QString &albumId, const QString &name, 
 
     const QString spotifyUrl = QStringLiteral("https://open.spotify.com/album/") + albumId;
     fetchPlaylistFromUrl(spotifyUrl);
+}
+
+void SpotifyManager::openAlbumBySearch(const QString &albumTitle, const QString &artistName, const QString &coverUrl, qint64 deezerAlbumId)
+{
+    const QString cleanTitle = albumTitle.trimmed();
+    const QString cleanArtist = artistName.trimmed();
+    if (cleanTitle.isEmpty()) return;
+
+    clearUrlPreview();
+    setLoadingUrl(true);
+    setStatus(tr("Открытие альбома «%1»...").arg(cleanTitle));
+
+    const QString query = !cleanArtist.isEmpty()
+        ? QStringLiteral("%1 %2").arg(cleanArtist, cleanTitle)
+        : cleanTitle;
+
+    // Если Spotify авторизован и токен свежий — сначала пробуем найти альбом через Spotify Web API
+    if (m_isConnected && !m_accessToken.isEmpty() && QDateTime::currentDateTime() < m_tokenExpiry) {
+        const QString encoded = QString::fromUtf8(QUrl::toPercentEncoding(query));
+        const QString url = QStringLiteral("https://api.spotify.com/v1/search?q=%1&type=album&limit=5").arg(encoded);
+        const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
+
+        QNetworkReply *reply = m_nam.get(request);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, cleanTitle, cleanArtist, coverUrl, deezerAlbumId]() {
+            reply->deleteLater();
+
+            if (reply->error() == QNetworkReply::NoError) {
+                const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+                const QJsonArray items = doc.object().value(QStringLiteral("albums")).toObject().value(QStringLiteral("items")).toArray();
+                if (!items.isEmpty()) {
+                    QJsonObject bestObj = items.first().toObject();
+                    const QString targetNorm = normalizeForMatch(cleanTitle);
+                    for (const auto &v : items) {
+                        const QJsonObject obj = v.toObject();
+                        if (normalizeForMatch(obj.value(QStringLiteral("name")).toString()) == targetNorm) {
+                            bestObj = obj;
+                            break;
+                        }
+                    }
+
+                    const QString albId = bestObj.value(QStringLiteral("id")).toString();
+                    if (!albId.isEmpty()) {
+                        const QString albName = bestObj.value(QStringLiteral("name")).toString();
+                        QString albCover = coverUrl;
+                        const QJsonArray imgs = bestObj.value(QStringLiteral("images")).toArray();
+                        if (!imgs.isEmpty()) {
+                            albCover = imgs.first().toObject().value(QStringLiteral("url")).toString();
+                        }
+                        openAlbumById(albId, albName.isEmpty() ? cleanTitle : albName, albCover);
+                        return;
+                    }
+                }
+            } else {
+                int httpCode = 0;
+                QString plainBody;
+                const QString detailedMsg = extractSpotifyApiError(reply, httpCode, plainBody);
+                if (httpCode == 403) {
+                    setStatus(formatSpotify403Message(detailedMsg, plainBody));
+                }
+            }
+
+            // Резервная загрузка треклиста из Deezer, если Spotify API недоступен (403/оффлайн) или не нашёл альбом
+            if (deezerAlbumId > 0) {
+                fetchDeezerAlbumFallback(deezerAlbumId, cleanTitle, cleanArtist, coverUrl);
+            } else {
+                setLoadingUrl(false);
+                emit playlistUrlError(tr("Не удалось загрузить альбом «%1»").arg(cleanTitle));
+            }
+        });
+        return;
+    }
+
+    if (deezerAlbumId > 0) {
+        fetchDeezerAlbumFallback(deezerAlbumId, cleanTitle, cleanArtist, coverUrl);
+        return;
+    }
+
+    setLoadingUrl(false);
+    searchSpotify(query);
+}
+
+void SpotifyManager::fetchDeezerAlbumFallback(qint64 deezerAlbumId, const QString &albumTitle, const QString &artistName, const QString &coverUrl)
+{
+    if (deezerAlbumId <= 0) {
+        setLoadingUrl(false);
+        return;
+    }
+
+    setLoadingUrl(true);
+    setStatus(tr("Загрузка альбома «%1»...").arg(albumTitle));
+
+    const QString url = QStringLiteral("https://api.deezer.com/album/%1").arg(deezerAlbumId);
+    QNetworkRequest request((QUrl(url)));
+    request.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+
+    QNetworkReply *reply = m_nam.get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, deezerAlbumId, albumTitle, artistName, coverUrl]() {
+        reply->deleteLater();
+        setLoadingUrl(false);
+
+        if (reply->error() != QNetworkReply::NoError) {
+            emit playlistUrlError(tr("Не удалось загрузить альбом: %1").arg(reply->errorString()));
+            return;
+        }
+
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        if (!doc.isObject()) {
+            emit playlistUrlError(tr("Некорректный ответ каталога альбомов"));
+            return;
+        }
+
+        const QJsonObject rootObj = doc.object();
+        const QString albName = !rootObj.value(QStringLiteral("title")).toString().isEmpty()
+            ? rootObj.value(QStringLiteral("title")).toString()
+            : albumTitle;
+        const QString albArtist = !rootObj.value(QStringLiteral("artist")).toObject().value(QStringLiteral("name")).toString().isEmpty()
+            ? rootObj.value(QStringLiteral("artist")).toObject().value(QStringLiteral("name")).toString()
+            : artistName;
+
+        QString albCover = rootObj.value(QStringLiteral("cover_xl")).toString();
+        if (albCover.isEmpty()) albCover = rootObj.value(QStringLiteral("cover_big")).toString();
+        if (albCover.isEmpty()) albCover = rootObj.value(QStringLiteral("cover_medium")).toString();
+        if (albCover.isEmpty()) albCover = coverUrl;
+
+        const QJsonArray items = rootObj.value(QStringLiteral("tracks")).toObject().value(QStringLiteral("data")).toArray();
+        QVariantList tracks;
+        for (const auto &itemVal : items) {
+            const QJsonObject trackObj = itemVal.toObject();
+            const QString tTitle = trackObj.value(QStringLiteral("title")).toString().trimmed();
+            if (tTitle.isEmpty()) continue;
+
+            QString tArtist = trackObj.value(QStringLiteral("artist")).toObject().value(QStringLiteral("name")).toString().trimmed();
+            if (tArtist.isEmpty()) tArtist = albArtist;
+
+            QVariantMap t;
+            t[QStringLiteral("id")] = QString::number(trackObj.value(QStringLiteral("id")).toInteger());
+            t[QStringLiteral("title")] = tTitle;
+            t[QStringLiteral("artist")] = tArtist;
+            t[QStringLiteral("artists")] = QVariant::fromValue(QStringList{tArtist});
+            t[QStringLiteral("album")] = albName;
+            t[QStringLiteral("albumId")] = QString::number(deezerAlbumId);
+            t[QStringLiteral("coverUrl")] = albCover;
+
+            const int ms = trackObj.value(QStringLiteral("duration")).toInt() * 1000;
+            t[QStringLiteral("durationMs")] = ms;
+            const int totalSec = ms / 1000;
+            t[QStringLiteral("durationText")] = QStringLiteral("%1:%2")
+                .arg(totalSec / 60)
+                .arg(totalSec % 60, 2, 10, QLatin1Char('0'));
+            t[QStringLiteral("uri")] = trackObj.value(QStringLiteral("link")).toString();
+            t[QStringLiteral("isPlayable")] = true;
+
+            tracks.append(t);
+        }
+
+        if (tracks.isEmpty()) {
+            emit playlistUrlError(tr("В альбоме «%1» не найдено треков").arg(albName));
+            return;
+        }
+
+        QVariantMap info;
+        info[QStringLiteral("id")] = QStringLiteral("deezer_album_%1").arg(deezerAlbumId);
+        info[QStringLiteral("type")] = QStringLiteral("album");
+        info[QStringLiteral("name")] = albName;
+        info[QStringLiteral("owner")] = !albArtist.isEmpty() ? albArtist : tr("Каталог альбомов");
+        info[QStringLiteral("coverUrl")] = albCover;
+        info[QStringLiteral("trackCount")] = tracks.size();
+        info[QStringLiteral("tracks")] = tracks;
+        info[QStringLiteral("sourceUrl")] = rootObj.value(QStringLiteral("link")).toString();
+
+        m_urlPlaylistInfo = info;
+        emit urlPlaylistInfoChanged();
+        checkPlaylistMatches();
+        emit playlistUrlLoaded(info);
+        setStatus(tr("Открыт альбом «%1» (%2 треков)").arg(albName).arg(tracks.size()));
+    });
 }
 
 bool SpotifyManager::deleteLocalTrack(const QString &artist, const QString &title)

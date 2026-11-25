@@ -3201,6 +3201,12 @@ ApplicationWindow {
                         onOpenAlbumRequested: (albumId, albumData) => {
                             root.openAlbum(albumId, albumData, 2, artistsPage.selectedArtistId, artistsPage.selectedArtistData);
                         }
+                        onOpenAlbumInSpotifyRequested: (albumTitle, artistName, coverUrl, deezerAlbumId) => {
+                            root.goToSection(11);
+                            if (typeof spotifyPage !== "undefined" && spotifyPage) {
+                                spotifyPage.openDiscographyAlbum(albumTitle, artistName, coverUrl, deezerAlbumId);
+                            }
+                        }
                         onBackRequested: {
                             if (!navigationHistory.back(root.getCurrentScrollY())) {
                                 artistsPage.resetSelectionDirect();

@@ -86,6 +86,15 @@ Item {
         SpotifyManager.searchSpotify(artistName);
     }
 
+    // Открытие альбома из дискографии артиста прямо внутри вкладки Spotify
+    function openDiscographyAlbum(albumTitle, artistName, coverUrl, deezerAlbumId) {
+        if (!albumTitle) return;
+        root.activeTab = 0;
+        root.searchFilter = "all";
+        searchInput.text = artistName ? (artistName + " - " + albumTitle) : albumTitle;
+        SpotifyManager.openAlbumBySearch(albumTitle, artistName || "", coverUrl || "", Number(deezerAlbumId || 0));
+    }
+
 
 
     Connections {
