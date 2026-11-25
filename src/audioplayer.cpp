@@ -55,6 +55,25 @@
 #include <tpropertymap.h>
 #include <cmath>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <mmdeviceapi.h>
+
+// В MinGW endpointvolume.h содержит только forward-объявление IAudioMeterInformation,
+// поэтому объявляем стандартный COM-интерфейс и его IID напрямую
+static const IID kIID_IAudioMeterInformation = {
+    0xC02216F6, 0x8C67, 0x4B5B, { 0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64 }
+};
+
+struct PulseAudioMeterInformation : public IUnknown
+{
+    virtual HRESULT STDMETHODCALLTYPE GetPeakValue(float *pfPeak) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetMeteringChannelCount(UINT *pnChannelCount) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetChannelsPeakValues(UINT32 u32ChannelCount, float *afPeakValues) = 0;
+    virtual HRESULT STDMETHODCALLTYPE QueryHardwareSupport(DWORD *pdwHardwareSupportMask) = 0;
+};
+#endif
+
 namespace {
 AudioPlayer *s_activeAudioPlayer = nullptr;
 }
@@ -325,12 +344,17 @@ AudioPlayer::AudioPlayer(QObject *parent)
         }
     });
 
-
+    // Таймер лёгкого анализатора бита (~30 Гц, работает только при воспроизведении и открытом окне)
+    m_meterTimer = new QTimer(this);
+    m_meterTimer->setInterval(33);
+    connect(m_meterTimer, &QTimer::timeout, this, &AudioPlayer::updateAudioMeter);
+    connect(this, &AudioPlayer::isPlayingChanged, this, &AudioPlayer::updateTimersState);
 }
 
 AudioPlayer::~AudioPlayer()
 {
     saveSession();
+    releaseAudioMeter();
     m_eqPlayingFlag.store(false, std::memory_order_release);
     if (m_player) {
         m_player->setAudioBufferOutput(nullptr);
@@ -3418,6 +3442,8 @@ void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, con
         return;
     }
 
+    sampleBufferBeat(pcmBytes, fmt);
+
     // 1. Попытка прямого битового вывода через WASAPI Exclusive (если включён пользователем)
     if (m_wasapiExclusive.load(std::memory_order_acquire) && m_wasapiEngine) {
         const bool needReopen = !m_wasapiEngine->isOpen()
@@ -3747,6 +3773,7 @@ void AudioPlayer::setVisualizerActive(bool active)
     if (m_visualizerActive != active) {
         m_visualizerActive = active;
         emit visualizerActiveChanged();
+        updateTimersState();
     }
 }
 
@@ -3755,5 +3782,157 @@ void AudioPlayer::setWindowMinimized(bool minimized)
     if (m_windowMinimized != minimized) {
         m_windowMinimized = minimized;
         emit windowMinimizedChanged();
+        updateTimersState();
+    }
+}
+
+void AudioPlayer::updateTimersState()
+{
+    const bool shouldRun = isPlaying() && !m_windowMinimized;
+    if (shouldRun) {
+        if (m_meterTimer && !m_meterTimer->isActive()) {
+            m_meterTimer->start();
+        }
+    } else {
+        if (m_meterTimer && m_meterTimer->isActive()) {
+            m_meterTimer->stop();
+        }
+        m_dspPeak.store(0.0f, std::memory_order_relaxed);
+        m_dspBassPeak.store(0.0f, std::memory_order_relaxed);
+        m_dspBassLp = 0.0f;
+        if (m_audioLevel != 0.0) {
+            m_audioLevel = 0.0;
+            m_audioLevelLeft = 0.0;
+            m_audioLevelRight = 0.0;
+            emit audioLevelChanged();
+        }
+        if (m_beatLevel != 0.0) {
+            m_beatLevel = 0.0;
+            emit beatLevelChanged();
+        }
+    }
+}
+
+void AudioPlayer::releaseAudioMeter()
+{
+#ifdef Q_OS_WIN
+    for (void *ptr : m_audioMeters) {
+        if (ptr) {
+            static_cast<PulseAudioMeterInformation *>(ptr)->Release();
+        }
+    }
+#endif
+    m_audioMeters.clear();
+}
+
+void AudioPlayer::sampleBufferBeat(const QByteArray &pcmBytes, const QAudioFormat &fmt)
+{
+    const int channels = fmt.channelCount();
+    const int frames = fmt.framesForBytes(pcmBytes.size());
+    if (frames <= 0 || channels <= 0) {
+        return;
+    }
+
+    // Берём до 48 равномерных отсчётов на буфер — нулевые аллокации и <0.001% CPU
+    const int step = qMax(1, frames / 48);
+    float peak = 0.0f;
+    float bassPeak = 0.0f;
+    const auto sf = fmt.sampleFormat();
+
+    auto sampleAt = [&](int frameIdx) -> float {
+        const int base = frameIdx * channels;
+        if (sf == QAudioFormat::Float) {
+            const float *p = reinterpret_cast<const float *>(pcmBytes.constData());
+            return (channels >= 2) ? 0.5f * (p[base] + p[base + 1]) : p[base];
+        } else if (sf == QAudioFormat::Int16) {
+            const qint16 *p = reinterpret_cast<const qint16 *>(pcmBytes.constData());
+            return ((channels >= 2) ? 0.5f * (p[base] + p[base + 1]) : static_cast<float>(p[base])) / 32768.0f;
+        } else if (sf == QAudioFormat::Int32) {
+            const qint32 *p = reinterpret_cast<const qint32 *>(pcmBytes.constData());
+            return static_cast<float>(((channels >= 2) ? 0.5 * (p[base] + p[base + 1]) : static_cast<double>(p[base])) / 2147483648.0);
+        }
+        return 0.0f;
+    };
+
+    for (int i = 0; i < frames; i += step) {
+        const float s = sampleAt(i);
+        const float a = std::fabs(s);
+        if (a > peak) peak = a;
+        // Простейший low-pass фильтр (~150 Гц) для выделения бочки и баса
+        m_dspBassLp += 0.14f * (s - m_dspBassLp);
+        const float ba = std::fabs(m_dspBassLp);
+        if (ba > bassPeak) bassPeak = ba;
+    }
+
+    const float prevPeak = m_dspPeak.load(std::memory_order_relaxed);
+    m_dspPeak.store(qMax(peak, prevPeak * 0.65f), std::memory_order_relaxed);
+    const float prevBass = m_dspBassPeak.load(std::memory_order_relaxed);
+    m_dspBassPeak.store(qMax(bassPeak, prevBass * 0.65f), std::memory_order_relaxed);
+}
+
+void AudioPlayer::updateAudioMeter()
+{
+    if (!isPlaying() || m_windowMinimized) {
+        updateTimersState();
+        return;
+    }
+
+    float peak = 0.0f;
+    float bassEnergy = 0.0f;
+
+    if (isDspOutputActive() || m_isDsdTrack) {
+        peak = m_dspPeak.exchange(m_dspPeak.load(std::memory_order_relaxed) * 0.80f, std::memory_order_relaxed);
+        bassEnergy = m_dspBassPeak.exchange(m_dspBassPeak.load(std::memory_order_relaxed) * 0.80f, std::memory_order_relaxed);
+    } else {
+#ifdef Q_OS_WIN
+        if (m_audioMeters.isEmpty()) {
+            IMMDeviceEnumerator *enumerator = nullptr;
+            if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                           __uuidof(IMMDeviceEnumerator), reinterpret_cast<void **>(&enumerator))) && enumerator) {
+                IMMDevice *device = nullptr;
+                if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device)) && device) {
+                    PulseAudioMeterInformation *meter = nullptr;
+                    if (SUCCEEDED(device->Activate(kIID_IAudioMeterInformation, CLSCTX_ALL, nullptr,
+                                                   reinterpret_cast<void **>(&meter))) && meter) {
+                        m_audioMeters.append(meter);
+                    }
+                    device->Release();
+                }
+                enumerator->Release();
+            }
+        }
+        if (!m_audioMeters.isEmpty() && m_audioMeters.first()) {
+            auto *meter = static_cast<PulseAudioMeterInformation *>(m_audioMeters.first());
+            float p = 0.0f;
+            if (SUCCEEDED(meter->GetPeakValue(&p))) {
+                peak = p;
+                bassEnergy = p;
+            }
+        }
+#endif
+    }
+
+    const float energy = qBound(0.0f, (bassEnergy > 0.0f ? bassEnergy : peak), 1.0f);
+
+    // Адаптивный детектор ритма: выделяем пики относительно скользящего среднего громкости трека
+    m_energyAvg = m_energyAvg * 0.91f + energy * 0.09f;
+    const float ratio = energy / qMax(0.015f, m_energyAvg);
+    float targetBeat = qBound(0.0f, (ratio - 1.02f) * 2.1f, 1.0f);
+    targetBeat = qMax(targetBeat, qBound(0.0f, energy * 0.55f, 1.0f));
+
+    const double nextLevel = qBound(0.0, static_cast<double>(peak), 1.0);
+    const double nextBeat = (targetBeat > m_beatLevel)
+        ? (0.40 * m_beatLevel + 0.60 * static_cast<double>(targetBeat))
+        : (m_beatLevel * 0.82);
+
+    if (qAbs(nextLevel - m_audioLevel) > 0.01) {
+        m_audioLevel = nextLevel;
+        m_audioLevelLeft = nextLevel;
+        m_audioLevelRight = nextLevel;
+        emit audioLevelChanged();
+    }
+    if (qAbs(nextBeat - m_beatLevel) > 0.01) {
+        m_beatLevel = nextBeat;
+        emit beatLevelChanged();
     }
 }

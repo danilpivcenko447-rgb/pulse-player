@@ -20,14 +20,18 @@ Item {
     property var vinylArtManager: null
     signal toggleFloatingLyricsRequested()
 
-    // Плавная органическая анимация дыхания обложки альбома при воспроизведении (Apple Music style)
-    property real coverBreathScale: 1.0
-    SequentialAnimation on coverBreathScale {
+    // Плавная органическая анимация дыхания обложки альбома при воспроизведении + лёгкий отклик в бит
+    property real coverBreathBase: 1.0
+    SequentialAnimation on coverBreathBase {
         running: !!(root.player && root.player.isPlaying && root.isOpen)
         loops: Animation.Infinite
-        NumberAnimation { from: 1.0; to: 1.026; duration: 2800; easing.type: Easing.InOutSine }
-        NumberAnimation { from: 1.026; to: 1.0; duration: 2800; easing.type: Easing.InOutSine }
+        NumberAnimation { from: 1.0; to: 1.022; duration: 2800; easing.type: Easing.InOutSine }
+        NumberAnimation { from: 1.022; to: 1.0; duration: 2800; easing.type: Easing.InOutSine }
     }
+    readonly property real coverBeatPulse: (root.player && root.player.isPlaying && root.isOpen && root.player.beatLevel !== undefined)
+                                           ? (0.016 * Math.max(0.0, Math.min(1.0, root.player.beatLevel)))
+                                           : 0.0
+    readonly property real coverBreathScale: coverBreathBase + coverBeatPulse
 
     signal closeRequested()
     signal openLyricsRequested()
@@ -59,16 +63,18 @@ Item {
 
     function getEstimatedTargetRect() {
         var margin = 24;
-        var splitLeftMargin = (root.width >= 720) ? 36 : 16;
-        var parentWidth = Math.max(320, root.width - margin * 2 - splitLeftMargin * 2);
-        var splitW = Math.min(560, Math.max(300, Math.round(parentWidth * 0.42)));
+        var sideMargin = (root.width >= 720) ? 36 : 16;
+        var availW = Math.max(320, root.width - margin * 2 - sideMargin * 2);
+        var splitContainerW = Math.min(availW, Math.max(960, Math.round(root.height * 1.65)), 1520);
+        var splitOffsetX = (root.width - splitContainerW) / 2;
+        var splitW = Math.min(640, Math.max(300, Math.round(splitContainerW * 0.44)));
         // Нижняя панель управления и док занимают около 230px:
         var bottomControlsH = 230;
         var splitH = Math.max(220, root.height - margin * 2 - 48 - 12 - bottomControlsH - 12);
         var maxH = Math.max(220, splitH - 120);
         var maxW = Math.max(220, splitW - 24);
-        var size = Math.min(520, Math.min(maxH, maxW));
-        var targetX = margin + splitLeftMargin + (splitW - size) / 2;
+        var size = Math.min(580, Math.min(maxH, maxW));
+        var targetX = splitOffsetX + (splitW - size) / 2;
         var totalColH = size + 12 + 100;
         var topOffset = Math.max(0, (splitH - totalColH) / 2);
         var targetY = margin + 48 + 12 + topOffset;
@@ -698,11 +704,15 @@ Item {
             Layout.fillHeight: true
 
             // ПОСТОЯННЫЙ СПЛИТ-РЕЖИМ (СЛЕВА ОБЛОЖКА И ИНФО, СПРАВА ВИНИЛ ИЛИ КАРАОКЕ)
+            // На широких экранах центрируем контейнер и ограничиваем ширину, чтобы сохранять пропорции
             Item {
                 id: splitContainer
-                anchors.fill: parent
-                anchors.leftMargin: (root.width >= 720) ? 36 : 16
-                anchors.rightMargin: (root.width >= 720) ? 36 : 16
+                readonly property real sideMargin: (root.width >= 720) ? 36 : 16
+                readonly property real availWidth: Math.max(320, parent.width - sideMargin * 2)
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(availWidth, Math.max(960, Math.round(root.height * 1.65)), 1520)
 
                 // ЛЕВАЯ КОЛОНКА (ОБЛОЖКА, НАЗВАНИЕ, АВТОР, ФОРМАТ, БЫСТРЫЕ КНОПКИ)
                 Item {
@@ -710,7 +720,7 @@ Item {
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    width: Math.min(560, Math.max(300, Math.round(parent.width * 0.42)))
+                    width: Math.min(640, Math.max(300, Math.round(parent.width * 0.44)))
                     visible: root.width >= 680
 
                     ColumnLayout {
@@ -724,7 +734,7 @@ Item {
                         Layout.alignment: Qt.AlignHCenter
                         readonly property real maxCoverByHeight: Math.max(220, splitLeftColumn.height - 120)
                         readonly property real maxCoverByWidth: Math.max(220, splitLeftColumn.width - 24)
-                        readonly property real coverSize: Math.min(520, Math.min(maxCoverByHeight, maxCoverByWidth))
+                        readonly property real coverSize: Math.min(580, Math.min(maxCoverByHeight, maxCoverByWidth))
                         readonly property real coverRadius: Math.min(32, Math.max(20, Math.round(coverSize * 0.08)))
                         width: coverSize
                         height: coverSize

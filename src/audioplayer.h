@@ -515,6 +515,7 @@ private:
     void updateAudioMeter();
     void releaseAudioMeter();
     void updateTimersState();
+    void sampleBufferBeat(const QByteArray &pcmBytes, const QAudioFormat &fmt);
     bool m_visualizerActive{false};
     bool m_windowMinimized{false};
 
@@ -528,6 +529,9 @@ private:
     float m_energyVar{0.02f};
     float m_peakMax{0.20f};
     int m_beatCooldown{0};
+    std::atomic<float> m_dspPeak{0.0f};
+    std::atomic<float> m_dspBassPeak{0.0f};
+    float m_dspBassLp{0.0f};
 
     // Отложенное асинхронное сохранение сессии (защита от лагов при быстром переключении треков)
     QTimer *m_saveSessionTimer{nullptr};
