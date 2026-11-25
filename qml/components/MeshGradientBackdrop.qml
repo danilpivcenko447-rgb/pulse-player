@@ -90,9 +90,11 @@ Item {
         anchors.fill: parent
         opacity: 0.88 * root.intensity
         layer.enabled: !root.isFrozen
+        // Живой градиент полностью размыт — рендер в 1/4 разрешения экономит десятки МБ видеопамяти/ОЗУ
+        layer.textureSize: Qt.size(Math.max(128, Math.round(width / 4)), Math.max(128, Math.round(height / 4)))
         layer.effect: MultiEffect {
             blurEnabled: true
-            blurMax: 96
+            blurMax: 24
             blur: 1.0
         }
 

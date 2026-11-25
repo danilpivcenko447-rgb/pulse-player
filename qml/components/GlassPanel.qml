@@ -34,18 +34,21 @@ Item {
         visible: false
         live: true
         recursive: false
+        textureSize: Qt.size(Math.max(64, Math.round(root.width * 0.5)), Math.max(32, Math.round(root.height * 0.5)))
     }
 
-    // sourceRect надо пересчитывать при движении панели/прокрутке фона
+    // sourceRect пересчитывается только при изменении геометрии, а не каждый кадр
     function updateSourceRect() {
-        if (!root.backdrop) return
+        if (!root.backdrop || !root.visible) return
         const p = root.mapToItem(root.backdrop, 0, 0)
         snapshot.sourceRect = Qt.rect(p.x, p.y, root.width, root.height)
     }
-    FrameAnimation {
-        running: root.visible
-        onTriggered: root.updateSourceRect()
-    }
+    onXChanged: updateSourceRect()
+    onYChanged: updateSourceRect()
+    onWidthChanged: updateSourceRect()
+    onHeightChanged: updateSourceRect()
+    onVisibleChanged: if (visible) Qt.callLater(updateSourceRect)
+    onBackdropChanged: updateSourceRect()
     Component.onCompleted: updateSourceRect()
 
     // 2. Маска скруглённой формы
