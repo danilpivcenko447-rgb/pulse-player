@@ -165,6 +165,10 @@ qt_add_qml_module(MusicPlayer
         src/taskbarmanager.cpp
         src/wasapimanager.h
         src/wasapimanager.cpp
+        src/wasapiexclusiveengine.h
+        src/wasapiexclusiveengine.cpp
+        src/dsddecoder.h
+        src/dsddecoder.cpp
         src/vinylartmanager.h
         src/vinylartmanager.cpp
         src/favoritesservice.h
@@ -340,6 +344,7 @@ if(WIN32)
         ole32           # CoInitialize (используется Qt)
         shcore          # CreateRandomAccessStreamOverStream
         shlwapi         # SHCreateMemStream
+        avrt            # AvSetMmThreadCharacteristicsW для WASAPI Exclusive Pro Audio
     )
     # Нужны WinRT ABI-заголовки: windows.media.h, systemmediatransportcontrolsinterop.h
     # Они входят в стандартный Windows SDK, MinGW-w64 их включает

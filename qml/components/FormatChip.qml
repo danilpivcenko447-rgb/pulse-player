@@ -16,9 +16,9 @@ Rectangle {
 
     // Распознавание Lossless и Hi-Res качества
     readonly property bool isLossless: (player && player.isLossless) ||
-        /\b(FLAC|WAV|ALAC|APE|AIFF|WV|LOSSLESS)\b/i.test(formatText)
+        /\b(FLAC|WAV|ALAC|APE|AIFF|WV|DSD|DSF|DFF|DSD64|DSD128|DSD256|LOSSLESS)\b/i.test(formatText)
     readonly property bool isHiRes: (player && player.isHiRes) ||
-        /\b(HI-RES|24[\s-]?bit|96|192|88\.2|176\.4)\b/i.test(formatText)
+        /\b(HI-RES|24[\s-]?bit|96|192|88\.2|176\.4|DSD|DSF|DFF|DSD64|DSD128|DSD256)\b/i.test(formatText)
     readonly property bool isSpatial: spatialManager && spatialManager.enabled
 
     // Выбор иконки (аутентичная волна Apple Lossless или глиф Dolby Atmos из BitChord)

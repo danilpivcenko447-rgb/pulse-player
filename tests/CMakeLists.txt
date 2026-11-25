@@ -62,6 +62,7 @@ add_player_test(test_lyrics
     ${CMAKE_SOURCE_DIR}/src/lyricsmanager.cpp
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/dsddecoder.cpp
 )
 
 # 3. Тесты очереди воспроизведения
@@ -75,6 +76,7 @@ add_player_test(test_scanner
     test_scanner.cpp
     ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
+    ${CMAKE_SOURCE_DIR}/src/dsddecoder.cpp
 )
 
 # 5. Нагрузочные тесты
@@ -84,6 +86,7 @@ add_player_test(test_stress
     ${CMAKE_SOURCE_DIR}/src/playbackqueue.cpp
     ${CMAKE_SOURCE_DIR}/src/lyricsmanager.cpp
     ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/dsddecoder.cpp
 )
 
 # 6. Тесты учёта прослушиваний и статистики
@@ -92,6 +95,7 @@ add_player_test(test_stats
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/statsmanager.cpp
     ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/dsddecoder.cpp
 )
 
 # 7. Тесты генератора «Плейлист дня»
@@ -100,6 +104,7 @@ add_player_test(test_daily_playlist
     ${CMAKE_SOURCE_DIR}/src/databasemanager.cpp
     ${CMAKE_SOURCE_DIR}/src/dailyplaylistgenerator.cpp
     ${CMAKE_SOURCE_DIR}/src/libraryscanner.cpp
+    ${CMAKE_SOURCE_DIR}/src/dsddecoder.cpp
 )
 
 # 8. Тесты палитры Material 3 и модели HCT
@@ -114,3 +119,18 @@ add_player_test(test_equalizer
     ${CMAKE_SOURCE_DIR}/src/audioequalizerdsp.cpp
     ${CMAKE_SOURCE_DIR}/src/equalizermanager.cpp
 )
+
+# 10. Тесты нативного DSD-декодера (.dsf / .dff)
+add_player_test(test_dsd
+    test_dsd.cpp
+    ${CMAKE_SOURCE_DIR}/src/dsddecoder.cpp
+)
+
+# 11. Тесты WASAPI Exclusive движка (IAudioClient + упаковка форматов)
+add_player_test(test_wasapi
+    test_wasapi.cpp
+    ${CMAKE_SOURCE_DIR}/src/wasapiexclusiveengine.cpp
+)
+if(WIN32)
+    target_link_libraries(test_wasapi PRIVATE avrt ole32)
+endif()

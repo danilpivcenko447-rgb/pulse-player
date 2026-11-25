@@ -38,7 +38,7 @@ public:
      */
     void setupPeaking(double freq, double sampleRate, double gainDb, double Q = 1.4)
     {
-        if (sampleRate <= 0.0 || std::abs(gainDb) < 0.05) {
+        if (sampleRate <= 0.0 || std::abs(gainDb) < 1e-6) {
             setUnity();
             return;
         }
@@ -69,7 +69,7 @@ public:
      */
     void setupLowShelf(double freq, double sampleRate, double gainDb, double slope = 0.707)
     {
-        if (sampleRate <= 0.0 || std::abs(gainDb) < 0.05) {
+        if (sampleRate <= 0.0 || std::abs(gainDb) < 1e-6) {
             setUnity();
             return;
         }
@@ -102,7 +102,7 @@ public:
      */
     void setupHighShelf(double freq, double sampleRate, double gainDb, double slope = 0.707)
     {
-        if (sampleRate <= 0.0 || std::abs(gainDb) < 0.05) {
+        if (sampleRate <= 0.0 || std::abs(gainDb) < 1e-6) {
             setUnity();
             return;
         }

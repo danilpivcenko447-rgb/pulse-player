@@ -1,0 +1,606 @@
+#include "wasapiexclusiveengine.h"
+
+#include <QByteArray>
+#include <QDebug>
+#include <QMutexLocker>
+
+#include <windows.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
+#include <avrt.h>
+#include <propsys.h>
+
+#include <algorithm>
+#include <cmath>
+#include <condition_variable>
+#include <cstring>
+#include <mutex>
+
+namespace {
+
+const GUID kSubTypePcm =
+    { 0x00000001, 0x0000, 0x0010, { 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71 } };
+const GUID kSubTypeFloat =
+    { 0x00000003, 0x0000, 0x0010, { 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71 } };
+
+// PKEY_Device_FriendlyName = {a45c254e-df1c-4efd-8020-67d146a850e0}, pid=14
+const PROPERTYKEY kPkeyDeviceFriendlyName = {
+    { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } },
+    14
+};
+
+#ifndef KSAUDIO_SPEAKER_STEREO
+#define KSAUDIO_SPEAKER_STEREO (SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT)
+#endif
+#ifndef KSAUDIO_SPEAKER_MONO
+#define KSAUDIO_SPEAKER_MONO SPEAKER_FRONT_CENTER
+#endif
+
+struct CandidateFormat {
+    WasapiExclusiveEngine::HardwareSampleType type;
+    WORD containerBits;
+    WORD validBits;
+    GUID subFormat;
+    const char *label;
+};
+
+static WAVEFORMATEXTENSIBLE buildWaveFormat(int sampleRate, int channels, const CandidateFormat &cand)
+{
+    WAVEFORMATEXTENSIBLE wfe{};
+    wfe.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+    wfe.Format.nChannels = static_cast<WORD>(channels);
+    wfe.Format.nSamplesPerSec = static_cast<DWORD>(sampleRate);
+    wfe.Format.wBitsPerSample = cand.containerBits;
+    wfe.Format.nBlockAlign = static_cast<WORD>(channels * (cand.containerBits / 8));
+    wfe.Format.nAvgBytesPerSec = wfe.Format.nSamplesPerSec * wfe.Format.nBlockAlign;
+    wfe.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
+    wfe.Samples.wValidBitsPerSample = cand.validBits;
+    wfe.dwChannelMask = (channels == 1) ? KSAUDIO_SPEAKER_MONO : KSAUDIO_SPEAKER_STEREO;
+    wfe.SubFormat = cand.subFormat;
+    return wfe;
+}
+
+static IMMDevice *resolveTargetDevice(IMMDeviceEnumerator *enumerator, const QAudioDevice &qtDevice)
+{
+    if (!enumerator) {
+        return nullptr;
+    }
+
+    IMMDevice *device = nullptr;
+
+    // 1. Прямая попытка по строковому идентификатору конечной точки Windows WASAPI
+    if (!qtDevice.isNull() && !qtDevice.id().isEmpty()) {
+        const QString idStr = QString::fromUtf8(qtDevice.id());
+        const std::wstring wId = idStr.toStdWString();
+        if (!wId.empty() && SUCCEEDED(enumerator->GetDevice(wId.c_str(), &device)) && device) {
+            return device;
+        }
+    }
+
+    // 2. Поиск среди активных устройств рендера по отображаемому имени (description)
+    const QString targetDesc = qtDevice.description().trimmed();
+    if (!targetDesc.isEmpty()) {
+        IMMDeviceCollection *collection = nullptr;
+        if (SUCCEEDED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &collection)) && collection) {
+            UINT count = 0;
+            collection->GetCount(&count);
+            for (UINT i = 0; i < count; ++i) {
+                IMMDevice *cand = nullptr;
+                if (FAILED(collection->Item(i, &cand)) || !cand) continue;
+
+                IPropertyStore *props = nullptr;
+                if (SUCCEEDED(cand->OpenPropertyStore(STGM_READ, &props)) && props) {
+                    PROPVARIANT pv;
+                    PropVariantInit(&pv);
+                    if (SUCCEEDED(props->GetValue(kPkeyDeviceFriendlyName, &pv)) && pv.vt == VT_LPWSTR && pv.pwszVal) {
+                        const QString name = QString::fromWCharArray(pv.pwszVal).trimmed();
+                        if (name.compare(targetDesc, Qt::CaseInsensitive) == 0) {
+                            PropVariantClear(&pv);
+                            props->Release();
+                            collection->Release();
+                            return cand;
+                        }
+                    }
+                    PropVariantClear(&pv);
+                    props->Release();
+                }
+                cand->Release();
+            }
+            collection->Release();
+        }
+    }
+
+    // 3. Системное устройство воспроизведения по умолчанию
+    enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
+    return device;
+}
+
+} // namespace
+
+WasapiExclusiveEngine::~WasapiExclusiveEngine()
+{
+    close();
+}
+
+void WasapiExclusiveEngine::packFloatToHardware(const float *src,
+                                                uint8_t *dst,
+                                                int sampleCount,
+                                                HardwareSampleType type,
+                                                float linearGain)
+{
+    const bool unityGain = (linearGain >= 0.9999f && linearGain <= 1.0001f);
+
+    auto scaledSample = [&](int idx) -> double {
+        const double s = static_cast<double>(src[idx]) * (unityGain ? 1.0 : static_cast<double>(linearGain));
+        return std::clamp(s, -1.0, 1.0);
+    };
+
+    switch (type) {
+    case HardwareSampleType::Int32_24Valid: {
+        // Windows WASAPI 24-in-32 MSB-justified: младший байт равен 0, 24 бита в старших разрядах
+        qint32 *out = reinterpret_cast<qint32 *>(dst);
+        for (int i = 0; i < sampleCount; ++i) {
+            const qint32 v24 = static_cast<qint32>(std::llround(scaledSample(i) * 8388607.0));
+            out[i] = static_cast<qint32>(static_cast<quint32>(std::clamp<qint32>(v24, -8388608, 8388607)) << 8);
+        }
+        break;
+    }
+    case HardwareSampleType::Int32_32Valid: {
+        qint32 *out = reinterpret_cast<qint32 *>(dst);
+        for (int i = 0; i < sampleCount; ++i) {
+            const double val = std::clamp(scaledSample(i) * 2147483647.0, -2147483648.0, 2147483647.0);
+            out[i] = static_cast<qint32>(std::llround(val));
+        }
+        break;
+    }
+    case HardwareSampleType::Int24_Packed: {
+        for (int i = 0; i < sampleCount; ++i) {
+            const qint32 v24 = static_cast<qint32>(std::clamp<qint64>(std::llround(scaledSample(i) * 8388607.0),
+                                                                    -8388608LL, 8388607LL));
+            dst[i * 3 + 0] = static_cast<uint8_t>(v24 & 0xFF);
+            dst[i * 3 + 1] = static_cast<uint8_t>((v24 >> 8) & 0xFF);
+            dst[i * 3 + 2] = static_cast<uint8_t>((v24 >> 16) & 0xFF);
+        }
+        break;
+    }
+    case HardwareSampleType::Float32: {
+        float *out = reinterpret_cast<float *>(dst);
+        if (unityGain) {
+            for (int i = 0; i < sampleCount; ++i) {
+                out[i] = std::clamp(src[i], -1.0f, 1.0f);
+            }
+        } else {
+            for (int i = 0; i < sampleCount; ++i) {
+                out[i] = std::clamp(src[i] * linearGain, -1.0f, 1.0f);
+            }
+        }
+        break;
+    }
+    case HardwareSampleType::Int16:
+    default: {
+        qint16 *out = reinterpret_cast<qint16 *>(dst);
+        for (int i = 0; i < sampleCount; ++i) {
+            const double val = std::clamp(scaledSample(i) * 32767.0, -32768.0, 32767.0);
+            out[i] = static_cast<qint16>(std::llround(val));
+        }
+        break;
+    }
+    }
+}
+
+bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
+                                 int sampleRate,
+                                 int channels,
+                                 int bufferSizeMs,
+                                 QString *errorOut)
+{
+    close();
+
+    if (sampleRate <= 0 || channels <= 0 || channels > 8) {
+        if (errorOut) *errorOut = QStringLiteral("Некорректные параметры аудиопотока");
+        return false;
+    }
+
+    m_sampleRate = sampleRate;
+    m_channels = channels;
+    m_stopRequested.store(false, std::memory_order_release);
+    m_isPaused.store(false, std::memory_order_release);
+
+    // Кольцевой буфер с запасом ~500 мс поверх периода WASAPI
+    m_ringCapacityFrames = std::max(sampleRate / 2, (sampleRate * std::clamp(bufferSizeMs, 25, 500) * 3) / 1000);
+    m_ring.assign(static_cast<size_t>(m_ringCapacityFrames) * channels, 0.0f);
+    m_ringReadPos = 0;
+    m_ringWritePos = 0;
+    m_ringBufferedFrames = 0;
+
+    std::mutex initMutex;
+    std::condition_variable initCv;
+    bool initDone = false;
+    bool initOk = false;
+    QString initError;
+
+    // Передаём копию QAudioDevice в поток рендеринга (MMDevice создаётся внутри потока с COM MTA)
+    QAudioDevice devCopy = qtDevice;
+    const int clampedBufferMs = std::clamp(bufferSizeMs, 25, 400);
+
+    m_renderThread = std::thread([this, devCopy, clampedBufferMs, &initMutex, &initCv, &initDone, &initOk, &initError]() {
+        HRESULT hrCo = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+
+        IMMDeviceEnumerator *enumerator = nullptr;
+        IMMDevice *device = nullptr;
+        HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                      __uuidof(IMMDeviceEnumerator), reinterpret_cast<void **>(&enumerator));
+        if (SUCCEEDED(hr) && enumerator) {
+            device = resolveTargetDevice(enumerator, devCopy);
+            enumerator->Release();
+        }
+
+        if (!device) {
+            {
+                std::lock_guard<std::mutex> lk(initMutex);
+                initOk = false;
+                initError = QStringLiteral("Не удалось найти аудиоустройство для WASAPI Exclusive");
+                initDone = true;
+            }
+            initCv.notify_one();
+            if (SUCCEEDED(hrCo)) CoUninitialize();
+            return;
+        }
+
+        IAudioClient *audioClient = nullptr;
+        hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(&audioClient));
+        if (FAILED(hr) || !audioClient) {
+            device->Release();
+            {
+                std::lock_guard<std::mutex> lk(initMutex);
+                initOk = false;
+                initError = QStringLiteral("Не удалось инициализировать IAudioClient (hr=0x%1)").arg(static_cast<quint32>(hr), 8, 16, QLatin1Char('0'));
+                initDone = true;
+            }
+            initCv.notify_one();
+            if (SUCCEEDED(hrCo)) CoUninitialize();
+            return;
+        }
+
+        // Подбираем оптимальный формат оборудования на родной частоте трека
+        const CandidateFormat candidates[] = {
+            { HardwareSampleType::Int32_24Valid, 32, 24, kSubTypePcm,   "24-bit (in 32)" },
+            { HardwareSampleType::Int32_32Valid, 32, 32, kSubTypePcm,   "32-bit PCM" },
+            { HardwareSampleType::Int24_Packed,  24, 24, kSubTypePcm,   "24-bit Packed" },
+            { HardwareSampleType::Float32,       32, 32, kSubTypeFloat, "32-bit Float" },
+            { HardwareSampleType::Int16,         16, 16, kSubTypePcm,   "16-bit PCM" }
+        };
+
+        WAVEFORMATEXTENSIBLE chosenWfe{};
+        HardwareSampleType chosenType = HardwareSampleType::Unknown;
+        const char *chosenLabel = "";
+
+        for (const auto &cand : candidates) {
+            WAVEFORMATEXTENSIBLE wfe = buildWaveFormat(m_sampleRate, m_channels, cand);
+            if (audioClient->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE,
+                                               reinterpret_cast<WAVEFORMATEX *>(&wfe), nullptr) == S_OK) {
+                chosenWfe = wfe;
+                chosenType = cand.type;
+                chosenLabel = cand.label;
+                break;
+            }
+        }
+
+        if (chosenType == HardwareSampleType::Unknown) {
+            audioClient->Release();
+            device->Release();
+            {
+                std::lock_guard<std::mutex> lk(initMutex);
+                initOk = false;
+                initError = QStringLiteral("ЦАП/драйвер не поддерживает %1 кГц в WASAPI Exclusive")
+                                .arg(QString::number(m_sampleRate / 1000.0, 'f', 1));
+                initDone = true;
+            }
+            initCv.notify_one();
+            if (SUCCEEDED(hrCo)) CoUninitialize();
+            return;
+        }
+
+        // Период устройства в единицах 100 нс
+        REFERENCE_TIME defaultPeriod = 0;
+        REFERENCE_TIME minPeriod = 0;
+        audioClient->GetDevicePeriod(&defaultPeriod, &minPeriod);
+        REFERENCE_TIME hnsPeriod = std::max<REFERENCE_TIME>(
+            minPeriod > 0 ? minPeriod : 100000LL,
+            static_cast<REFERENCE_TIME>(clampedBufferMs) * 10000LL);
+        if (hnsPeriod > 2000000LL) { // Ограничиваем период разумными 200 мс на сторону двойного буфера
+            hnsPeriod = 2000000LL;
+        }
+
+        hr = audioClient->Initialize(
+            AUDCLNT_SHAREMODE_EXCLUSIVE,
+            AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+            hnsPeriod,
+            hnsPeriod,
+            reinterpret_cast<WAVEFORMATEX *>(&chosenWfe),
+            nullptr);
+
+        // Стандартный повтор при AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED (требование драйверов Realtek/USB)
+        if (hr == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
+            UINT32 alignedFrames = 0;
+            if (SUCCEEDED(audioClient->GetBufferSize(&alignedFrames)) && alignedFrames > 0) {
+                audioClient->Release();
+                audioClient = nullptr;
+                hnsPeriod = static_cast<REFERENCE_TIME>((10000000.0 * alignedFrames / m_sampleRate) + 0.5);
+                hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(&audioClient));
+                if (SUCCEEDED(hr) && audioClient) {
+                    hr = audioClient->Initialize(
+                        AUDCLNT_SHAREMODE_EXCLUSIVE,
+                        AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+                        hnsPeriod,
+                        hnsPeriod,
+                        reinterpret_cast<WAVEFORMATEX *>(&chosenWfe),
+                        nullptr);
+                }
+            }
+        }
+
+        if (FAILED(hr) || !audioClient) {
+            if (audioClient) audioClient->Release();
+            device->Release();
+            {
+                std::lock_guard<std::mutex> lk(initMutex);
+                initOk = false;
+                initError = (hr == AUDCLNT_E_DEVICE_IN_USE)
+                    ? QStringLiteral("Устройство занято другим приложением (AUDCLNT_E_DEVICE_IN_USE)")
+                    : QStringLiteral("Ошибка запуска WASAPI Exclusive (hr=0x%1)").arg(static_cast<quint32>(hr), 8, 16, QLatin1Char('0'));
+                initDone = true;
+            }
+            initCv.notify_one();
+            if (SUCCEEDED(hrCo)) CoUninitialize();
+            return;
+        }
+
+        HANDLE audioEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!audioEvent || FAILED(audioClient->SetEventHandle(audioEvent))) {
+            if (audioEvent) CloseHandle(audioEvent);
+            audioClient->Release();
+            device->Release();
+            {
+                std::lock_guard<std::mutex> lk(initMutex);
+                initOk = false;
+                initError = QStringLiteral("Не удалось подключить Event-Driven буфер WASAPI");
+                initDone = true;
+            }
+            initCv.notify_one();
+            if (SUCCEEDED(hrCo)) CoUninitialize();
+            return;
+        }
+
+        IAudioRenderClient *renderClient = nullptr;
+        hr = audioClient->GetService(__uuidof(IAudioRenderClient), reinterpret_cast<void **>(&renderClient));
+        UINT32 bufferFrameCount = 0;
+        if (FAILED(hr) || !renderClient || FAILED(audioClient->GetBufferSize(&bufferFrameCount)) || bufferFrameCount == 0) {
+            if (renderClient) renderClient->Release();
+            CloseHandle(audioEvent);
+            audioClient->Release();
+            device->Release();
+            {
+                std::lock_guard<std::mutex> lk(initMutex);
+                initOk = false;
+                initError = QStringLiteral("Не удалось получить IAudioRenderClient");
+                initDone = true;
+            }
+            initCv.notify_one();
+            if (SUCCEEDED(hrCo)) CoUninitialize();
+            return;
+        }
+
+        // Повышаем приоритет потока рендеринга до Pro Audio (MMCSS)
+        DWORD taskIndex = 0;
+        HANDLE mmcssHandle = AvSetMmThreadCharacteristicsW(L"Pro Audio", &taskIndex);
+
+        // Предварительно заполняем первый буфер тишиной перед Start() согласно спецификации WASAPI
+        BYTE *initialData = nullptr;
+        if (SUCCEEDED(renderClient->GetBuffer(bufferFrameCount, &initialData)) && initialData) {
+            std::memset(initialData, 0, static_cast<size_t>(bufferFrameCount) * chosenWfe.Format.nBlockAlign);
+            renderClient->ReleaseBuffer(bufferFrameCount, AUDCLNT_BUFFERFLAGS_SILENT);
+        }
+
+        hr = audioClient->Start();
+        if (FAILED(hr)) {
+            if (mmcssHandle) AvRevertMmThreadCharacteristics(mmcssHandle);
+            renderClient->Release();
+            CloseHandle(audioEvent);
+            audioClient->Release();
+            device->Release();
+            {
+                std::lock_guard<std::mutex> lk(initMutex);
+                initOk = false;
+                initError = QStringLiteral("Не удалось запустить поток WASAPI Exclusive");
+                initDone = true;
+            }
+            initCv.notify_one();
+            if (SUCCEEDED(hrCo)) CoUninitialize();
+            return;
+        }
+
+        m_hwType = chosenType;
+        m_negotiatedFormatText = QStringLiteral("%1 кГц · %2")
+                                     .arg(QString::number(m_sampleRate / 1000.0, 'f', 1),
+                                          QString::fromLatin1(chosenLabel));
+        m_isOpen.store(true, std::memory_order_release);
+
+        {
+            std::lock_guard<std::mutex> lk(initMutex);
+            initOk = true;
+            initDone = true;
+        }
+        initCv.notify_one();
+
+        std::vector<float> tempPeriodFloat(static_cast<size_t>(bufferFrameCount) * m_channels, 0.0f);
+        bool hardwareStoppedForPause = false;
+
+        while (!m_stopRequested.load(std::memory_order_acquire)) {
+            const DWORD waitRes = WaitForSingleObject(audioEvent, 40);
+            if (m_stopRequested.load(std::memory_order_acquire)) {
+                break;
+            }
+
+            const bool paused = m_isPaused.load(std::memory_order_acquire);
+            if (paused) {
+                if (!hardwareStoppedForPause) {
+                    audioClient->Stop();
+                    hardwareStoppedForPause = true;
+                }
+                continue;
+            } else if (hardwareStoppedForPause) {
+                audioClient->Start();
+                hardwareStoppedForPause = false;
+            }
+
+            if (waitRes != WAIT_OBJECT_0) {
+                continue;
+            }
+
+            BYTE *pData = nullptr;
+            hr = renderClient->GetBuffer(bufferFrameCount, &pData);
+            if (FAILED(hr) || !pData) {
+                if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
+                    qWarning() << "WasapiExclusiveEngine: аудиоустройство было отключено";
+                    break;
+                }
+                continue;
+            }
+
+            int framesGot = 0;
+            {
+                QMutexLocker locker(&m_ringMutex);
+                framesGot = std::min<int>(static_cast<int>(bufferFrameCount), m_ringBufferedFrames);
+                if (framesGot > 0) {
+                    const int firstFrames = std::min(framesGot, m_ringCapacityFrames - m_ringReadPos);
+                    std::memcpy(tempPeriodFloat.data(),
+                                m_ring.data() + static_cast<size_t>(m_ringReadPos) * m_channels,
+                                static_cast<size_t>(firstFrames) * m_channels * sizeof(float));
+                    if (framesGot > firstFrames) {
+                        const int remain = framesGot - firstFrames;
+                        std::memcpy(tempPeriodFloat.data() + static_cast<size_t>(firstFrames) * m_channels,
+                                    m_ring.data(),
+                                    static_cast<size_t>(remain) * m_channels * sizeof(float));
+                    }
+                    m_ringReadPos = (m_ringReadPos + framesGot) % m_ringCapacityFrames;
+                    m_ringBufferedFrames -= framesGot;
+                }
+            }
+
+            if (framesGot == 0) {
+                renderClient->ReleaseBuffer(bufferFrameCount, AUDCLNT_BUFFERFLAGS_SILENT);
+            } else {
+                if (framesGot < static_cast<int>(bufferFrameCount)) {
+                    std::memset(tempPeriodFloat.data() + static_cast<size_t>(framesGot) * m_channels,
+                                0,
+                                static_cast<size_t>(bufferFrameCount - framesGot) * m_channels * sizeof(float));
+                }
+                packFloatToHardware(tempPeriodFloat.data(),
+                                    reinterpret_cast<uint8_t *>(pData),
+                                    static_cast<int>(bufferFrameCount) * m_channels,
+                                    chosenType,
+                                    m_volume.load(std::memory_order_acquire));
+                renderClient->ReleaseBuffer(bufferFrameCount, 0);
+            }
+        }
+
+        m_isOpen.store(false, std::memory_order_release);
+        audioClient->Stop();
+        if (mmcssHandle) AvRevertMmThreadCharacteristics(mmcssHandle);
+        renderClient->Release();
+        CloseHandle(audioEvent);
+        audioClient->Release();
+        device->Release();
+        if (SUCCEEDED(hrCo)) CoUninitialize();
+    });
+
+    {
+        std::unique_lock<std::mutex> lk(initMutex);
+        initCv.wait(lk, [&initDone]() { return initDone; });
+    }
+
+    if (!initOk) {
+        if (errorOut) *errorOut = initError;
+        close();
+        return false;
+    }
+
+    return true;
+}
+
+void WasapiExclusiveEngine::close()
+{
+    m_stopRequested.store(true, std::memory_order_release);
+    if (m_renderThread.joinable()) {
+        m_renderThread.join();
+    }
+    m_isOpen.store(false, std::memory_order_release);
+    m_hwType = HardwareSampleType::Unknown;
+    m_negotiatedFormatText.clear();
+    clearBuffers();
+}
+
+void WasapiExclusiveEngine::setPaused(bool paused)
+{
+    m_isPaused.store(paused, std::memory_order_release);
+}
+
+void WasapiExclusiveEngine::clearBuffers()
+{
+    QMutexLocker locker(&m_ringMutex);
+    m_ringReadPos = 0;
+    m_ringWritePos = 0;
+    m_ringBufferedFrames = 0;
+}
+
+int WasapiExclusiveEngine::freeFrames() const
+{
+    QMutexLocker locker(&m_ringMutex);
+    return m_ringCapacityFrames - m_ringBufferedFrames;
+}
+
+int WasapiExclusiveEngine::bufferedFrames() const
+{
+    QMutexLocker locker(&m_ringMutex);
+    return m_ringBufferedFrames;
+}
+
+int WasapiExclusiveEngine::writeFloatFrames(const float *interleavedSamples, int frameCount)
+{
+    if (!m_isOpen.load(std::memory_order_acquire) || !interleavedSamples || frameCount <= 0) {
+        return 0;
+    }
+
+    QMutexLocker locker(&m_ringMutex);
+    const int avail = m_ringCapacityFrames - m_ringBufferedFrames;
+    const int toWrite = std::min(frameCount, avail);
+    if (toWrite <= 0) {
+        return 0;
+    }
+
+    const int firstFrames = std::min(toWrite, m_ringCapacityFrames - m_ringWritePos);
+    std::memcpy(m_ring.data() + static_cast<size_t>(m_ringWritePos) * m_channels,
+                interleavedSamples,
+                static_cast<size_t>(firstFrames) * m_channels * sizeof(float));
+    if (toWrite > firstFrames) {
+        const int remain = toWrite - firstFrames;
+        std::memcpy(m_ring.data(),
+                    interleavedSamples + static_cast<size_t>(firstFrames) * m_channels,
+                    static_cast<size_t>(remain) * m_channels * sizeof(float));
+    }
+
+    m_ringWritePos = (m_ringWritePos + toWrite) % m_ringCapacityFrames;
+    m_ringBufferedFrames += toWrite;
+    return toWrite;
+}
+
+void WasapiExclusiveEngine::setVolume(float linearGain)
+{
+    m_volume.store(std::clamp(linearGain, 0.0f, 1.0f), std::memory_order_release);
+}
+
+QString WasapiExclusiveEngine::negotiatedFormatText() const
+{
+    return m_negotiatedFormatText;
+}

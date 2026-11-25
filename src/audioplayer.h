@@ -11,6 +11,8 @@
 #include <QtQml/qqmlregistration.h>
 #include "playbackqueue.h"
 #include "audioequalizerdsp.h"
+#include "wasapiexclusiveengine.h"
+#include "dsddecoder.h"
 #include <memory>
 #include <atomic>
 #include <QMutex>
@@ -88,11 +90,14 @@ class AudioPlayer : public QObject
     // Поведение при закрытии окна
     Q_PROPERTY(bool closeToTray READ closeToTray WRITE setCloseToTray NOTIFY closeToTrayChanged)
 
-    // Устройства вывода звука (Audio Output Devices)
+    // Устройства вывода звука (Audio Output Devices) и WASAPI Exclusive
     Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
     Q_PROPERTY(QString currentAudioDeviceName READ currentAudioDeviceName NOTIFY audioDeviceChanged)
     Q_PROPERTY(QString currentAudioDeviceId READ currentAudioDeviceId NOTIFY audioDeviceChanged)
     Q_PROPERTY(QString currentAudioDeviceIcon READ currentAudioDeviceIcon NOTIFY audioDeviceChanged)
+    Q_PROPERTY(bool wasapiExclusive READ wasapiExclusive WRITE setWasapiExclusive NOTIFY wasapiExclusiveChanged)
+    Q_PROPERTY(int wasapiBufferMs READ wasapiBufferMs WRITE setWasapiBufferMs NOTIFY wasapiBufferMsChanged)
+    Q_PROPERTY(QString activeOutputModeText READ activeOutputModeText NOTIFY activeOutputModeTextChanged)
 
     // Реакция на бит и аудио-визуализатор в реальном времени (IAudioMeterInformation)
     Q_PROPERTY(qreal audioLevel READ audioLevel NOTIFY audioLevelChanged)
@@ -274,6 +279,12 @@ public slots:
     Q_INVOKABLE void selectDefaultAudioDevice();
     Q_INVOKABLE void refreshAudioDevices();
 
+    bool wasapiExclusive() const;
+    void setWasapiExclusive(bool enabled);
+    int wasapiBufferMs() const;
+    void setWasapiBufferMs(int ms);
+    QString activeOutputModeText() const;
+
 signals:
     void isPlayingChanged();
     void positionChanged(qint64 position);
@@ -305,6 +316,9 @@ signals:
     void closeToTrayChanged();
     void audioDevicesChanged();
     void audioDeviceChanged();
+    void wasapiExclusiveChanged();
+    void wasapiBufferMsChanged();
+    void activeOutputModeTextChanged();
     void audioLevelChanged();
     void beatLevelChanged();
     void visualizerActiveChanged();
@@ -361,6 +375,7 @@ private:
     QAudioDevice m_eqConfiguredDevice;
     QMutex m_eqDeviceMutex;
     std::atomic<bool> m_eqFallbackBypass{false};
+    std::atomic<bool> m_eqFirstBufferReceived{false};
     std::atomic<bool> m_eqCrossfadingFlag{false};
     std::atomic<bool> m_eqPlayingFlag{false};
     std::atomic<float> m_currentDspFadeVolume{0.7f};
@@ -371,6 +386,22 @@ private:
     void flushPendingEqAudio();
     void resetWorkerAudioSink();
     void resetEqualizerBuffers();
+
+    // WASAPI Exclusive (Bit-Perfect) и встроенный DSD-движок (.dsf / .dff)
+    std::unique_ptr<WasapiExclusiveEngine> m_wasapiEngine;
+    DsdDecoder m_dsdDecoder;
+    QTimer *m_dsdPumpTimer{nullptr};
+    std::atomic<bool> m_wasapiExclusive{false};
+    std::atomic<int> m_wasapiBufferMs{100};
+    bool m_isDsdTrack{false};
+    bool m_dsdPlaying{false};
+    QString m_activeOutputModeText;
+    QAudioDevice m_wasapiEngineDevice;
+    QAudioFormat m_wasapiEngineFormat;
+    QByteArray m_dsdPcmScratch;
+    void setActiveOutputModeText(const QString &text);
+    void pumpDsdAudio();
+    void writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, const QAudioFormat &fmt, const QAudioDevice &dev);
 
     // Двойной плеер для Gapless и Crossfade (Equal-Power Curve)
     QTimer *m_crossfadeTimer{nullptr};

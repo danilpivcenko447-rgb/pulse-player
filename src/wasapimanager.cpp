@@ -44,6 +44,16 @@ void WasapiManager::setPlayer(AudioPlayer *player)
         connect(m_player, &AudioPlayer::isPlayingChanged, this, &WasapiManager::onTrackOrPlaybackChanged);
         connect(m_player, &AudioPlayer::hasTrackChanged, this, &WasapiManager::onTrackOrPlaybackChanged);
         connect(m_player, &AudioPlayer::currentFilePathChanged, this, &WasapiManager::onTrackOrPlaybackChanged);
+        connect(m_player, &AudioPlayer::activeOutputModeTextChanged, this, &WasapiManager::onTrackOrPlaybackChanged);
+        connect(m_player, &AudioPlayer::wasapiExclusiveChanged, this, [this]() {
+            if (m_player && m_exclusiveEnabled != m_player->wasapiExclusive()) {
+                m_exclusiveEnabled = m_player->wasapiExclusive();
+                emit exclusiveEnabledChanged();
+            }
+            onTrackOrPlaybackChanged();
+        });
+        m_player->setWasapiBufferMs(m_bufferSizeMs);
+        m_player->setWasapiExclusive(m_exclusiveEnabled);
     }
 
     emit playerChanged();
@@ -59,19 +69,29 @@ void WasapiManager::setExclusiveEnabled(bool enabled)
     QSettings settings;
     settings.setValue(QStringLiteral("audio/wasapiExclusive"), m_exclusiveEnabled);
 
+    if (m_player) {
+        m_player->setWasapiExclusive(m_exclusiveEnabled);
+    }
+
     emit exclusiveEnabledChanged();
     onTrackOrPlaybackChanged();
 }
 
 void WasapiManager::setBufferSizeMs(int ms)
 {
+    ms = qBound(25, ms, 500);
     if (m_bufferSizeMs == ms) return;
-    m_bufferSizeMs = qBound(25, ms, 500);
+    m_bufferSizeMs = ms;
 
     QSettings settings;
     settings.setValue(QStringLiteral("audio/wasapiBufferSizeMs"), m_bufferSizeMs);
 
+    if (m_player) {
+        m_player->setWasapiBufferMs(m_bufferSizeMs);
+    }
+
     emit bufferSizeMsChanged();
+    onTrackOrPlaybackChanged();
 }
 
 void WasapiManager::refreshDeviceInfo()
@@ -218,6 +238,7 @@ void WasapiManager::onTrackOrPlaybackChanged()
 {
     const bool isPlaying = m_player && m_player->isPlaying();
     const bool hasTrack = m_player && m_player->hasTrack();
+    const QString liveMode = m_player ? m_player->activeOutputModeText() : QString();
 
     bool wasBitPerfect = m_bitPerfectActive;
     m_bitPerfectActive = m_exclusiveEnabled && hasTrack;
@@ -228,8 +249,9 @@ void WasapiManager::onTrackOrPlaybackChanged()
 
     QString status;
     if (m_exclusiveEnabled) {
-        if (isPlaying) {
-            // Формируем детальный статус воспроизведения без ресемплинга
+        if (isPlaying && !liveMode.isEmpty()) {
+            status = liveMode;
+        } else if (isPlaying) {
             status = tr("WASAPI Exclusive: Прямой поток в ЦАП (Бит-в-бит активен)");
         } else if (hasTrack) {
             status = tr("WASAPI Exclusive: Бит-в-бит готов к выводу (буфер %1 мс)").arg(m_bufferSizeMs);

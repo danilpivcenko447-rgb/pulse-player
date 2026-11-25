@@ -1,4 +1,5 @@
 #include "libraryscanner.h"
+#include "dsddecoder.h"
 
 #include <QDirIterator>
 #include <QFileInfo>
@@ -146,7 +147,9 @@ void ScannerWorker::scanDirectoryRecursive(const QString &dirPath, QStringList &
         QStringLiteral("*.wv"),
         QStringLiteral("*.ape"),
         QStringLiteral("*.mpc"),
-        QStringLiteral("*.tta")
+        QStringLiteral("*.tta"),
+        QStringLiteral("*.dsf"),
+        QStringLiteral("*.dff")
     };
 
     QDirIterator it(dirPath, filters, QDir::Files | QDir::Readable, QDirIterator::Subdirectories);
@@ -168,37 +171,51 @@ TrackRecord ScannerWorker::parseTrackFile(const QString &filePath, QMap<QString,
     track.title = fileInfo.completeBaseName();
 
     try {
-        const std::wstring widePath = QDir::toNativeSeparators(filePath).toStdWString();
-        TagLib::FileName fileName(widePath.c_str());
+        const QString extLower = fileInfo.suffix().toLower();
+        QByteArray coverBytes;
 
-        // 1. Чтение основных тегов через FileRef
-        {
-            TagLib::FileRef fileRef(fileName);
-            if (!fileRef.isNull() && fileRef.tag()) {
-                TagLib::Tag *tag = fileRef.tag();
-
-                const QString t = QString::fromStdWString(tag->title().toWString()).trimmed();
-                if (!t.isEmpty()) {
-                    track.title = t;
-                }
-
-                const QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
-                track.artist = LibraryScanner::parsePrimaryArtist(rawArtist);
-
-                track.album = QString::fromStdWString(tag->album().toWString()).trimmed();
-                track.genre = QString::fromStdWString(tag->genre().toWString()).trimmed();
-                track.year = tag->year();
-                track.trackNumber = tag->track();
-
-                if (fileRef.audioProperties()) {
-                    track.durationMs = fileRef.audioProperties()->lengthInMilliseconds();
-                }
+        if (extLower == QStringLiteral("dsf") || extLower == QStringLiteral("dff")) {
+            const DsdMetadata dsdMeta = DsdDecoder::readMetadata(filePath);
+            if (dsdMeta.valid) {
+                if (!dsdMeta.title.isEmpty()) track.title = dsdMeta.title;
+                if (!dsdMeta.artist.isEmpty()) track.artist = LibraryScanner::parsePrimaryArtist(dsdMeta.artist);
+                track.album = dsdMeta.album;
+                track.durationMs = dsdMeta.durationMs;
+                coverBytes = dsdMeta.coverData;
             }
-        } // fileRef закрыт, файл освобожден
+        } else {
+            const std::wstring widePath = QDir::toNativeSeparators(filePath).toStdWString();
+            TagLib::FileName fileName(widePath.c_str());
 
-        // 2. Извлечение обложки и album_artist
-        QString mimeType;
-        QByteArray coverBytes = extractEmbeddedCover(filePath, mimeType, track.albumArtist);
+            // 1. Чтение основных тегов через FileRef
+            {
+                TagLib::FileRef fileRef(fileName);
+                if (!fileRef.isNull() && fileRef.tag()) {
+                    TagLib::Tag *tag = fileRef.tag();
+
+                    const QString t = QString::fromStdWString(tag->title().toWString()).trimmed();
+                    if (!t.isEmpty()) {
+                        track.title = t;
+                    }
+
+                    const QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
+                    track.artist = LibraryScanner::parsePrimaryArtist(rawArtist);
+
+                    track.album = QString::fromStdWString(tag->album().toWString()).trimmed();
+                    track.genre = QString::fromStdWString(tag->genre().toWString()).trimmed();
+                    track.year = tag->year();
+                    track.trackNumber = tag->track();
+
+                    if (fileRef.audioProperties()) {
+                        track.durationMs = fileRef.audioProperties()->lengthInMilliseconds();
+                    }
+                }
+            } // fileRef закрыт, файл освобожден
+
+            // 2. Извлечение обложки и album_artist
+            QString mimeType;
+            coverBytes = extractEmbeddedCover(filePath, mimeType, track.albumArtist);
+        }
 
         // Нормализация и валидация
         if (track.title.trimmed().isEmpty()) {

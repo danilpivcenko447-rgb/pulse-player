@@ -1113,8 +1113,8 @@ ApplicationWindow {
         id: fileDialog
         title: qsTr("Выберите аудиофайл")
         nameFilters: [
-            qsTr("Все аудиофайлы (*.mp3 *.flac *.wav *.ogg *.oga *.opus *.m4a *.alac *.aac *.aiff *.aif *.wma *.wv *.ape *.mpc *.tta)"),
-            qsTr("Lossless (*.flac *.wav *.aiff *.aif *.wv *.ape *.alac *.tta)"),
+            qsTr("Все аудиофайлы (*.mp3 *.flac *.wav *.ogg *.oga *.opus *.m4a *.alac *.aac *.aiff *.aif *.wma *.wv *.ape *.mpc *.tta *.dsf *.dff)"),
+            qsTr("Lossless / DSD (*.flac *.wav *.aiff *.aif *.wv *.ape *.alac *.tta *.dsf *.dff)"),
             qsTr("Opus / OGG (*.opus *.ogg *.oga)"),
             qsTr("MP3 / AAC / M4A (*.mp3 *.aac *.m4a *.wma)"),
             qsTr("Все файлы (*.*)")

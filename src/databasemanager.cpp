@@ -2016,6 +2016,7 @@ QVariantMap DatabaseManager::getAudiophileStats(int periodDays) const
         "    WHEN LOWER(t.file_path) LIKE '%.wv' THEN 'WV' "
         "    WHEN LOWER(t.file_path) LIKE '%.ape' THEN 'APE' "
         "    WHEN LOWER(t.file_path) LIKE '%.tta' THEN 'TTA' "
+        "    WHEN LOWER(t.file_path) LIKE '%.dsf' OR LOWER(t.file_path) LIKE '%.dff' THEN 'DSD' "
         "    WHEN LOWER(t.file_path) LIKE '%.m4a' THEN 'M4A' "
         "    WHEN LOWER(t.file_path) LIKE '%.aac' THEN 'AAC' "
         "    WHEN LOWER(t.file_path) LIKE '%.opus' THEN 'OPUS' "
@@ -2050,7 +2051,7 @@ QVariantMap DatabaseManager::getAudiophileStats(int periodDays) const
             if (fmt == QStringLiteral("FLAC") || fmt == QStringLiteral("WAV")
                 || fmt == QStringLiteral("AIFF") || fmt == QStringLiteral("ALAC")
                 || fmt == QStringLiteral("WV") || fmt == QStringLiteral("APE")
-                || fmt == QStringLiteral("TTA")) {
+                || fmt == QStringLiteral("TTA") || fmt == QStringLiteral("DSD")) {
                 losslessPlays += cnt;
                 totalLosslessMs += ms;
             }
