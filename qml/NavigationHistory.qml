@@ -11,7 +11,7 @@ QtObject {
     // Флаг фазы восстановления состояния: пока true, навигация не записывается в историю
     property bool isRestoring: false
 
-    // Максимальная глубина истории (по правилам — 50 элементов)
+    // Максимальная глубина истории (50 элементов)
     property int maxHistory: 50
 
     // Доступность переходов по истории
@@ -30,9 +30,9 @@ QtObject {
         var pB = b.params || {};
 
         if ((pA.section !== undefined ? pA.section : -1) !== (pB.section !== undefined ? pB.section : -1)) return false;
-        if ((pA.albumId || -1) !== (pB.albumId || -1)) return false;
-        if ((pA.artistId || -1) !== (pB.artistId || -1)) return false;
-        if ((pA.playlistId || -1) !== (pB.playlistId || -1)) return false;
+        if ((pA.albumId !== undefined ? pA.albumId : -1) !== (pB.albumId !== undefined ? pB.albumId : -1)) return false;
+        if ((pA.artistId !== undefined ? pA.artistId : -1) !== (pB.artistId !== undefined ? pB.artistId : -1)) return false;
+        if ((pA.playlistId !== undefined ? pA.playlistId : -1) !== (pB.playlistId !== undefined ? pB.playlistId : -1)) return false;
         if ((pA.searchText || "") !== (pB.searchText || "")) return false;
 
         return true;
@@ -47,7 +47,6 @@ QtObject {
         };
         backStack = [];
         forwardStack = [];
-        printDebug("INIT", current);
     }
 
     // Переход на страницу: проверяет дубли, пишет current в backStack, очищает forwardStack
@@ -60,7 +59,7 @@ QtObject {
             scrollY: 0
         };
 
-        // Если страница и параметры совпадают с текущими — не плодим дубликатов
+        // Если страница и параметры совпадают с текущими — ничего не делаем
         if (current && isEqual(current, newItem)) {
             return;
         }
@@ -78,7 +77,52 @@ QtObject {
         // Любой новый переход сбрасывает стек «Вперёд»
         forwardStack = [];
         current = newItem;
-        printDebug("NAVIGATE", current);
+    }
+
+    // Обновление поискового запроса на лету (по мере ввода не плодит записи по буквам)
+    function updateSearchQuery(section, sectionName, searchText, currentScrollY) {
+        if (isRestoring) return;
+
+        var trimmed = (searchText || "").trim();
+        if (trimmed.length > 0) {
+            if (current && current.page === "search" && current.params && current.params.section === section) {
+                current.params.searchText = searchText;
+            } else {
+                navigate("search", {
+                    section: section,
+                    sectionName: sectionName,
+                    searchText: searchText
+                }, currentScrollY);
+            }
+        } else {
+            if (current && current.page === "search") {
+                var basePage = (current.params && current.params.sectionName) ? current.params.sectionName : sectionName;
+                var baseSec = (current.params && current.params.section !== undefined) ? current.params.section : section;
+                if (backStack.length > 0) {
+                    var top = backStack[backStack.length - 1];
+                    if (top.page === basePage && (!top.params || !top.params.searchText)) {
+                        var b = backStack.slice();
+                        current = b.pop();
+                        backStack = b;
+                        forwardStack = [];
+                        return;
+                    }
+                }
+                current = {
+                    page: basePage,
+                    params: { section: baseSec, searchText: "" },
+                    scrollY: 0
+                };
+                forwardStack = [];
+            }
+        }
+    }
+
+    // Обновление вспомогательного параметра текущего элемента (вкладка и т.д.) без записи в историю
+    function updateCurrentParam(key, value) {
+        if (isRestoring || !current) return;
+        if (!current.params) current.params = {};
+        current.params[key] = value;
     }
 
     // Переход Назад по истории
@@ -99,15 +143,12 @@ QtObject {
         var prevItem = b.pop();
         backStack = b;
         current = prevItem;
-        printDebug("BACK", current);
 
         isRestoring = true;
         try {
             applyRequested(current);
         } finally {
-            Qt.callLater(function() {
-                isRestoring = false;
-            });
+            isRestoring = false;
         }
         return true;
     }
@@ -130,31 +171,13 @@ QtObject {
         var nextItem = f.pop();
         forwardStack = f;
         current = nextItem;
-        printDebug("FORWARD", current);
 
         isRestoring = true;
         try {
             applyRequested(current);
         } finally {
-            Qt.callLater(function() {
-                isRestoring = false;
-            });
+            isRestoring = false;
         }
         return true;
-    }
-
-    // Отладочный вывод содержимого стеков
-    function printDebug(action, item) {
-        var str = "[NavigationHistory] " + action + " -> page: " + (item ? item.page : "null")
-            + " | backStack: " + backStack.length
-            + " | forwardStack: " + forwardStack.length;
-        if (item && item.params) {
-            if (item.params.section !== undefined) str += " | sec: " + item.params.section;
-            if (item.params.albumId && item.params.albumId > 0) str += " | albumId: " + item.params.albumId;
-            if (item.params.artistId && item.params.artistId > 0) str += " | artistId: " + item.params.artistId;
-            if (item.params.playlistId && item.params.playlistId > 0) str += " | playlistId: " + item.params.playlistId;
-            if (item.params.searchText) str += " | query: '" + item.params.searchText + "'";
-        }
-        console.log(str);
     }
 }

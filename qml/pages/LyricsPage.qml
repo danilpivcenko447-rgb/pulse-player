@@ -17,6 +17,16 @@ Item {
     signal exitFocusMode()
     signal toggleFocusRequested()
 
+    function hasOpenPopup() {
+        return !!(smartWhisperDialog && smartWhisperDialog.opened) || !!(lyricsMenu && lyricsMenu.opened);
+    }
+
+    function closeTopPopup() {
+        if (smartWhisperDialog && smartWhisperDialog.opened) { smartWhisperDialog.close(); return true; }
+        if (lyricsMenu && lyricsMenu.opened) { lyricsMenu.close(); return true; }
+        return false;
+    }
+
     function isPathMatching(p1, p2) {
         if (!p1 || !p2) return false;
         return p1.toString().replace(/\\/g, "/").toLowerCase() === p2.toString().replace(/\\/g, "/").toLowerCase();

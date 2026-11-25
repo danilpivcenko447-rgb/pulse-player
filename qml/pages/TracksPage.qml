@@ -18,6 +18,17 @@ Item {
     signal clearSearch()
     signal openAlbumRequested(int albumId, var albumData)
 
+    function currentScrollY() {
+        return tracksListView ? tracksListView.contentY : 0;
+    }
+
+    function setScrollY(y) {
+        if (tracksListView) {
+            var maxY = Math.max(0, tracksListView.contentHeight - tracksListView.height);
+            tracksListView.contentY = Math.min(y, maxY);
+        }
+    }
+
     // Плавная интерполяция позиции прокрутки ленты альбомов
     property real searchAlbumsAnimX: 0
     onSearchAlbumsAnimXChanged: {

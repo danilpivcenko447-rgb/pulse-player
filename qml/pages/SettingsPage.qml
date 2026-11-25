@@ -24,13 +24,36 @@ Item {
     property var vinylArtManager: null
 
     signal showToastRequested(string message)
-    signal recordNavStateRequested()
+    signal categoryChangedByUser(int category)
     signal openSpotifyRequested()
 
     // Текущая выбранная категория настроек:
-    // 0: Оформление, 1: Звук и плеер, 2: Тексты, 3: Система и кэш, 4: Интеграции, 5: Горячие клавиши
+    // 0: Оформление, 1: Звук и плеер, 2: Тексты, 3: Система и кэш, 4: Интеграции, 5: Горячие клавиши, 6: Папки
     property int currentCategory: 0
-    onCurrentCategoryChanged: Qt.callLater(root.recordNavStateRequested)
+    onCurrentCategoryChanged: root.categoryChangedByUser(root.currentCategory)
+
+    function hasOpenPopup() {
+        return !!(settingsOutputPicker && settingsOutputPicker.opened);
+    }
+
+    function closeTopPopup() {
+        if (settingsOutputPicker && settingsOutputPicker.opened) {
+            settingsOutputPicker.close();
+            return true;
+        }
+        return false;
+    }
+
+    function currentScrollY() {
+        return settingsFlickable ? settingsFlickable.contentY : 0;
+    }
+
+    function setScrollY(y) {
+        if (settingsFlickable) {
+            var maxY = Math.max(0, settingsFlickable.contentHeight - settingsFlickable.height);
+            settingsFlickable.contentY = Math.min(y, maxY);
+        }
+    }
 
     // Локальное свойство для отображения размера кэша обложек
     property string cacheSizeText: player ? player.getCoverCacheSizeFormatted() : "0 МБ"

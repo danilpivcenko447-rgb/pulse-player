@@ -117,9 +117,32 @@ Item {
     onWidthChanged: if (isOpen) { captureGeometry(); Qt.callLater(updateTargetCoverRect); }
     onHeightChanged: if (isOpen) { captureGeometry(); Qt.callLater(updateTargetCoverRect); }
 
+    function hasOpenPopup() {
+        return !!(npArtistSelectMenu && npArtistSelectMenu.opened)
+            || !!(trackActionsMenu && trackActionsMenu.opened)
+            || !!(headerOffsetPopup && headerOffsetPopup.opened)
+            || !!(lyricsSourceDialog && lyricsSourceDialog.opened)
+            || !!(smartWhisperDialog && smartWhisperDialog.opened)
+            || !!(addLyricsDialog && addLyricsDialog.opened)
+            || !!(npOutputPicker && npOutputPicker.opened);
+    }
+
+    function closeTopPopup() {
+        if (npArtistSelectMenu && npArtistSelectMenu.opened) { npArtistSelectMenu.close(); return true; }
+        if (trackActionsMenu && trackActionsMenu.opened) { trackActionsMenu.close(); return true; }
+        if (headerOffsetPopup && headerOffsetPopup.opened) { headerOffsetPopup.close(); return true; }
+        if (lyricsSourceDialog && lyricsSourceDialog.opened) { lyricsSourceDialog.close(); return true; }
+        if (smartWhisperDialog && smartWhisperDialog.opened) { smartWhisperDialog.close(); return true; }
+        if (addLyricsDialog && addLyricsDialog.opened) { addLyricsDialog.close(); return true; }
+        if (npOutputPicker && npOutputPicker.opened) { npOutputPicker.close(); return true; }
+        return false;
+    }
+
     // Перехват клавиши Escape для быстрого закрытия
     Keys.onEscapePressed: (event) => {
-        root.closeRequested();
+        if (!root.closeTopPopup()) {
+            root.closeRequested();
+        }
         event.accepted = true;
     }
 

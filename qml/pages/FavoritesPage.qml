@@ -12,6 +12,17 @@ Item {
     required property var favoriteTrackModel
     required property var trackContextMenu
 
+    function currentScrollY() {
+        return favoriteListView ? favoriteListView.contentY : 0;
+    }
+
+    function setScrollY(y) {
+        if (favoriteListView) {
+            var maxY = Math.max(0, favoriteListView.contentHeight - favoriteListView.height);
+            favoriteListView.contentY = Math.min(y, maxY);
+        }
+    }
+
     function formatTotalDuration() {
         if (!favoriteTrackModel || favoriteTrackModel.count === 0) return "";
         var totalMs = 0;

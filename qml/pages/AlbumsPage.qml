@@ -13,8 +13,8 @@ Item {
     required property var trackContextMenu
 
     signal showToastRequested(string message)
-    signal returnRequested(int section, int artistId, var artistData)
-    signal recordNavStateRequested()
+    signal openAlbumRequested(int albumId, var albumData)
+    signal backRequested()
 
     property int selectedAlbumId: -1
     property var selectedAlbumData: null
@@ -23,14 +23,42 @@ Item {
     property int returnArtistId: -1
     property var returnArtistData: null
 
+    function hasOpenPopup() {
+        return albumContextMenu.opened || deleteAlbumConfirmDialog.opened;
+    }
+
+    function closeTopPopup() {
+        if (deleteAlbumConfirmDialog.opened) { deleteAlbumConfirmDialog.close(); return true; }
+        if (albumContextMenu.opened) { albumContextMenu.close(); return true; }
+        return false;
+    }
+
+    function currentScrollY() {
+        return root.selectedAlbumId !== -1 ? albumTracksListView.contentY : albumsGrid.contentY;
+    }
+
+    function setScrollY(y) {
+        if (root.selectedAlbumId !== -1) {
+            var maxTrackY = Math.max(0, albumTracksListView.contentHeight - albumTracksListView.height);
+            albumTracksListView.contentY = Math.min(y, maxTrackY);
+        } else {
+            root.savedScrollY = y;
+            var maxGridY = Math.max(0, albumsGrid.contentHeight - albumsGrid.height);
+            albumsGrid.contentY = Math.min(y, maxGridY);
+        }
+    }
+
     function openAlbumById(albumId, albumData, fromSection, fromArtistId, fromArtistData) {
+        if (root.selectedAlbumId === -1 && albumsGrid) {
+            root.savedScrollY = albumsGrid.contentY;
+        }
         selectedAlbumId = albumId;
         selectedAlbumData = albumData || (albumModel.getById ? albumModel.getById(albumId) : null);
         returnSection = (fromSection !== undefined) ? fromSection : -1;
         returnArtistId = (fromArtistId !== undefined) ? fromArtistId : -1;
         returnArtistData = (fromArtistData !== undefined) ? fromArtistData : null;
         albumTrackModel.showAlbumTracks(albumId);
-        Qt.callLater(root.recordNavStateRequested);
+        if (albumTracksListView) albumTracksListView.contentY = 0;
     }
 
     function resetSelectionDirect() {
@@ -45,22 +73,6 @@ Item {
                 albumsGrid.contentY = Math.min(root.savedScrollY, maxY);
             }
         });
-    }
-
-    function resetSelection() {
-        if (returnSection !== -1) {
-            var rSec = returnSection;
-            var rArtId = returnArtistId;
-            var rArtData = returnArtistData;
-            // Не сбрасываем selectedAlbumId и returnSection прямо сейчас!
-            // Main.qml вызовет переход назад, и во время 250мс анимации ухода
-            // страница альбома должна оставаться видимой без мерцания сетки всех альбомов.
-            // Сброс выполнится в albumsPage.onOpacityChanged, когда opacity упадет до 0.
-            root.returnRequested(rSec, rArtId, rArtData);
-        } else {
-            resetSelectionDirect();
-            root.recordNavStateRequested();
-        }
     }
 
     // ================== МЕНЮ ДЕЙСТВИЙ С АЛЬБОМОМ ==================
@@ -300,7 +312,7 @@ Item {
                         if (ok) {
                             root.showToastRequested(qsTr("Альбом «%1» удалён").arg(alb.title));
                             if (root.selectedAlbumId === alb.id) {
-                                root.resetSelection();
+                                root.backRequested();
                             } else {
                                 Qt.callLater(() => {
                                     if (albumsGrid) {
@@ -431,9 +443,7 @@ Item {
 
                     onClicked: {
                         root.savedScrollY = albumsGrid.contentY;
-                        root.selectedAlbumId = model.id;
-                        root.selectedAlbumData = albumModel.get(index);
-                        albumTrackModel.showAlbumTracks(model.id);
+                        root.openAlbumRequested(model.id, albumModel.get(index));
                     }
 
                     onPlayClicked: {
@@ -488,7 +498,7 @@ Item {
                 : (root.returnSection === 2
                     ? qsTr("Назад к исполнителю")
                     : (root.returnSection === 0 ? qsTr("Назад к поиску") : qsTr("Назад к альбомам")))
-            onClicked: root.resetSelection()
+            onClicked: root.backRequested()
         }
 
         // Шапка альбома

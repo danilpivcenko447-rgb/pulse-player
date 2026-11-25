@@ -18,6 +18,17 @@ ScrollView {
     signal openFavorites()
     signal openPulseWrapped()
 
+    function currentScrollY() {
+        return contentItem ? contentItem.contentY : 0;
+    }
+
+    function setScrollY(y) {
+        if (contentItem) {
+            var maxY = Math.max(0, contentItem.contentHeight - height);
+            contentItem.contentY = Math.min(y, maxY);
+        }
+    }
+
     contentWidth: availableWidth
     clip: true
     topPadding: 24

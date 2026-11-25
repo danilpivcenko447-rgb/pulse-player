@@ -45,7 +45,8 @@ bool GlobalKeyFilter::nativeEventFilter(const QByteArray &eventType, void *messa
 #ifdef Q_OS_WIN
     if (eventType == "windows_generic_MSG" || eventType == "windows_dispatcher_MSG") {
         MSG *msg = static_cast<MSG*>(message);
-        if (msg->message == WM_XBUTTONDOWN || msg->message == WM_NCXBUTTONDOWN) {
+        if (msg->message == WM_XBUTTONDOWN || msg->message == WM_NCXBUTTONDOWN
+            || msg->message == WM_XBUTTONDBLCLK || msg->message == WM_NCXBUTTONDBLCLK) {
             WORD btn = HIWORD(msg->wParam);
             if (btn == XBUTTON1) {
                 triggerBack();
@@ -81,8 +82,8 @@ bool GlobalKeyFilter::nativeEventFilter(const QByteArray &eventType, void *messa
 bool GlobalKeyFilter::eventFilter(QObject *watched, QEvent *event)
 {
     // 1. Боковые кнопки мыши (XButton1 / XButton2 / Qt::BackButton / Qt::ForwardButton)
-    // Реагируем строго на MouseButtonPress, а MouseButtonRelease поглощаем
-    if (event->type() == QEvent::MouseButtonPress) {
+    // Реагируем строго на нажатие (Press / DblClick), а MouseButtonRelease поглощаем
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
         auto *mouseEvent = static_cast<QMouseEvent*>(event);
         const auto btn = mouseEvent->button();
         if (btn == Qt::BackButton || btn == Qt::ExtraButton1) {

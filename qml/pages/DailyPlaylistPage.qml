@@ -16,6 +16,17 @@ Item {
 
     property string statusMessage: ""
 
+    function currentScrollY() {
+        return dailyListView ? dailyListView.contentY : 0;
+    }
+
+    function setScrollY(y) {
+        if (dailyListView) {
+            var maxY = Math.max(0, dailyListView.contentHeight - dailyListView.height);
+            dailyListView.contentY = Math.min(y, maxY);
+        }
+    }
+
     Timer {
         id: statusTimer
         interval: 3500

@@ -11,13 +11,39 @@ Item {
     property var playlistManager: null
 
     signal showToastRequested(string message)
-    signal recordNavStateRequested()
+    signal tabChangedByUser(int tab)
     signal openNowPlayingRequested()
-    signal navigateBackRequested()
-    signal navigateForwardRequested()
 
     property int activeTab: 0 // 0: Поиск и плейлисты, 1: Любимые, 2: Рекомендации, 3: Чарты, 4: Мой аккаунт
     property string searchFilter: "all" // "all", "tracks", "albums", "playlists"
+
+    function hasOpenPopup() {
+        if (root.isSelectArtistDialogOpen) return true;
+        if (deleteSingleTrackDialog && deleteSingleTrackDialog.opened) return true;
+        if (spotifyTrackMenu && spotifyTrackMenu.opened) return true;
+        if (SpotifyManager.urlPlaylistInfo && !!SpotifyManager.urlPlaylistInfo.id) return true;
+        return false;
+    }
+
+    function closeTopPopup() {
+        if (root.isSelectArtistDialogOpen) {
+            root.closeSelectArtistDialog();
+            return true;
+        }
+        if (deleteSingleTrackDialog && deleteSingleTrackDialog.opened) {
+            deleteSingleTrackDialog.close();
+            return true;
+        }
+        if (spotifyTrackMenu && spotifyTrackMenu.opened) {
+            spotifyTrackMenu.close();
+            return true;
+        }
+        if (SpotifyManager.urlPlaylistInfo && !!SpotifyManager.urlPlaylistInfo.id) {
+            SpotifyManager.clearUrlPreview();
+            return true;
+        }
+        return false;
+    }
 
     function getTrackArtists(track) {
         if (!track) return [];
@@ -60,26 +86,6 @@ Item {
         SpotifyManager.searchSpotify(artistName);
     }
 
-    function handleBack() {
-        if (SpotifyManager.urlPlaylistInfo && !!SpotifyManager.urlPlaylistInfo.id) {
-            SpotifyManager.clearUrlPreview();
-            return;
-        }
-        if (root.activeTab === 0 && root.searchFilter !== "all") {
-            root.searchFilter = "all";
-            return;
-        }
-        if (root.activeTab !== 0) {
-            root.activeTab = 0;
-            return;
-        }
-        root.navigateBackRequested();
-    }
-
-    function handleForward() {
-        root.navigateForwardRequested();
-    }
-
 
 
     Connections {
@@ -115,10 +121,6 @@ Item {
             root.showToastRequested(qsTr("Ошибка: %1").arg(error));
         }
 
-        function onUrlPlaylistInfoChanged() {
-            root.recordNavStateRequested();
-        }
-
         function onDownloadFinished(totalDownloaded, playlistName) {
             if (root.playlistManager) {
                 root.playlistManager.refreshPlaylists();
@@ -135,7 +137,7 @@ Item {
     }
 
     onActiveTabChanged: {
-        root.recordNavStateRequested();
+        root.tabChangedByUser(root.activeTab);
         if (activeTab === 1 && SpotifyManager.isConnected && SpotifyManager.likedTracks.length === 0 && !SpotifyManager.isLoadingUrl) {
             SpotifyManager.fetchLikedSongs();
         } else if (activeTab === 2 && SpotifyManager.recommendedAlbums.length === 0 && !SpotifyManager.isLoadingRecommendations) {

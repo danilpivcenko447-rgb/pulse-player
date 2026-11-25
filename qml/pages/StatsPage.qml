@@ -15,6 +15,17 @@ Item {
     signal openAlbum(int albumId, var albumData)
     signal openWrappedRequested()
 
+    function currentScrollY() {
+        return statsFlickable ? statsFlickable.contentY : 0;
+    }
+
+    function setScrollY(y) {
+        if (statsFlickable) {
+            var maxY = Math.max(0, statsFlickable.contentHeight - statsFlickable.height);
+            statsFlickable.contentY = Math.min(y, maxY);
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16

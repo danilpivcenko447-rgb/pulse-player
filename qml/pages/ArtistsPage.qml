@@ -16,19 +16,68 @@ Item {
     property var artistBioManager: null
 
     signal openAlbumRequested(int albumId, var albumData)
+    signal openArtistRequested(int artistId, var artistData)
+    signal backRequested()
     signal showToastRequested(string message)
-    signal recordNavStateRequested()
+    signal artistTabChangedByUser(string tab)
 
     property int selectedArtistId: -1
     property var selectedArtistData: null
+    property real savedScrollY: 0
     property string artistDetailTab: "albums"
-    onArtistDetailTabChanged: Qt.callLater(root.recordNavStateRequested)
+    onArtistDetailTabChanged: {
+        if (root.selectedArtistId !== -1) {
+            root.artistTabChangedByUser(root.artistDetailTab);
+        }
+    }
+
+    function hasOpenPopup() {
+        return albumContextMenu.opened;
+    }
+
+    function closeTopPopup() {
+        if (albumContextMenu.opened) { albumContextMenu.close(); return true; }
+        return false;
+    }
+
+    function currentScrollY() {
+        if (root.selectedArtistId === -1) {
+            return artistsGrid ? artistsGrid.contentY : 0;
+        }
+        if (root.artistDetailTab === "tracks" && artistTracksListView) return artistTracksListView.contentY;
+        if (root.artistDetailTab === "discography" && artistDiscographyGrid) return artistDiscographyGrid.contentY;
+        if (root.artistDetailTab === "bio" && artistBioFlickable) return artistBioFlickable.contentY;
+        return artistAlbumsGrid ? artistAlbumsGrid.contentY : 0;
+    }
+
+    function setScrollY(y) {
+        if (root.selectedArtistId === -1) {
+            root.savedScrollY = y;
+            if (artistsGrid) {
+                var maxGridY = Math.max(0, artistsGrid.contentHeight - artistsGrid.height);
+                artistsGrid.contentY = Math.min(y, maxGridY);
+            }
+            return;
+        }
+        if (root.artistDetailTab === "tracks" && artistTracksListView) {
+            var maxTY = Math.max(0, artistTracksListView.contentHeight - artistTracksListView.height);
+            artistTracksListView.contentY = Math.min(y, maxTY);
+        } else if (root.artistDetailTab === "discography" && artistDiscographyGrid) {
+            var maxDY = Math.max(0, artistDiscographyGrid.contentHeight - artistDiscographyGrid.height);
+            artistDiscographyGrid.contentY = Math.min(y, maxDY);
+        } else if (root.artistDetailTab === "bio" && artistBioFlickable) {
+            var maxBY = Math.max(0, artistBioFlickable.contentHeight - artistBioFlickable.height);
+            artistBioFlickable.contentY = Math.min(y, maxBY);
+        } else if (artistAlbumsGrid) {
+            var maxAY = Math.max(0, artistAlbumsGrid.contentHeight - artistAlbumsGrid.height);
+            artistAlbumsGrid.contentY = Math.min(y, maxAY);
+        }
+    }
 
     readonly property bool isOnlineOnlyArtist: !!(selectedArtistData && selectedArtistData.isOnlineOnly) || (selectedArtistId < -1)
 
     onSelectedArtistIdChanged: {
         if (selectedArtistId !== -1) {
-            artistDetailTab = isOnlineOnlyArtist ? "discography" : "albums";
             if (artistTrackModel) {
                 if (selectedArtistId > 0) {
                     artistTrackModel.showArtistTracks(selectedArtistId);
@@ -50,9 +99,12 @@ Item {
         }
     }
 
-    function openArtistById(artistId, artistData) {
+    function openArtistById(artistId, artistData, tabOverride) {
+        if (root.selectedArtistId === -1 && artistsGrid) {
+            root.savedScrollY = artistsGrid.contentY;
+        }
         var isOnline = (artistData && artistData.isOnlineOnly) || (artistId < -1);
-        artistDetailTab = isOnline ? "discography" : "albums";
+        var targetTab = tabOverride ? tabOverride : (isOnline ? "discography" : "albums");
         selectedArtistData = artistData || (artistId > 0 && artistModel.getArtistById ? artistModel.getArtistById(artistId) : null);
         if (selectedArtistId === artistId) {
             // Если этот артист уже был открыт, явно перезагружаем треки и альбомы
@@ -69,10 +121,9 @@ Item {
                 artistBioManager.fetchArtistBio(artistId, aName2);
             }
         } else {
-            // Смена ID вызовет onSelectedArtistIdChanged
             selectedArtistId = artistId;
         }
-        Qt.callLater(root.recordNavStateRequested);
+        artistDetailTab = targetTab;
     }
 
     function openArtistByName(name, extraData) {
@@ -80,7 +131,7 @@ Item {
         var cleanName = name.trim();
         var localArtist = artistModel ? artistModel.getArtistByName(cleanName) : null;
         if (localArtist && localArtist.id !== undefined && localArtist.id > 0) {
-            openArtistById(localArtist.id, localArtist);
+            root.openArtistRequested(localArtist.id, localArtist);
             return;
         }
         // Онлайн-артист из каталога (отсутствует в локальной библиотеке треков)
@@ -94,15 +145,20 @@ Item {
             trackCount: 0,
             albumCount: 0
         };
-        openArtistById(synthId, virtualData);
+        root.openArtistRequested(synthId, virtualData);
     }
 
-    function resetSelection() {
+    function resetSelectionDirect() {
         selectedArtistId = -1;
         selectedArtistData = null;
         artistDetailTab = "albums";
         if (artistBioManager) artistBioManager.clear();
-        Qt.callLater(root.recordNavStateRequested);
+        Qt.callLater(() => {
+            if (artistsGrid && root.savedScrollY > 0) {
+                var maxY = Math.max(0, artistsGrid.contentHeight - artistsGrid.height);
+                artistsGrid.contentY = Math.min(root.savedScrollY, maxY);
+            }
+        });
     }
 
     // ================== МЕНЮ ДЕЙСТВИЙ С АЛЬБОМОМ ==================
@@ -228,7 +284,8 @@ Item {
                     albumCount: model.albumCount || 0
 
                     onClicked: {
-                        root.openArtistById(model.id, artistModel.get(index));
+                        root.savedScrollY = artistsGrid.contentY;
+                        root.openArtistRequested(model.id, artistModel.get(index));
                         if (!model.hasPhoto) {
                             artistImageManager.fetchPhotoForArtist(model.id, model.name);
                         }
@@ -269,7 +326,7 @@ Item {
             variant: "text"
             iconName: "arrow_back"
             text: qsTr("Назад к исполнителям")
-            onClicked: root.resetSelection()
+            onClicked: root.backRequested()
         }
 
         Card {

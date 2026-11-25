@@ -16,24 +16,61 @@ Item {
     required property var importPlaylistDialog
 
     signal showToastRequested(string message)
-    signal recordNavStateRequested()
+    signal openPlaylistRequested(int playlistId, var playlistData)
+    signal backRequested()
 
     property int selectedPlaylistId: -1
     property var selectedPlaylistData: null
     property var playlistTracks: []
+    property real savedScrollY: 0
+
+    function hasOpenPopup() {
+        return createPlaylistDialog.opened || renamePlaylistDialog.opened || deletePlaylistDialog.opened || playlistMenu.opened;
+    }
+
+    function closeTopPopup() {
+        if (deletePlaylistDialog.opened) { deletePlaylistDialog.close(); return true; }
+        if (renamePlaylistDialog.opened) { renamePlaylistDialog.close(); return true; }
+        if (createPlaylistDialog.opened) { createPlaylistDialog.close(); return true; }
+        if (playlistMenu.opened) { playlistMenu.close(); return true; }
+        return false;
+    }
+
+    function currentScrollY() {
+        return root.selectedPlaylistId !== -1 ? playlistTracksListView.contentY : playlistsGrid.contentY;
+    }
+
+    function setScrollY(y) {
+        if (root.selectedPlaylistId !== -1) {
+            var maxTrackY = Math.max(0, playlistTracksListView.contentHeight - playlistTracksListView.height);
+            playlistTracksListView.contentY = Math.min(y, maxTrackY);
+        } else {
+            root.savedScrollY = y;
+            var maxGridY = Math.max(0, playlistsGrid.contentHeight - playlistsGrid.height);
+            playlistsGrid.contentY = Math.min(y, maxGridY);
+        }
+    }
 
     function openPlaylist(id, data) {
+        if (root.selectedPlaylistId === -1 && playlistsGrid) {
+            root.savedScrollY = playlistsGrid.contentY;
+        }
         selectedPlaylistId = id;
         selectedPlaylistData = data || (playlistManager ? playlistManager.getPlaylistDetails(id) : null);
         loadTracks();
-        Qt.callLater(root.recordNavStateRequested);
+        if (playlistTracksListView) playlistTracksListView.contentY = 0;
     }
 
-    function resetSelection() {
+    function resetSelectionDirect() {
         selectedPlaylistId = -1;
         selectedPlaylistData = null;
         playlistTracks = [];
-        Qt.callLater(root.recordNavStateRequested);
+        Qt.callLater(() => {
+            if (playlistsGrid && root.savedScrollY > 0) {
+                var maxY = Math.max(0, playlistsGrid.contentHeight - playlistsGrid.height);
+                playlistsGrid.contentY = Math.min(root.savedScrollY, maxY);
+            }
+        });
     }
 
     function loadTracks() {
@@ -137,7 +174,7 @@ Item {
                             var newId = playlistManager.createPlaylist(name);
                             if (newId > 0) {
                                 root.showToastRequested(qsTr("Плейлист «%1» создан").arg(name));
-                                root.openPlaylist(newId, playlistManager.getPlaylistDetails(newId));
+                                root.openPlaylistRequested(newId, playlistManager.getPlaylistDetails(newId));
                             }
                         }
                         newPlaylistNameInput.text = "";
@@ -334,7 +371,7 @@ Item {
                         if (id > 0) {
                             playlistManager.deleteUserPlaylist(id);
                             if (root.selectedPlaylistId === id) {
-                                root.resetSelection();
+                                root.backRequested();
                             }
                             root.showToastRequested(qsTr("Плейлист удалён"));
                         }
@@ -509,7 +546,7 @@ Item {
                     interactive: true
                     level: "container"
 
-                    onClicked: root.openPlaylist(modelData.id, modelData)
+                    onClicked: root.openPlaylistRequested(modelData.id, modelData)
 
                     MouseArea {
                         anchors.fill: parent
@@ -676,7 +713,7 @@ Item {
                 IconButton {
                     iconName: "arrow_back"
                     tooltipText: qsTr("Назад к списку плейлистов")
-                    onClicked: root.resetSelection()
+                    onClicked: root.backRequested()
                 }
 
                 Text {
@@ -688,7 +725,7 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.resetSelection()
+                        onClicked: root.backRequested()
                     }
                 }
             }

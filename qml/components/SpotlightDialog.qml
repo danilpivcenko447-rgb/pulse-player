@@ -18,6 +18,7 @@ Item {
 
     anchors.fill: parent
     z: 9999
+    readonly property bool isOpen: opacity > 0.01
     visible: opacity > 0.001
     opacity: 0.0
 
