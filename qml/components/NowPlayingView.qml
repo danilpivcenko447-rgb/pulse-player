@@ -1774,16 +1774,16 @@ Item {
 
                 blurMax: 48
                 blurAmount: 1.0
-                saturationBoost: 0.50
-                brightnessBoost: 0.04
+                saturationBoost: 0.60
+                brightnessBoost: 0.10
                 tint: (root.player && root.player.hasTrack)
-                      ? Qt.tint(Theme.alpha(Theme.surfaceContainer, 0.56), Theme.alpha(Theme.primary, 0.20))
+                      ? Qt.tint(Qt.rgba(1, 1, 1, 0.10), Theme.alpha(Theme.primary, 0.42))
                       : Qt.rgba(1, 1, 1, 0.10)
                 edgeColor: (root.player && root.player.hasTrack)
-                           ? Theme.alpha(Theme.primary, 0.36)
+                           ? Qt.tint(Qt.rgba(1, 1, 1, 0.24), Theme.alpha(Theme.primary, 0.48))
                            : Qt.rgba(1, 1, 1, 0.22)
                 highlightColor: (root.player && root.player.hasTrack)
-                                ? Theme.alpha(Theme.primary, 0.30)
+                                ? Qt.tint(Qt.rgba(1, 1, 1, 0.26), Theme.alpha(Theme.primary, 0.42))
                                 : Qt.rgba(1, 1, 1, 0.25)
 
                 readonly property int activeDockIndex: {
@@ -1801,10 +1801,10 @@ Item {
                     height: 42
                     radius: height / 2
                     color: (root.player && root.player.hasTrack)
-                           ? Theme.alpha(Theme.primary, 0.28)
+                           ? Qt.tint(Qt.rgba(1, 1, 1, 0.18), Theme.alpha(Theme.primary, 0.45))
                            : Qt.rgba(1, 1, 1, 0.18)
                     border.color: (root.player && root.player.hasTrack)
-                                  ? Theme.alpha(Theme.primary, 0.62)
+                                  ? Qt.tint(Qt.rgba(1, 1, 1, 0.32), Theme.alpha(Theme.primary, 0.55))
                                   : Qt.rgba(1, 1, 1, 0.32)
                     border.width: 1
                     width: {
