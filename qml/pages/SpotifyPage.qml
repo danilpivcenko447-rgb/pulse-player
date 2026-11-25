@@ -162,12 +162,10 @@ Item {
         anchors.bottomMargin: 16
         spacing: 12
 
-        // ================== ШАПКА SPOTIFY ==================
-        GlassSurface {
+        // ================== ШАПКА SPOTIFY (БЕЗ РАМКИ-ПЛАШКИ) ==================
+        Item {
             Layout.fillWidth: true
             implicitHeight: 64
-            surfaceColor: Theme.surfaceContainer
-            radius: Theme.radiusCard
 
             RowLayout {
                 anchors.fill: parent
@@ -712,12 +710,10 @@ Item {
                     spacing: 10
                     visible: !SpotifyManager.isLoadingUrl && SpotifyManager.urlPlaylistInfo && !!SpotifyManager.urlPlaylistInfo.id
 
-                    // Карточка открытого альбома / плейлиста
-                    GlassSurface {
+                    // Заголовок открытого альбома / плейлиста (без рамки-плашки)
+                    Item {
                         Layout.fillWidth: true
                         implicitHeight: 96
-                        surfaceColor: Theme.surfaceContainerHigh
-                        radius: Theme.radiusCard
 
                         RowLayout {
                             anchors.fill: parent
@@ -878,12 +874,10 @@ Item {
                         }
                     }
 
-                    // Список треков альбома / плейлиста
-                    GlassSurface {
+                    // Список треков альбома / плейлиста (без рамки-плашки, как во «Все треки»)
+                    Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        surfaceColor: Theme.surfaceContainerLow
-                        radius: Theme.radiusCard
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -1462,12 +1456,10 @@ Item {
                 Layout.fillHeight: true
                 spacing: 12
 
-                // Шапка любимых треков с быстрыми действиями
-                GlassSurface {
+                // Шапка любимых треков (без рамки-плашки)
+                Item {
                     Layout.fillWidth: true
                     implicitHeight: 88
-                    surfaceColor: Theme.surfaceContainer
-                    radius: Theme.radiusCard
 
                     RowLayout {
                         anchors.fill: parent

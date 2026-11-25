@@ -9,72 +9,65 @@ Item {
     property var player: null
     readonly property bool isMinimized: !!(player && player.windowMinimized)
 
-    // Базовый мягкий вертикальный градиент вместо плоского темного холста, исключающий пустоты
+    // 1. Базовый многослойный градиент в цветах текущей обложки (без кругов и шаров)
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.alpha(Theme.primary, Theme.liquidGlass ? 0.16 : 0.04) }
-            GradientStop { position: 0.50; color: Theme.background }
-            GradientStop { position: 1.0; color: Theme.alpha(Theme.secondary, Theme.liquidGlass ? 0.14 : 0.03) }
+            GradientStop { position: 0.0; color: Theme.alpha(Theme.primary, Theme.liquidGlass ? 0.24 : 0.06) }
+            GradientStop { position: 0.48; color: Theme.mix(Theme.background, Theme.primaryContainer, Theme.liquidGlass ? 0.22 : 0.05) }
+            GradientStop { position: 1.0; color: Theme.alpha(Theme.secondary, Theme.liquidGlass ? 0.20 : 0.04) }
         }
     }
 
-    Item {
-        id: lights
+    // 2. Диагонально-горизонтальный цветовой перелив
+    Rectangle {
         anchors.fill: parent
-        layer.enabled: !root.isMinimized && root.visible
-        // Световые пятна сильно размыты — низкое разрешение + большой радиус убирают края кругов и экономят память
-        layer.textureSize: Qt.size(192, 128)
-        layer.effect: MultiEffect { blurEnabled: true; blurMax: 44; blur: 1.0; blurMultiplier: 1.7 }
+        opacity: Theme.liquidGlass ? 0.55 : 0.15
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: Theme.alpha(Theme.tertiary, 0.22) }
+            GradientStop { position: 0.45; color: "transparent" }
+            GradientStop { position: 1.0; color: Theme.alpha(Theme.primary, 0.22) }
+        }
+    }
 
-        // Верхний левый световой акцент
-        Rectangle {
-            id: roseLight
-            width: root.width * 0.66
-            height: width
-            radius: width / 2
-            x: -width * 0.25
-            y: -height * 0.42
-            color: Theme.alpha(Theme.primary, Theme.liquidGlass ? 0.27 : 0.08)
-            transform: Translate {
-                id: drift
-                SequentialAnimation on x {
-                    running: Theme.ambientMotion && root.visible && !root.isMinimized
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 0; to: 70; duration: Theme.duration(17000); easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 70; to: 0; duration: Theme.duration(17000); easing.type: Easing.InOutSine }
-                }
-            }
+    // 3. Органический размытый цветовой поток из самой обложки (без геометрических кругов, ~100 КБ)
+    Item {
+        id: coverFlow
+        anchors.fill: parent
+        visible: !root.isMinimized && root.visible && Theme.liquidGlass && !!(root.player && root.player.hasCover)
+        opacity: 0.26
+        clip: true
+        layer.enabled: visible
+        layer.textureSize: Qt.size(128, 96)
+        layer.effect: MultiEffect {
+            blurEnabled: true
+            blurMax: 48
+            blurMultiplier: 1.5
+            blur: 1.0
+            saturation: 0.40
         }
 
-        // Правый верхний / центральный акцент
-        Rectangle {
-            width: root.width * 0.52
-            height: width
-            radius: width / 2
-            x: root.width - width * 0.55
-            y: root.height * 0.10
-            color: Theme.alpha(Theme.secondary, Theme.liquidGlass ? 0.22 : 0.045)
+        Image {
+            anchors.fill: parent
+            source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
+            sourceSize: Qt.size(96, 96)
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+            mipmap: false
+            scale: 1.35
         }
 
-        // Нижний правый акцент (под областью очереди воспроизведения для плавного равномерного света)
-        Rectangle {
-            width: root.width * 0.55
-            height: width
-            radius: width / 2
-            x: root.width - width * 0.45
-            y: root.height - height * 0.40
-            color: Theme.alpha(Theme.primary, Theme.liquidGlass ? 0.20 : 0.04)
-        }
-
-        // Нижний центральный акцент
-        Rectangle {
-            width: root.width * 0.38
-            height: width
-            radius: width / 2
-            x: root.width * 0.25
-            y: root.height - height * 0.35
-            color: Theme.alpha(Theme.secondary, Theme.liquidGlass ? 0.15 : 0.025)
+        Image {
+            anchors.fill: parent
+            source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
+            sourceSize: Qt.size(96, 96)
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+            mipmap: false
+            opacity: 0.50
+            rotation: 180
+            scale: 1.55
         }
     }
 }
