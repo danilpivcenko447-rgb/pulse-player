@@ -2546,6 +2546,11 @@ Item {
                         }
                     }
 
+                    // ПРОКСИ ДЛЯ ОБХОДА 403 В SPOTIFY API
+                    SpotifyProxyCard {
+                        onToastRequested: (msg) => root.showToastRequested(msg)
+                    }
+
                     // 2. ИНСТРУКЦИЯ ПО НАСТРОЙКЕ СВОЕГО CLIENT ID (ДЛЯ ВХОДА БЕЗ ОШИБКИ 403)
                     Rectangle {
                         Layout.fillWidth: true

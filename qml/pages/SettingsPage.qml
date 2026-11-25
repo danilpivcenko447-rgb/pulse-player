@@ -1673,6 +1673,11 @@ Item {
                             }
                         }
 
+                        // НАСТРОЙКИ ПРОКСИ ДЛЯ SPOTIFY И СЕТИ
+                        SpotifyProxyCard {
+                            onToastRequested: (msg) => root.showToastRequested(msg)
+                        }
+
                         // КАРТОЧКА DISCORD RICH PRESENCE
                         Card {
                             Layout.fillWidth: true

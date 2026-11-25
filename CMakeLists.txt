@@ -198,6 +198,7 @@ qt_add_qml_module(MusicPlayer
         qml/components/SmartWhisperDialog.qml
         qml/components/AddLyricsDialog.qml
         qml/components/SpotifyPlaylistsDialog.qml
+        qml/components/SpotifyProxyCard.qml
         qml/components/ExpressiveMenu.qml
         qml/components/ExpressiveToolTip.qml
         qml/components/ExpressiveSlider.qml

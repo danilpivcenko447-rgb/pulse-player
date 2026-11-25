@@ -69,6 +69,16 @@ public:
     Q_PROPERTY(bool isResolvingStream READ isResolvingStream NOTIFY resolvingStreamChanged)
     Q_PROPERTY(QString resolvingTrackTitle READ resolvingTrackTitle NOTIFY resolvingStreamChanged)
     Q_PROPERTY(QVariantList likedTracks READ likedTracks NOTIFY likedTracksChanged)
+    Q_PROPERTY(bool proxyEnabled READ proxyEnabled NOTIFY proxyChanged)
+    Q_PROPERTY(QString proxyType READ proxyType NOTIFY proxyChanged)
+    Q_PROPERTY(QString proxyHost READ proxyHost NOTIFY proxyChanged)
+    Q_PROPERTY(int proxyPort READ proxyPort NOTIFY proxyChanged)
+    Q_PROPERTY(QString proxyUsername READ proxyUsername NOTIFY proxyChanged)
+    Q_PROPERTY(QString proxyPassword READ proxyPassword NOTIFY proxyChanged)
+    Q_PROPERTY(bool proxyGlobal READ proxyGlobal NOTIFY proxyChanged)
+    Q_PROPERTY(bool isTestingProxy READ isTestingProxy NOTIFY proxyTestChanged)
+    Q_PROPERTY(QString proxyTestStatus READ proxyTestStatus NOTIFY proxyTestChanged)
+    Q_PROPERTY(bool proxyTestOk READ proxyTestOk NOTIFY proxyTestChanged)
 
 public:
     explicit SpotifyManager(QObject *parent = nullptr);
@@ -215,6 +225,24 @@ public:
     // Получение текущего access token (с авто-обновлением при истечении)
     QString accessToken() const { return m_accessToken; }
 
+    // Настройки встроенного SOCKS5/HTTP прокси для обхода регионального блока Spotify API
+    bool proxyEnabled() const { return m_proxyEnabled; }
+    QString proxyType() const { return m_proxyType; }
+    QString proxyHost() const { return m_proxyHost; }
+    int proxyPort() const { return m_proxyPort; }
+    QString proxyUsername() const { return m_proxyUsername; }
+    QString proxyPassword() const { return m_proxyPassword; }
+    bool proxyGlobal() const { return m_proxyGlobal; }
+    bool isTestingProxy() const { return m_isTestingProxy; }
+    QString proxyTestStatus() const { return m_proxyTestStatus; }
+    bool proxyTestOk() const { return m_proxyTestOk; }
+
+    Q_INVOKABLE void configureProxy(bool enabled, const QString &type, const QString &host, int port,
+                                      const QString &username = QString(), const QString &password = QString(),
+                                      bool globalScope = false);
+    Q_INVOKABLE void resetProxy();
+    Q_INVOKABLE void testProxyConnection();
+
 signals:
     void connectedChanged();
     void authenticatingChanged();
@@ -247,6 +275,8 @@ signals:
     void recommendationsChanged();
     void resolvingStreamChanged();
     void likedTracksChanged();
+    void proxyChanged();
+    void proxyTestChanged();
 
 private slots:
     void onNewHttpConnection();
@@ -294,6 +324,9 @@ private:
     void saveTokens();
     void loadTokens();
     void clearTokens();
+    void loadProxySettings();
+    void applyProxySettings();
+    void applyProxyEnv(QProcess *proc) const;
 
     // Парсинг типа и идентификатора из ссылки Spotify
     bool parseSpotifyUrl(const QString &urlOrId, QString &outType, QString &outId) const;
@@ -376,6 +409,18 @@ private:
     QString m_accessToken;
     QString m_refreshToken;
     QDateTime m_tokenExpiry;
+
+    // Параметры пользовательского SOCKS5/HTTP прокси
+    bool m_proxyEnabled = false;
+    QString m_proxyType = QStringLiteral("socks5");
+    QString m_proxyHost;
+    int m_proxyPort = 10808;
+    QString m_proxyUsername;
+    QString m_proxyPassword;
+    bool m_proxyGlobal = false;
+    bool m_isTestingProxy = false;
+    QString m_proxyTestStatus;
+    bool m_proxyTestOk = false;
 
     const quint16 REDIRECT_PORT = 8888;
 };

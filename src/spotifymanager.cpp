@@ -20,6 +20,9 @@
 #include <QThreadPool>
 #include <QRunnable>
 #include <QPointer>
+#include <QNetworkProxy>
+#include <QNetworkProxyFactory>
+#include <QProcessEnvironment>
 #include <QDebug>
 
 // Заголовочные файлы TagLib для записи метаданных и обложек
@@ -268,6 +271,9 @@ SpotifyManager::SpotifyManager(QObject *parent)
             }
         }
     });
+
+    // Загружаем и применяем настройки прокси до старта фоновых сетевых запросов Spotify
+    loadProxySettings();
 
     // Автоматическая проверка сохранённой сессии при старте
     loadTokens();
@@ -2019,6 +2025,7 @@ void SpotifyManager::processNextDownload()
     }
 
     const QString pythonBin = resolvePythonPath();
+    applyProxyEnv(m_downloadProcess);
     m_downloadProcess->start(pythonBin, args);
 }
 
@@ -2287,6 +2294,7 @@ void SpotifyManager::prefetchTrackStream(const QString &artist, const QString &t
 
     auto *proc = new QProcess(this);
     m_activePrefetchProcess = proc;
+    applyProxyEnv(proc);
     QStringList args;
     args << scriptPath
          << QStringLiteral("--get-url")
@@ -2372,6 +2380,7 @@ void SpotifyManager::streamOnlineTrack(const QString &artist,
 
     auto *proc = new QProcess(this);
     m_activeStreamProcess = proc;
+    applyProxyEnv(proc);
     QStringList args;
     args << scriptPath
          << QStringLiteral("--get-url")
@@ -3658,4 +3667,230 @@ void SpotifyManager::onRecommendationsPlaylistsReplyFinished(QNetworkReply *repl
 
     m_isLoadingRecommendations = false;
     emit recommendationsChanged();
+}
+
+void SpotifyManager::loadProxySettings()
+{
+    QSettings s;
+    m_proxyEnabled = s.value(QStringLiteral("spotify/proxy_enabled"), false).toBool();
+    const QString t = s.value(QStringLiteral("spotify/proxy_type"), QStringLiteral("socks5")).toString().trimmed().toLower();
+    m_proxyType = (t == QLatin1String("http")) ? QStringLiteral("http") : QStringLiteral("socks5");
+    m_proxyHost = s.value(QStringLiteral("spotify/proxy_host"), QString()).toString().trimmed();
+    m_proxyPort = qBound(1, s.value(QStringLiteral("spotify/proxy_port"), 10808).toInt(), 65535);
+    m_proxyUsername = s.value(QStringLiteral("spotify/proxy_username"), QString()).toString();
+    m_proxyPassword = s.value(QStringLiteral("spotify/proxy_password"), QString()).toString();
+    m_proxyGlobal = s.value(QStringLiteral("spotify/proxy_global"), false).toBool();
+    applyProxySettings();
+}
+
+void SpotifyManager::applyProxySettings()
+{
+    if (m_proxyEnabled && !m_proxyHost.isEmpty() && m_proxyPort > 0) {
+        QNetworkProxy proxy(m_proxyType == QLatin1String("http")
+                                ? QNetworkProxy::HttpProxy
+                                : QNetworkProxy::Socks5Proxy,
+                            m_proxyHost,
+                            static_cast<quint16>(m_proxyPort),
+                            m_proxyUsername,
+                            m_proxyPassword);
+        // HostNameLookupCapability заставляет SOCKS5/HTTP резолвить DNS через прокси, чтобы провайдер не видел SNI/DNS
+        proxy.setCapabilities(proxy.capabilities() | QNetworkProxy::HostNameLookupCapability);
+        m_nam.setProxy(proxy);
+
+        if (m_proxyGlobal) {
+            QNetworkProxy::setApplicationProxy(proxy);
+        } else {
+            QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
+            QNetworkProxyFactory::setUseSystemConfiguration(true);
+        }
+    } else {
+        m_nam.setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
+        QNetworkProxyFactory::setUseSystemConfiguration(true);
+    }
+}
+
+void SpotifyManager::applyProxyEnv(QProcess *proc) const
+{
+    if (!proc) return;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    if (m_proxyEnabled && m_proxyGlobal && !m_proxyHost.isEmpty() && m_proxyPort > 0) {
+        const QString scheme = (m_proxyType == QLatin1String("http"))
+            ? QStringLiteral("http")
+            : QStringLiteral("socks5h");
+        QString auth;
+        if (!m_proxyUsername.isEmpty()) {
+            auth = QString::fromUtf8(QUrl::toPercentEncoding(m_proxyUsername));
+            if (!m_proxyPassword.isEmpty()) {
+                auth += QLatin1Char(':') + QString::fromUtf8(QUrl::toPercentEncoding(m_proxyPassword));
+            }
+            auth += QLatin1Char('@');
+        }
+        const QString proxyUrl = QStringLiteral("%1://%2%3:%4")
+            .arg(scheme, auth, m_proxyHost)
+            .arg(m_proxyPort);
+        env.insert(QStringLiteral("HTTP_PROXY"), proxyUrl);
+        env.insert(QStringLiteral("HTTPS_PROXY"), proxyUrl);
+        env.insert(QStringLiteral("ALL_PROXY"), proxyUrl);
+        env.insert(QStringLiteral("http_proxy"), proxyUrl);
+        env.insert(QStringLiteral("https_proxy"), proxyUrl);
+    }
+    proc->setProcessEnvironment(env);
+}
+
+void SpotifyManager::configureProxy(bool enabled, const QString &type, const QString &host, int port,
+                                    const QString &username, const QString &password, bool globalScope)
+{
+    QString cleanType = type.trimmed().toLower();
+    QString cleanHost = host.trimmed();
+    int cleanPort = port;
+
+    // Если пользователь вставил URL вида socks5://1.2.3.4:10808 целиком в поле хоста — разбираем его автоматически
+    if (cleanHost.startsWith(QLatin1String("socks5h://"), Qt::CaseInsensitive)) {
+        cleanType = QStringLiteral("socks5");
+        cleanHost = cleanHost.mid(10);
+    } else if (cleanHost.startsWith(QLatin1String("socks5://"), Qt::CaseInsensitive)) {
+        cleanType = QStringLiteral("socks5");
+        cleanHost = cleanHost.mid(9);
+    } else if (cleanHost.startsWith(QLatin1String("https://"), Qt::CaseInsensitive)) {
+        cleanType = QStringLiteral("http");
+        cleanHost = cleanHost.mid(8);
+    } else if (cleanHost.startsWith(QLatin1String("http://"), Qt::CaseInsensitive)) {
+        cleanType = QStringLiteral("http");
+        cleanHost = cleanHost.mid(7);
+    }
+
+    const int slashIdx = cleanHost.indexOf(QLatin1Char('/'));
+    if (slashIdx >= 0) {
+        cleanHost = cleanHost.left(slashIdx);
+    }
+
+    const int colonIdx = cleanHost.lastIndexOf(QLatin1Char(':'));
+    if (colonIdx > 0 && !cleanHost.contains(QLatin1Char(']'))) {
+        bool ok = false;
+        const int parsedPort = cleanHost.mid(colonIdx + 1).toInt(&ok);
+        if (ok && parsedPort >= 1 && parsedPort <= 65535) {
+            cleanHost = cleanHost.left(colonIdx).trimmed();
+            cleanPort = parsedPort;
+        }
+    }
+
+    m_proxyEnabled = enabled;
+    m_proxyType = (cleanType == QLatin1String("http")) ? QStringLiteral("http") : QStringLiteral("socks5");
+    m_proxyHost = cleanHost;
+    m_proxyPort = qBound(1, cleanPort, 65535);
+    m_proxyUsername = username.trimmed();
+    m_proxyPassword = password;
+    m_proxyGlobal = globalScope;
+
+    QSettings s;
+    s.setValue(QStringLiteral("spotify/proxy_enabled"), m_proxyEnabled);
+    s.setValue(QStringLiteral("spotify/proxy_type"), m_proxyType);
+    s.setValue(QStringLiteral("spotify/proxy_host"), m_proxyHost);
+    s.setValue(QStringLiteral("spotify/proxy_port"), m_proxyPort);
+    s.setValue(QStringLiteral("spotify/proxy_username"), m_proxyUsername);
+    s.setValue(QStringLiteral("spotify/proxy_password"), m_proxyPassword);
+    s.setValue(QStringLiteral("spotify/proxy_global"), m_proxyGlobal);
+
+    applyProxySettings();
+    m_proxyTestStatus.clear();
+    m_proxyTestOk = false;
+    emit proxyChanged();
+    emit proxyTestChanged();
+
+    // Повторно пробуем загрузить профиль/рекомендации при переключении прокси
+    if (m_proxyEnabled && !m_proxyHost.isEmpty()) {
+        if (!m_accessToken.isEmpty()) {
+            fetchUserProfile();
+        }
+        fetchRecommendations();
+    }
+}
+
+void SpotifyManager::resetProxy()
+{
+    m_proxyEnabled = false;
+    m_proxyType = QStringLiteral("socks5");
+    m_proxyHost.clear();
+    m_proxyPort = 10808;
+    m_proxyUsername.clear();
+    m_proxyPassword.clear();
+    m_proxyGlobal = false;
+
+    QSettings s;
+    s.setValue(QStringLiteral("spotify/proxy_enabled"), false);
+    s.setValue(QStringLiteral("spotify/proxy_type"), m_proxyType);
+    s.setValue(QStringLiteral("spotify/proxy_host"), QString());
+    s.setValue(QStringLiteral("spotify/proxy_port"), 10808);
+    s.setValue(QStringLiteral("spotify/proxy_username"), QString());
+    s.setValue(QStringLiteral("spotify/proxy_password"), QString());
+    s.setValue(QStringLiteral("spotify/proxy_global"), false);
+
+    applyProxySettings();
+    m_proxyTestStatus = tr("Прокси отключён (используется прямое/системное соединение)");
+    m_proxyTestOk = false;
+    emit proxyChanged();
+    emit proxyTestChanged();
+}
+
+void SpotifyManager::testProxyConnection()
+{
+    applyProxySettings();
+
+    if (m_proxyEnabled && m_proxyHost.trimmed().isEmpty()) {
+        m_isTestingProxy = false;
+        m_proxyTestOk = false;
+        m_proxyTestStatus = tr("Укажите адрес (Host / IP) прокси-сервера");
+        emit proxyTestChanged();
+        return;
+    }
+
+    m_isTestingProxy = true;
+    m_proxyTestOk = false;
+    m_proxyTestStatus = m_proxyEnabled
+        ? tr("Проверка подключения к api.spotify.com через %1 (%2:%3)...")
+              .arg(m_proxyType.toUpper(), m_proxyHost)
+              .arg(m_proxyPort)
+        : tr("Проверка прямого/системного подключения к api.spotify.com...");
+    emit proxyTestChanged();
+
+    QNetworkRequest req(QUrl(QStringLiteral("https://api.spotify.com/v1/me")));
+    req.setTransferTimeout(10000);
+    if (!m_accessToken.isEmpty()) {
+        req.setRawHeader("Authorization", "Bearer " + m_accessToken.toUtf8());
+    }
+
+    QNetworkReply *reply = m_nam.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QByteArray raw = reply->readAll();
+        const QNetworkReply::NetworkError err = reply->error();
+        const QString errStr = reply->errorString();
+        reply->deleteLater();
+
+        m_isTestingProxy = false;
+
+        if (httpStatus == 200) {
+            m_proxyTestOk = true;
+            m_proxyTestStatus = tr("Прокси работает! Spotify API доступен (аккаунт подключён).");
+        } else if (httpStatus == 401) {
+            m_proxyTestOk = true;
+            m_proxyTestStatus = tr("Прокси работает! Геоблок Spotify обойдён — можно входить в аккаунт.");
+        } else if (httpStatus == 403) {
+            m_proxyTestOk = false;
+            const QString body = QString::fromUtf8(raw);
+            if (body.contains(QLatin1String("unavailable in this country"), Qt::CaseInsensitive)) {
+                m_proxyTestStatus = tr("Соединение есть, но Spotify отклоняет IP этого прокси (403: страна не поддерживается). Нужен прокси другой страны.");
+            } else {
+                m_proxyTestStatus = tr("Соединение есть, но Spotify вернул 403 Forbidden (проверьте Client ID / доступ аккаунта).");
+            }
+        } else if (err != QNetworkReply::NoError) {
+            m_proxyTestOk = false;
+            m_proxyTestStatus = tr("Не удалось подключиться через прокси: %1").arg(errStr);
+        } else {
+            m_proxyTestOk = (httpStatus >= 200 && httpStatus < 400);
+            m_proxyTestStatus = tr("Ответ Spotify API: HTTP %1").arg(httpStatus);
+        }
+        emit proxyTestChanged();
+    });
 }
