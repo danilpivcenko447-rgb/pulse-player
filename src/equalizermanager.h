@@ -8,8 +8,8 @@
 #include <QtQml/qqmlregistration.h>
 
 /**
- * @brief Менеджер эквалайзера с набором пресетов и регулировкой полос частот.
- * Сохраняет настройки в QSettings и управляет предусилением (preamp).
+ * @brief Менеджер 10-полосного эквалайзера с пресетами, темброблоком (Bass/Treble) и балансом каналов.
+ * Сохраняет настройки в QSettings и уведомляет AudioPlayer об изменениях DSP.
  */
 class EqualizerManager : public QObject
 {
@@ -19,6 +19,9 @@ class EqualizerManager : public QObject
     Q_PROPERTY(bool enabled READ isEnabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(QString currentPreset READ currentPreset WRITE setPreset NOTIFY presetChanged)
     Q_PROPERTY(double preamp READ preamp WRITE setPreamp NOTIFY preampChanged)
+    Q_PROPERTY(double bass READ bass WRITE setBass NOTIFY bassChanged)
+    Q_PROPERTY(double treble READ treble WRITE setTreble NOTIFY trebleChanged)
+    Q_PROPERTY(double balance READ balance WRITE setBalance NOTIFY balanceChanged)
     Q_PROPERTY(QVariantList bands READ bands NOTIFY bandsChanged)
     Q_PROPERTY(QStringList presets READ presets CONSTANT)
 
@@ -35,6 +38,15 @@ public:
     double preamp() const;
     void setPreamp(double db);
 
+    double bass() const;
+    void setBass(double db);
+
+    double treble() const;
+    void setTreble(double db);
+
+    double balance() const;
+    void setBalance(double balance);
+
     QVariantList bands() const;
     Q_INVOKABLE void setBandGain(int index, double gainDb);
 
@@ -42,27 +54,40 @@ public:
 
     Q_INVOKABLE void resetToFlat();
 
-    // Список коэффициентов усиления 5 полос в виде списка чисел
+    // Список коэффициентов усиления 10 полос в виде списка чисел
     Q_INVOKABLE QVariantList gainsList() const;
 
-    // Линейный коэффициент предусиления для регулировки громкости в AudioPlayer
+    // Линейный коэффициент предусиления (используется вне DSP-пайплайна)
     Q_INVOKABLE double effectivePreampFactor() const;
 
 signals:
     void enabledChanged();
     void presetChanged();
     void preampChanged();
+    void bassChanged();
+    void trebleChanged();
+    void balanceChanged();
     void bandsChanged();
     void preampFactorChanged(double factor);
-    void eqChanged(bool enabled, double preampDb, const QVariantList &gains);
+    void eqChanged(bool enabled,
+                   double preampDb,
+                   const QVariantList &gains,
+                   double bassDb,
+                   double trebleDb,
+                   double balance);
 
 private:
     void loadSettings();
     void saveSettings();
+    void emitEqChanged();
+    static QList<double> presetGainsForName(const QString &presetName);
 
     bool m_enabled{false};
     QString m_currentPreset{QStringLiteral("Обычный (Flat)")};
-    double m_preamp{0.0}; // дБ (-6.0 .. +6.0)
+    double m_preamp{0.0};  // дБ (-6.0 .. +6.0)
+    double m_bass{0.0};    // дБ (-12.0 .. +12.0)
+    double m_treble{0.0};  // дБ (-12.0 .. +12.0)
+    double m_balance{0.0}; // -1.0 (левый) .. +1.0 (правый)
 
     struct BandInfo {
         QString freq;

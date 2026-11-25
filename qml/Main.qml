@@ -955,10 +955,19 @@ ApplicationWindow {
     EqualizerManager {
         id: eqManager
         onPreampFactorChanged: (factor) => player.setPreampFactor(factor)
-        onEqChanged: (enabled, preampDb, gains) => player.updateEqualizer(enabled, preampDb, gains)
+        onEqChanged: (enabled, preampDb, gains, bassDb, trebleDb, balance) => {
+            player.updateEqualizer(enabled, preampDb, gains, bassDb, trebleDb, balance)
+        }
         Component.onCompleted: {
             player.setPreampFactor(eqManager.effectivePreampFactor())
-            player.updateEqualizer(eqManager.enabled, eqManager.preamp, eqManager.gainsList())
+            player.updateEqualizer(
+                eqManager.enabled,
+                eqManager.preamp,
+                eqManager.gainsList(),
+                eqManager.bass,
+                eqManager.treble,
+                eqManager.balance
+            )
         }
     }
 
@@ -2168,14 +2177,119 @@ ApplicationWindow {
         }
     }
 
-    // Диалоговое окно эквалайзера с пресетами и регуляторами частот
+    component EqHorizontalSlider : RowLayout {
+        property string labelText: ""
+        property real fromValue: -12.0
+        property real toValue: 12.0
+        property real stepValue: 0.5
+        property real currentValue: 0.0
+        property string valueText: "0.0 dB"
+        property bool isModified: Math.abs(currentValue) > 0.01
+        property bool centerZero: true
+        signal valueChangedByUser(real newValue)
+        signal resetRequested()
+
+        Layout.fillWidth: true
+        spacing: 8
+
+        Text {
+            text: labelText
+            font.pixelSize: Theme.fontCaption
+            color: Theme.textSecondary
+            Layout.preferredWidth: 108
+            elide: Text.ElideRight
+
+            TapHandler {
+                onDoubleTapped: resetRequested()
+            }
+        }
+
+        Slider {
+            id: hSlider
+            Layout.fillWidth: true
+            implicitHeight: 26
+            from: fromValue
+            to: toValue
+            stepSize: stepValue
+            value: currentValue
+            onMoved: valueChangedByUser(value)
+
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+            WheelHandler {
+                target: hSlider
+                onWheel: (wheel) => {
+                    var delta = (wheel.angleDelta.y > 0) ? stepValue : -stepValue;
+                    var nextVal = Math.max(fromValue, Math.min(toValue, currentValue + delta));
+                    valueChangedByUser(nextVal);
+                }
+            }
+
+            background: Rectangle {
+                x: hSlider.leftPadding
+                y: hSlider.topPadding + hSlider.availableHeight / 2 - height / 2
+                width: hSlider.availableWidth
+                height: 4
+                radius: 2
+                color: Theme.sliderGroove
+
+                // Подсветка от центра (для -12..+12 и L/R) либо от левого края
+                Rectangle {
+                    x: centerZero ? Math.min(parent.width * 0.5, hSlider.visualPosition * parent.width) : 0
+                    width: centerZero
+                        ? Math.abs(hSlider.visualPosition * parent.width - parent.width * 0.5)
+                        : hSlider.visualPosition * parent.width
+                    height: parent.height
+                    radius: 2
+                    color: Theme.accent
+                }
+
+                Rectangle {
+                    visible: centerZero
+                    x: parent.width * 0.5 - 1
+                    y: -3
+                    width: 2
+                    height: 10
+                    radius: 1
+                    color: Theme.textTertiary
+                    opacity: 0.55
+                }
+            }
+
+            handle: Rectangle {
+                implicitWidth: 15
+                implicitHeight: 15
+                x: hSlider.leftPadding + hSlider.visualPosition * (hSlider.availableWidth - width)
+                y: hSlider.topPadding + hSlider.availableHeight / 2 - height / 2
+                width: 15
+                height: 15
+                radius: 8
+                color: hSlider.hovered ? Theme.textOnAccent : Theme.accent
+                border.color: Theme.isDark ? Qt.rgba(0, 0, 0, 0.3) : Qt.rgba(1, 1, 1, 0.5)
+                border.width: 1
+                scale: hSlider.pressed ? 1.15 : (hSlider.hovered ? 1.08 : 1.0)
+                Behavior on scale { NumberAnimation { duration: Theme.duration(100) } }
+            }
+        }
+
+        Text {
+            text: valueText
+            font.pixelSize: Theme.fontCaption
+            font.bold: true
+            color: isModified ? Theme.accent : Theme.textTertiary
+            Layout.preferredWidth: 58
+            horizontalAlignment: Text.AlignRight
+        }
+    }
+
+    // Диалоговое окно 10-полосного DSP-эквалайзера, тембра (Bass/Treble) и баланса
     Dialog {
         id: equalizerDialog
         anchors.centerIn: parent
         modal: true
         dim: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        width: 580
+        width: Math.min(parent ? parent.width - 32 : 700, 700)
 
         enter: Transition {
             ParallelAnimation {
@@ -2212,7 +2326,7 @@ ApplicationWindow {
         }
 
         contentItem: ColumnLayout {
-            spacing: 16
+            spacing: 14
 
             // Верхняя плашка: Иконка + Заголовок + Переключатель Вкл/Выкл + Кнопка закрытия
             RowLayout {
@@ -2240,7 +2354,7 @@ ApplicationWindow {
                     spacing: 2
 
                     Text {
-                        text: qsTr("Эквалайзер")
+                        text: qsTr("Эквалайзер и DSP (10 полос)")
                         font.family: Theme.fontDisplay
                         font.pixelSize: Theme.fontTitle
                         font.bold: true
@@ -2249,10 +2363,12 @@ ApplicationWindow {
 
                     Text {
                         text: eqManager.enabled
-                            ? qsTr("Активен: %1 • Предусиление: %2 дБ").arg(eqManager.currentPreset).arg(eqManager.preamp >= 0 ? "+" + eqManager.preamp.toFixed(1) : eqManager.preamp.toFixed(1))
+                            ? qsTr("Активен: %1 • Preamp: %2 дБ").arg(eqManager.currentPreset).arg(eqManager.preamp >= 0 ? "+" + eqManager.preamp.toFixed(1) : eqManager.preamp.toFixed(1))
                             : qsTr("Выключен (звук воспроизводится без изменений)")
                         font.pixelSize: Theme.fontCaption
                         color: eqManager.enabled ? Theme.accent : Theme.textTertiary
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
                 }
 
@@ -2337,10 +2453,10 @@ ApplicationWindow {
                 }
             }
 
-            // Полосы частот эквалайзера (5 полос)
+            // Полосы частот эквалайзера (10 октавных полос ISO, Гц)
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 185
+                Layout.preferredHeight: 190
                 radius: Theme.radiusMedium
                 color: Theme.surfaceVariant
                 border.color: Theme.borderLight
@@ -2351,8 +2467,8 @@ ApplicationWindow {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 12
+                    anchors.margins: 10
+                    spacing: 4
 
                     Repeater {
                         model: eqManager.bands
@@ -2360,12 +2476,12 @@ ApplicationWindow {
                         delegate: ColumnLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            spacing: 4
+                            spacing: 3
 
-                            // Значение дБ
+                            // Значение дБ (компактно, чтобы все 10 полос не сжимались)
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: (modelData.gain > 0 ? "+" : "") + Number(modelData.gain).toFixed(1) + " dB"
+                                text: (modelData.gain > 0 ? "+" : "") + Number(modelData.gain).toFixed(1)
                                 font.pixelSize: 10
                                 font.bold: true
                                 color: modelData.gain !== 0 ? Theme.accent : Theme.textTertiary
@@ -2376,8 +2492,8 @@ ApplicationWindow {
                                 id: bandSlider
                                 Layout.alignment: Qt.AlignHCenter
                                 Layout.fillHeight: true
-                                Layout.preferredWidth: 32
-                                implicitWidth: 32
+                                Layout.preferredWidth: 28
+                                implicitWidth: 28
                                 orientation: Qt.Vertical
                                 from: 12.0
                                 to: -12.0
@@ -2387,6 +2503,10 @@ ApplicationWindow {
 
                                 HoverHandler {
                                     cursorShape: Qt.PointingHandCursor
+                                }
+
+                                TapHandler {
+                                    onDoubleTapped: eqManager.setBandGain(index, 0.0)
                                 }
 
                                 WheelHandler {
@@ -2408,24 +2528,34 @@ ApplicationWindow {
                                     radius: 2
                                     color: Theme.sliderGroove
 
+                                    // Подсветка отклонения от нулевой линии
+                                    Rectangle {
+                                        x: 0
+                                        y: Math.min(parent.height * 0.5, bandSlider.visualPosition * parent.height)
+                                        width: parent.width
+                                        height: Math.abs(bandSlider.visualPosition * parent.height - parent.height * 0.5)
+                                        radius: 2
+                                        color: Theme.accent
+                                    }
+
                                     // Отметка нулевого уровня
                                     Rectangle {
                                         anchors.centerIn: parent
                                         width: 10
                                         height: 1
                                         color: Theme.textTertiary
-                                        opacity: 0.5
+                                        opacity: 0.55
                                     }
                                 }
 
                                 handle: Rectangle {
-                                    implicitWidth: 16
-                                    implicitHeight: 16
+                                    implicitWidth: 14
+                                    implicitHeight: 14
                                     x: bandSlider.leftPadding + bandSlider.availableWidth / 2 - width / 2
                                     y: bandSlider.topPadding + bandSlider.visualPosition * (bandSlider.availableHeight - height)
-                                    width: 16
-                                    height: 16
-                                    radius: 8
+                                    width: 14
+                                    height: 14
+                                    radius: 7
                                     color: bandSlider.hovered ? Theme.textOnAccent : Theme.accent
                                     border.color: Theme.isDark ? Qt.rgba(0,0,0,0.3) : Qt.rgba(1,1,1,0.5)
                                     border.width: 1
@@ -2434,7 +2564,7 @@ ApplicationWindow {
                                 }
                             }
 
-                            // Частота
+                            // Частота (Гц / кГц)
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: modelData.freq
@@ -2443,7 +2573,7 @@ ApplicationWindow {
                                 color: Theme.textPrimary
                             }
 
-                            // Название диапазона
+                            // Короткое название диапазона
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: modelData.label
@@ -2455,95 +2585,76 @@ ApplicationWindow {
                 }
             }
 
-            // Ползунок предусиления (Preamp)
-            RowLayout {
+            // Блок предусиления, тембра (Bass/Treble) и стереобаланса
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 12
+                columns: equalizerDialog.width >= 580 ? 2 : 1
+                columnSpacing: 16
+                rowSpacing: 8
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
                 Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
 
-                Text {
-                    text: qsTr("Предусиление (Preamp):")
-                    font.pixelSize: Theme.fontCaption
-                    color: Theme.textSecondary
+                EqHorizontalSlider {
+                    labelText: qsTr("Предусиление:")
+                    fromValue: -6.0
+                    toValue: 6.0
+                    stepValue: 0.5
+                    currentValue: eqManager.preamp
+                    valueText: (eqManager.preamp > 0 ? "+" : "") + eqManager.preamp.toFixed(1) + " dB"
+                    onValueChangedByUser: (val) => eqManager.preamp = val
+                    onResetRequested: eqManager.preamp = 0.0
                 }
 
-                Slider {
-                    id: preampSlider
-                    Layout.fillWidth: true
-                    implicitHeight: 28
-                    from: -6.0
-                    to: 6.0
-                    stepSize: 0.5
-                    value: eqManager.preamp
-                    onMoved: eqManager.preamp = value
-
-                    HoverHandler {
-                        cursorShape: Qt.PointingHandCursor
-                    }
-
-                    WheelHandler {
-                        target: preampSlider
-                        onWheel: (wheel) => {
-                            var step = 0.5;
-                            var delta = (wheel.angleDelta.y > 0) ? step : -step;
-                            var newPreamp = Math.max(-6.0, Math.min(6.0, eqManager.preamp + delta));
-                            eqManager.preamp = newPreamp;
-                        }
-                    }
-
-                    background: Rectangle {
-                        x: preampSlider.leftPadding
-                        y: preampSlider.topPadding + preampSlider.availableHeight / 2 - height / 2
-                        width: preampSlider.availableWidth
-                        height: 4
-                        radius: 2
-                        color: Theme.sliderGroove
-
-                        Rectangle {
-                            width: preampSlider.visualPosition * parent.width
-                            height: parent.height
-                            radius: 2
-                            color: Theme.accent
-                        }
-                    }
-
-                    handle: Rectangle {
-                        implicitWidth: 16
-                        implicitHeight: 16
-                        x: preampSlider.leftPadding + preampSlider.visualPosition * (preampSlider.availableWidth - width)
-                        y: preampSlider.topPadding + preampSlider.availableHeight / 2 - height / 2
-                        width: 16
-                        height: 16
-                        radius: 8
-                        color: preampSlider.hovered ? Theme.textOnAccent : Theme.accent
-                    }
+                EqHorizontalSlider {
+                    labelText: qsTr("Бас (90 Гц):")
+                    fromValue: -12.0
+                    toValue: 12.0
+                    stepValue: 0.5
+                    currentValue: eqManager.bass
+                    valueText: (eqManager.bass > 0 ? "+" : "") + eqManager.bass.toFixed(1) + " dB"
+                    onValueChangedByUser: (val) => eqManager.bass = val
+                    onResetRequested: eqManager.bass = 0.0
                 }
 
-                Text {
-                    text: (eqManager.preamp >= 0 ? "+" : "") + eqManager.preamp.toFixed(1) + " dB"
-                    font.pixelSize: Theme.fontCaption
-                    font.bold: true
-                    color: eqManager.preamp !== 0 ? Theme.accent : Theme.textTertiary
-                    Layout.preferredWidth: 48
-                    horizontalAlignment: Text.AlignRight
+                EqHorizontalSlider {
+                    labelText: qsTr("Высокие (10 кГц):")
+                    fromValue: -12.0
+                    toValue: 12.0
+                    stepValue: 0.5
+                    currentValue: eqManager.treble
+                    valueText: (eqManager.treble > 0 ? "+" : "") + eqManager.treble.toFixed(1) + " dB"
+                    onValueChangedByUser: (val) => eqManager.treble = val
+                    onResetRequested: eqManager.treble = 0.0
+                }
+
+                EqHorizontalSlider {
+                    labelText: qsTr("Баланс (L / R):")
+                    fromValue: -1.0
+                    toValue: 1.0
+                    stepValue: 0.05
+                    currentValue: eqManager.balance
+                    isModified: Math.abs(eqManager.balance) > 0.02
+                    valueText: Math.abs(eqManager.balance) <= 0.02
+                        ? qsTr("Центр")
+                        : (eqManager.balance < 0
+                            ? qsTr("Л %1%").arg(Math.round(-eqManager.balance * 100))
+                            : qsTr("П %1%").arg(Math.round(eqManager.balance * 100)))
+                    onValueChangedByUser: (val) => eqManager.balance = Math.abs(val) < 0.03 ? 0.0 : val
+                    onResetRequested: eqManager.balance = 0.0
                 }
             }
 
             // Нижняя панель действий
             RowLayout {
                 Layout.fillWidth: true
-                Layout.topMargin: 4
+                Layout.topMargin: 2
 
                 ExpressiveButton {
                     variant: "tonal"
                     iconName: "restart_alt"
                     text: qsTr("Сбросить всё (Flat)")
-                    onClicked: {
-                        eqManager.resetToFlat();
-                        eqManager.preamp = 0.0;
-                    }
+                    onClicked: eqManager.resetToFlat()
                 }
 
                 Item { Layout.fillWidth: true }

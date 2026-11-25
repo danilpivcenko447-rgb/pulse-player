@@ -1,0 +1,180 @@
+#include <QtTest/QtTest>
+#include <QAudioBuffer>
+#include <QAudioFormat>
+#include <QSettings>
+#include <cmath>
+#include "audioequalizerdsp.h"
+#include "equalizermanager.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+namespace {
+
+// Генерация тестового стерео PCM-буфера синусоиды заданной частоты и амплитуды
+QAudioBuffer makeStereoSineBuffer(double freqHz, int sampleRate, int frames, float amplitude = 0.25f)
+{
+    QAudioFormat fmt;
+    fmt.setSampleRate(sampleRate);
+    fmt.setChannelCount(2);
+    fmt.setSampleFormat(QAudioFormat::Float);
+
+    QByteArray raw;
+    raw.resize(frames * 2 * static_cast<int>(sizeof(float)));
+    float *data = reinterpret_cast<float *>(raw.data());
+    for (int i = 0; i < frames; ++i) {
+        const float sample = amplitude * static_cast<float>(std::sin(2.0 * M_PI * freqHz * i / sampleRate));
+        data[i * 2] = sample;
+        data[i * 2 + 1] = sample;
+    }
+    return QAudioBuffer(raw, fmt);
+}
+
+// Расчёт RMS амплитуды указанного канала во второй половине буфера (после установления переходного процесса)
+double channelRmsSteady(const QByteArray &pcm, int channel)
+{
+    const float *samples = reinterpret_cast<const float *>(pcm.constData());
+    const int totalFrames = pcm.size() / static_cast<int>(2 * sizeof(float));
+    const int startFrame = totalFrames / 2;
+    double sumSq = 0.0;
+    int count = 0;
+    for (int f = startFrame; f < totalFrames; ++f) {
+        const double v = samples[f * 2 + channel];
+        sumSq += v * v;
+        ++count;
+    }
+    return count > 0 ? std::sqrt(sumSq / count) : 0.0;
+}
+
+} // namespace
+
+class TestEqualizer : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        QCoreApplication::setOrganizationName(QStringLiteral("PulseTest"));
+        QCoreApplication::setApplicationName(QStringLiteral("EqualizerUnitTest"));
+        QSettings settings;
+        settings.clear();
+        settings.sync();
+    }
+
+    void testTenBandsPeakingBoostAndCut()
+    {
+        AudioEqualizerDsp dsp;
+        // Плоский режим — уровень сигнала должен совпадать с входным
+        QAudioBuffer buf1k = makeStereoSineBuffer(1000.0, 48000, 4800, 0.25f);
+        QByteArray flatOut;
+        QVERIFY(dsp.processAudioBuffer(buf1k, flatOut));
+        const double flatRms = channelRmsSteady(flatOut, 0);
+
+        // Усиление полосы 1 кГц (индекс 5 среди {31,62,125,250,500,1000,2000,4000,8000,16000}) на +6 дБ (~2x)
+        std::vector<double> gains(AudioEqualizerDsp::kNumBands, 0.0);
+        gains[5] = 6.0;
+        dsp.configure(true, 0.0, gains, 0.0, 0.0, 0.0);
+        QByteArray boostOut;
+        QVERIFY(dsp.processAudioBuffer(buf1k, boostOut));
+        const double boostRms = channelRmsSteady(boostOut, 0);
+        QVERIFY2(boostRms > flatRms * 1.8 && boostRms < flatRms * 2.2,
+                 qPrintable(QStringLiteral("Ожидался подъём ~+6 дБ (2x): flat=%1 boost=%2").arg(flatRms).arg(boostRms)));
+
+        // На высокой частоте 16 кГц полоса 1 кГц практически не влияет
+        QAudioBuffer buf16k = makeStereoSineBuffer(16000.0, 48000, 4800, 0.25f);
+        QByteArray out16k;
+        dsp.reset();
+        QVERIFY(dsp.processAudioBuffer(buf16k, out16k));
+        const double offBandRms = channelRmsSteady(out16k, 0);
+        QVERIFY(std::abs(offBandRms - flatRms) < 0.02);
+    }
+
+    void testBassAndTrebleShelves()
+    {
+        AudioEqualizerDsp dsp;
+        std::vector<double> zeroGains(AudioEqualizerDsp::kNumBands, 0.0);
+        dsp.configure(true, 0.0, zeroGains, 6.0, -6.0, 0.0);
+
+        // НЧ-сигнал 40 Гц усиливается фильтром Bass Low-Shelf
+        QAudioBuffer lowBuf = makeStereoSineBuffer(40.0, 48000, 9600, 0.2f);
+        QByteArray lowOut;
+        QVERIFY(dsp.processAudioBuffer(lowBuf, lowOut));
+        const double lowRms = channelRmsSteady(lowOut, 0);
+        const double refRms = 0.2 / std::sqrt(2.0);
+        QVERIFY(lowRms > refRms * 1.7);
+
+        // ВЧ-сигнал 15 кГц ослабляется фильтром Treble High-Shelf
+        dsp.reset();
+        QAudioBuffer highBuf = makeStereoSineBuffer(15000.0, 48000, 4800, 0.2f);
+        QByteArray highOut;
+        QVERIFY(dsp.processAudioBuffer(highBuf, highOut));
+        const double highRms = channelRmsSteady(highOut, 0);
+        QVERIFY(highRms < refRms * 0.65);
+    }
+
+    void testChannelBalanceAndSoftLimiter()
+    {
+        AudioEqualizerDsp dsp;
+        std::vector<double> zeroGains(AudioEqualizerDsp::kNumBands, 0.0);
+        // Сдвиг баланса полностью вправо (+1.0) должен заглушить левый канал
+        dsp.configure(true, 0.0, zeroGains, 0.0, 0.0, 1.0);
+        QAudioBuffer buf = makeStereoSineBuffer(500.0, 48000, 2400, 0.25f);
+        QByteArray out;
+        QVERIFY(dsp.processAudioBuffer(buf, out));
+        QVERIFY(channelRmsSteady(out, 0) < 1e-5);
+        QVERIFY(channelRmsSteady(out, 1) > 0.15);
+
+        // Проверка мягкого лимитера: экстремальное предусиление (+12 дБ на громком сигнале) не выходит за [-1, 1]
+        dsp.configure(true, 12.0, zeroGains, 12.0, 0.0, 0.0);
+        QAudioBuffer hotBuf = makeStereoSineBuffer(60.0, 48000, 4800, 0.9f);
+        QByteArray hotOut;
+        QVERIFY(dsp.processAudioBuffer(hotBuf, hotOut));
+        const float *samples = reinterpret_cast<const float *>(hotOut.constData());
+        const int count = hotOut.size() / static_cast<int>(sizeof(float));
+        for (int i = 0; i < count; ++i) {
+            QVERIFY(samples[i] <= 1.0f && samples[i] >= -1.0f);
+        }
+    }
+
+    void testManagerPresetsAndLegacyMigration()
+    {
+        // Имитируем старый профиль QSettings с 5 полосами и пресетом Rock
+        {
+            QSettings s;
+            s.beginGroup(QStringLiteral("Equalizer"));
+            s.setValue(QStringLiteral("enabled"), true);
+            s.setValue(QStringLiteral("preset"), QStringLiteral("Рок (Rock)"));
+            s.setValue(QStringLiteral("preamp"), 2.0);
+            s.setValue(QStringLiteral("gains"), QVariantList{4.5, 2.0, -1.0, 3.0, 4.0});
+            s.endGroup();
+            s.sync();
+        }
+
+        EqualizerManager mgr;
+        QCOMPARE(mgr.bands().size(), 10);
+        QCOMPARE(mgr.isEnabled(), true);
+        QCOMPARE(mgr.preamp(), 2.0);
+        QCOMPARE(mgr.gainsList().at(0).toDouble(), 4.5);
+
+        mgr.setBass(3.5);
+        mgr.setTreble(-2.0);
+        mgr.setBalance(-0.25);
+        QCOMPARE(mgr.bass(), 3.5);
+        QCOMPARE(mgr.treble(), -2.0);
+        QCOMPARE(mgr.balance(), -0.25);
+
+        mgr.resetToFlat();
+        QCOMPARE(mgr.preamp(), 0.0);
+        QCOMPARE(mgr.bass(), 0.0);
+        QCOMPARE(mgr.treble(), 0.0);
+        QCOMPARE(mgr.balance(), 0.0);
+        for (const QVariant &v : mgr.gainsList()) {
+            QCOMPARE(v.toDouble(), 0.0);
+        }
+    }
+};
+
+QTEST_MAIN(TestEqualizer)
+#include "test_equalizer.moc"

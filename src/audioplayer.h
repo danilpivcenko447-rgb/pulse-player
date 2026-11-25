@@ -255,7 +255,12 @@ public slots:
     void setPosition(qint64 position);
     void setVolume(float volume);
     Q_INVOKABLE void setPreampFactor(float factor);
-    Q_INVOKABLE void updateEqualizer(bool enabled, double preampDb, const QVariantList &gains);
+    Q_INVOKABLE void updateEqualizer(bool enabled,
+                                     double preampDb,
+                                     const QVariantList &gains,
+                                     double bassDb = 0.0,
+                                     double trebleDb = 0.0,
+                                     double balance = 0.0);
 
     // Управление аудиоустройствами вывода
     QVariantList audioDevices() const;
@@ -345,9 +350,15 @@ private:
     std::unique_ptr<QAudioSink> m_eqAudioSink;
     QIODevice *m_eqSinkDevice{nullptr};
     QAudioFormat m_eqAudioSinkFormat;
+    QByteArray m_eqSinkDeviceId;
     QByteArray m_eqPendingPcmData;
+    QTimer *m_eqFlushTimer{nullptr};
+    bool m_eqFallbackBypass{false};
+    float m_currentDspFadeVolume{0.7f};
     QMutex m_sinkMutex;
+    bool isDspOutputActive() const;
     void handleAudioBufferReceived(const QAudioBuffer &buffer);
+    void flushPendingEqAudio();
     void resetEqualizerBuffers();
 
     // Двойной плеер для Gapless и Crossfade (Equal-Power Curve)

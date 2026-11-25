@@ -11,9 +11,15 @@ set(TEST_COMMON_INCLUDES
     ${taglib_SOURCE_DIR}/taglib/flac
     ${taglib_SOURCE_DIR}/taglib/ogg
     ${taglib_SOURCE_DIR}/taglib/ogg/vorbis
+    ${taglib_SOURCE_DIR}/taglib/ogg/opus
     ${taglib_SOURCE_DIR}/taglib/riff
     ${taglib_SOURCE_DIR}/taglib/riff/wav
+    ${taglib_SOURCE_DIR}/taglib/riff/aiff
     ${taglib_SOURCE_DIR}/taglib/mp4
+    ${taglib_SOURCE_DIR}/taglib/ape
+    ${taglib_SOURCE_DIR}/taglib/wavpack
+    ${taglib_SOURCE_DIR}/taglib/mpc
+    ${taglib_SOURCE_DIR}/taglib/asf
     ${taglib_BINARY_DIR}
 )
 
@@ -100,4 +106,11 @@ add_player_test(test_daily_playlist
 add_player_test(test_palette
     test_palette.cpp
     ${CMAKE_SOURCE_DIR}/src/paletteextractor.cpp
+)
+
+# 9. Тесты 10-полосного DSP-эквалайзера, темброблока и пресетов
+add_player_test(test_equalizer
+    test_equalizer.cpp
+    ${CMAKE_SOURCE_DIR}/src/audioequalizerdsp.cpp
+    ${CMAKE_SOURCE_DIR}/src/equalizermanager.cpp
 )
