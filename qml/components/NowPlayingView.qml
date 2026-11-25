@@ -184,7 +184,8 @@ Item {
             radius: height / 2
             color: Theme.alpha(Theme.primary, 0.28)
             opacity: root.transitionProgress
-            layer.enabled: Theme.ambientMotion
+            visible: Theme.ambientMotion
+            layer.enabled: true
             layer.effect: MultiEffect {
                 blurEnabled: true
                 blurMax: 80
