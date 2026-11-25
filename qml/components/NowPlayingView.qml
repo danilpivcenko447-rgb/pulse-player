@@ -1083,7 +1083,8 @@ Item {
                     highlightRangeMode: (npLyricsListView.moving || npLyricsListView.flicking) ? ListView.NoHighlightRange : ListView.StrictlyEnforceRange
                     preferredHighlightBegin: Math.round(npLyricsListView.height * 0.38)
                     preferredHighlightEnd: Math.round(npLyricsListView.height * 0.38)
-                    highlightMoveDuration: 500
+                    highlightMoveDuration: 460
+                    highlightMoveVelocity: -1
                     highlight: Item { visible: false }
                     currentIndex: root.lyricsManager ? root.lyricsManager.currentLineIndex : -1
 
@@ -1105,17 +1106,17 @@ Item {
                                 Qt.callLater(function() {
                                     if (npLyricsListView.count > root.lyricsManager.currentLineIndex) {
                                         npLyricsListView.positionViewAtIndex(root.lyricsManager.currentLineIndex, ListView.Center);
-                    }
-                });
-            }
+                                    }
+                                });
+                            }
                         }
                         function onCurrentLineIndexChanged() {
                             if (root.lyricsManager && root.lyricsManager.currentLineIndex >= 0 && npLyricsListView.count > root.lyricsManager.currentLineIndex) {
                                 if (!npLyricsListView.moving && !npLyricsListView.flicking) {
+                                    // Не вызываем positionViewAtIndex, чтобы StrictlyEnforceRange + highlightMoveDuration плавно прокручивали список
                                     npLyricsListView.currentIndex = root.lyricsManager.currentLineIndex;
-                                    npLyricsListView.positionViewAtIndex(root.lyricsManager.currentLineIndex, ListView.Center);
-                }
-            }
+                                }
+                            }
                         }
                     }
 
@@ -1186,12 +1187,12 @@ Item {
                         scale: isCurrent ? 1.07 : (isHovered ? 0.99 : (lineDist === 1 ? 0.95 : (lineDist === 2 ? 0.91 : 0.88)))
                         opacity: isCurrent ? 1.0 : (isHovered ? 0.90 : (lineDist === 1 ? 0.46 : (lineDist === 2 ? 0.26 : 0.14)))
 
-                        Behavior on scale { NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutCubic } }
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: Theme.duration(380); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(380); easing.type: Easing.OutCubic } }
 
                         transform: Translate {
-                            y: isCurrent ? -3 : 0
-                            Behavior on y { NumberAnimation { duration: Theme.duration(320); easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
+                            y: isCurrent ? -2 : 0
+                            Behavior on y { NumberAnimation { duration: Theme.duration(380); easing.type: Easing.OutCubic } }
                         }
 
                         Item {
