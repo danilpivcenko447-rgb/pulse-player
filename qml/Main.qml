@@ -3746,12 +3746,12 @@ ApplicationWindow {
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: -40
-        width: Math.min(parent.width * 0.85, 860)
-        height: 220
+        anchors.bottomMargin: -65
+        width: Math.min(parent.width * 0.80, 760)
+        height: 200
         radius: height / 2
         visible: player.hasTrack && !root.isMiniPlayer
-        color: Theme.alpha(Theme.primary, 0.28)
+        color: Theme.alpha(Theme.primary, 0.14)
         z: 10
         layer.enabled: Theme.ambientMotion
         layer.effect: MultiEffect {
@@ -3779,8 +3779,8 @@ ApplicationWindow {
         blurMax: 48
         blurAmount: 1.0
         saturationBoost: 0.60
-        brightnessBoost: 0.04
-        tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
+        brightnessBoost: 0.0
+        tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.10) : Qt.rgba(1, 1, 1, 0.10)
         edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
         highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
@@ -4063,8 +4063,8 @@ ApplicationWindow {
             blurMax: 48
             blurAmount: 1.0
             saturationBoost: 0.60
-            brightnessBoost: 0.04
-            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
+            brightnessBoost: 0.0
+            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.10) : Qt.rgba(1, 1, 1, 0.10)
             edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
             highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
@@ -4224,8 +4224,8 @@ ApplicationWindow {
             blurMax: 48
             blurAmount: 1.0
             saturationBoost: 0.60
-            brightnessBoost: 0.04
-            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
+            brightnessBoost: 0.0
+            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.10) : Qt.rgba(1, 1, 1, 0.10)
             edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
             highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
