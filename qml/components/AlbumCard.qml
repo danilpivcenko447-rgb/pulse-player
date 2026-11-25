@@ -33,14 +33,16 @@ Card {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: 12
         spacing: 8
+        clip: true
 
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: width
             radius: Theme.radiusLarge
             color: Theme.surfaceContainerHighest
+            clip: true
 
             RoundedImage {
                 radius: Theme.radiusLarge
@@ -68,7 +70,7 @@ Card {
                 anchors.margins: 8
                 variant: "tonal"
                 iconName: "more_horiz"
-                iconSize: 18
+                iconSize: 16
                 implicitWidth: 34
                 implicitHeight: 34
                 visible: root.hovered || cardMenuBtn.hovered
@@ -83,7 +85,7 @@ Card {
                 anchors.margins: 8
                 variant: "filled"
                 iconName: "play_arrow"
-                iconSize: 22
+                iconSize: 18
                 implicitWidth: 38
                 implicitHeight: 38
                 visible: root.hovered
@@ -99,6 +101,7 @@ Card {
             font.bold: true
             color: Theme.textPrimary
             elide: Text.ElideRight
+            maximumLineCount: 1
         }
 
         Text {
@@ -108,6 +111,7 @@ Card {
             font.pixelSize: Theme.fontCaption
             color: Theme.textSecondary
             elide: Text.ElideRight
+            maximumLineCount: 1
         }
     }
 }

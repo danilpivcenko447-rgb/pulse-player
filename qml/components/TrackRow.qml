@@ -33,8 +33,8 @@ Rectangle {
         : (rowMouse.containsMouse ? Theme.surfaceContainerHighest : "transparent")
 
     scale: rowMouse.pressed ? 0.99 : 1.0
-    Behavior on scale { NumberAnimation { duration: Theme.duration(100) } }
-    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+    Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
     MouseArea {
         id: rowMouse
@@ -102,6 +102,7 @@ Rectangle {
             // Плавное появление/скрытие через opacity вместо мгновенного visible
             Rectangle {
                 anchors.fill: parent
+                radius: Theme.radiusSmall
                 color: Qt.rgba(0, 0, 0, 0.45)
                 visible: overlayOpacity > 0.01
                 opacity: overlayOpacity
@@ -134,6 +135,7 @@ Rectangle {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 2
+            clip: true
 
             Text {
                 Layout.fillWidth: true
@@ -143,6 +145,7 @@ Rectangle {
                 font.bold: root.isCurrentTrack
                 color: root.isCurrentTrack ? Theme.primaryContainerText : Theme.textPrimary
                 elide: Text.ElideRight
+                maximumLineCount: 1
             }
 
             Text {
@@ -152,6 +155,7 @@ Rectangle {
                 font.pixelSize: Theme.fontCaption
                 color: root.isCurrentTrack ? Theme.primaryContainerText : Theme.textSecondary
                 elide: Text.ElideRight
+                maximumLineCount: 1
             }
         }
 
@@ -163,6 +167,7 @@ Rectangle {
             font.pixelSize: Theme.fontCaption
             color: Theme.textSecondary
             elide: Text.ElideRight
+            maximumLineCount: 1
             visible: root.showAlbum && root.width > 700
         }
 

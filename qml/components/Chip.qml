@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import MusicPlayer
 
 Control {
@@ -29,44 +30,52 @@ Control {
     leftPadding: 0
     rightPadding: 0
 
-    scale: chipMouse.pressed ? 0.96 : (chipMouse.containsMouse ? 1.01 : 1.0)
+    opacity: enabled ? 1.0 : 0.45
+    scale: enabled && chipMouse.pressed ? 0.96 : (enabled && chipMouse.containsMouse ? 1.01 : 1.0)
     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
     contentItem: Item {
-        Row {
+        clip: true
+
+        RowLayout {
             id: chipRow
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, Math.max(0, parent.width - 24))
             spacing: 6
 
             Icon {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignVCenter
                 name: control.iconName
                 size: 16
-                color: control.checked ? (Theme.isDark ? "#FFFFFF" : Theme.textPrimary) : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                color: control.checked ? Theme.textPrimary : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                 visible: control.iconName !== ""
             }
 
             Text {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignVCenter
+                Layout.fillWidth: true
                 text: control.text
                 font.family: Theme.fontFamily
-                font.pixelSize: 12
+                font.pixelSize: Theme.fontCaption
                 font.weight: control.checked ? Font.DemiBold : Font.Normal
                 renderType: Text.NativeRendering
-                color: control.checked ? (Theme.isDark ? "#FFFFFF" : Theme.textPrimary) : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                color: control.checked ? Theme.textPrimary : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                maximumLineCount: 1
             }
 
             Icon {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.alignment: Qt.AlignVCenter
                 name: "close"
                 size: 14
-                color: control.checked ? (Theme.isDark ? "#FFFFFF" : Theme.textPrimary) : Theme.textTertiary
+                color: control.checked ? Theme.textPrimary : Theme.textTertiary
                 visible: control.closable
 
                 MouseArea {
                     anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: control.closeClicked()
                 }
             }
@@ -76,19 +85,20 @@ Control {
     background: Rectangle {
         radius: Theme.radiusSmall
         color: control.checked
-            ? Qt.rgba(1, 1, 1, 0.16)
-            : (chipMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.08))
+            ? Theme.pillFillActive
+            : (chipMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill)
         border.width: 0
         border.color: "transparent"
 
-        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
     }
 
     MouseArea {
         id: chipMouse
         anchors.fill: parent
+        enabled: control.enabled
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: {
             if (control.checkable) {
                 control.checked = !control.checked;

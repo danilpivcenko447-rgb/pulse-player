@@ -18,8 +18,9 @@ Card {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: 12
         spacing: 8
+        clip: true
 
         // Фото исполнителя со скруглением как во вкладке Альбомы
         Rectangle {
@@ -27,11 +28,13 @@ Card {
             Layout.preferredHeight: width
             radius: Theme.radiusLarge
             color: Theme.surfaceContainerHighest
+            clip: true
 
             RoundedImage {
                 radius: Theme.radiusLarge
                 anchors.fill: parent
                 source: root.photoUrl
+                sourceSize: Qt.size(360, 360)
                 fillMode: Image.PreserveAspectCrop
                 visible: root.photoUrl !== ""
                 cache: true
@@ -52,7 +55,7 @@ Card {
                 anchors.margins: 8
                 variant: "filled"
                 iconName: "play_arrow"
-                iconSize: 22
+                iconSize: 18
                 implicitWidth: 38
                 implicitHeight: 38
                 visible: root.hovered
@@ -68,6 +71,7 @@ Card {
             font.bold: true
             color: Theme.textPrimary
             elide: Text.ElideRight
+            maximumLineCount: 1
         }
 
         Text {
@@ -77,6 +81,7 @@ Card {
             font.pixelSize: Theme.fontCaption
             color: Theme.textSecondary
             elide: Text.ElideRight
+            maximumLineCount: 1
         }
     }
 }

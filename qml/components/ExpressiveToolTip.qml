@@ -35,12 +35,18 @@ ToolTip {
     contentItem: Text {
         id: tipText
         text: tip.text
-        width: Math.min(tipText.implicitWidth, 280)
+        width: Math.min(tipMetrics.width + 2, 280)
         wrapMode: Text.Wrap
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontCaption
         color: Theme.textPrimary
         verticalAlignment: Text.AlignVCenter
+
+        TextMetrics {
+            id: tipMetrics
+            font: tipText.font
+            text: tip.text
+        }
     }
 
     background: Rectangle {

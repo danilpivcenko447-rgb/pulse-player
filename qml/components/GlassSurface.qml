@@ -1,9 +1,6 @@
 import QtQuick
 import MusicPlayer
 
-import QtQuick
-import MusicPlayer
-
 // Стеклянная поверхность в аутентичном стиле Liquid Glass / Frosted Glass
 // Гарантирует идеальное скругление углов, спекулярный световой градиент и тонкое отражение акцента обложки
 Rectangle {
@@ -20,8 +17,8 @@ Rectangle {
         if (!glassEnabled) return surfaceColor;
         const opacity = AppearanceSettings.glassOpacity;
         if (Theme.isDark) {
-            // В тёмной теме подложка стекла глубокая тёмная (#111116) с тонким акцентным дыханием текущего альбома
-            const darkBase = Qt.rgba(17/255, 17/255, 22/255, 1.0);
+            // В тёмной теме подложка стекла глубокая тёмная с тонким акцентным дыханием текущего альбома
+            const darkBase = Theme.glassDarkBase;
             const activeTint = (dynamicTint !== "transparent" && dynamicTint.a > 0)
                 ? dynamicTint
                 : (Theme.primary && Theme.primary.a > 0 ? Theme.primary : surfaceColor);
@@ -36,10 +33,10 @@ Rectangle {
     }
 
     border.width: 1
-    border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.12) : Qt.rgba(0, 0, 0, 0.10)
+    border.color: Theme.glassBorderColor
 
-    Behavior on color { ColorAnimation { duration: Theme.animFast } }
-    Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+    Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+    Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
     // Мягкая внешняя тень глубины при elevationShadow: true (для всплывающих меню, тостов и панелей)
     Rectangle {
@@ -61,7 +58,7 @@ Rectangle {
         radius: Math.max(0, root.radius - 1)
         color: "transparent"
         border.width: 1
-        border.color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.07) : Qt.rgba(255, 255, 255, 0.35)
+        border.color: Theme.glassBevelColor
         visible: root.glassEnabled
         z: 0
     }

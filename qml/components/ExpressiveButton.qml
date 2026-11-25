@@ -30,7 +30,12 @@ Button {
     leftPadding: 0
     rightPadding: 0
 
-    scale: pressed ? 0.96 : (hovered ? 1.025 : 1.0)
+    HoverHandler {
+        cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+    }
+
+    opacity: control.enabled ? 1.0 : 0.48
+    scale: !control.enabled ? 1.0 : (pressed ? 0.96 : (hovered ? 1.025 : 1.0))
     Behavior on scale {
         NumberAnimation {
             duration: Theme.animFast
@@ -39,9 +44,12 @@ Button {
     }
 
     contentItem: Item {
+        clip: true
+
         RowLayout {
             id: buttonRow
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, Math.max(0, parent.width - 24))
             spacing: 8
 
             Icon {
@@ -54,6 +62,7 @@ Button {
 
             Text {
                 Layout.alignment: Qt.AlignVCenter
+                Layout.fillWidth: true
                 text: control.text
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
@@ -62,16 +71,18 @@ Button {
                 visible: control.text !== ""
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                maximumLineCount: 1
             }
         }
     }
 
     readonly property color contentColor: {
         if (!control.enabled) return Theme.textTertiary;
-        if (control.variant === "filled") return "#111114";
-        if (control.variant === "tonal") return "#FFFFFF";
-        if (control.variant === "outlined") return control.hovered ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.85);
-        return (control.hovered ? "#FFFFFF" : Theme.textPrimary);
+        if (control.variant === "filled") return Theme.buttonFilledText;
+        if (control.variant === "tonal") return Theme.textPrimary;
+        if (control.variant === "outlined") return control.hovered ? Theme.textPrimary : Theme.alpha(Theme.textPrimary, 0.85);
+        return (control.hovered ? Theme.textPrimary : Theme.textSecondary);
     }
 
     background: Item {
@@ -84,31 +95,29 @@ Button {
             radius: control.cornerRadius
 
             color: {
-                if (!control.enabled) return Qt.rgba(255, 255, 255, 0.04);
+                if (!control.enabled) return Theme.alpha(Theme.foreground, 0.04);
                 if (control.variant === "filled") {
-                    // Основная кнопка белая
                     return control.pressed
-                        ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
-                        : (control.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF");
+                        ? Theme.buttonFilledPressed
+                        : (control.hovered ? Theme.buttonFilledHover : Theme.buttonFilledBg);
                 }
                 if (control.variant === "tonal") {
-                    // Полупрозрачная белая вуаль без обводки
                     return control.pressed
-                        ? Qt.rgba(255, 255, 255, 0.06)
-                        : (control.hovered ? Qt.rgba(255, 255, 255, 0.18) : Qt.rgba(255, 255, 255, 0.10));
+                        ? Theme.pillFillPressed
+                        : (control.hovered ? Theme.pillFillHover : Theme.pillFill);
                 }
                 if (control.variant === "outlined") {
-                    return control.hovered ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.08);
+                    return control.hovered ? Theme.pillFillHover : Theme.pillFill;
                 }
-                return control.hovered ? Qt.rgba(255, 255, 255, 0.08) : "transparent";
+                return control.hovered ? Theme.pillFill : "transparent";
             }
 
             // Контур только при клавиатурном фокусе Tab
             border.width: control.visualFocus ? 2 : 0
             border.color: control.visualFocus ? Theme.primary : "transparent"
 
-            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-            Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+            Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+            Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
         }
     }
 }

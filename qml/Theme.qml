@@ -77,9 +77,9 @@ QtObject {
     readonly property real radiusLarge: minimal ? 12 : 20
     readonly property real radiusCard: minimal ? 12 : (liquidGlass ? 28 : 24)
     readonly property real radiusPill: 999
-    readonly property int animFast: duration(150)
-    readonly property int animNormal: duration(280)
-    readonly property int animSlow: duration(440)
+    readonly property int animFast: duration(175)
+    readonly property int animNormal: duration(240)
+    readonly property int animSlow: duration(400)
     readonly property string fontFamily: "Segoe UI"
     readonly property string fontDisplay: fontFamily
     readonly property string fontBodyFamily: fontFamily
@@ -98,6 +98,8 @@ QtObject {
     readonly property int fontSizeHeader: fontHeader
 
     // ================== КОНСТАНТЫ РАЗМЕРОВ И ОТСТУПОВ ==================
+    readonly property real minWindowWidth: 960
+    readonly property real minWindowHeight: 620
     readonly property real pagePadding: 28
     readonly property real cardRadius: 22
     readonly property real cardPadding: 16
@@ -108,5 +110,22 @@ QtObject {
     readonly property real iconSize: 18
     readonly property real spacingBetweenBlocks: 24
     readonly property real spacingItems: 12
+    readonly property real bottomScrollMargin: 170
+
+    // ================== ЕДИНЫЕ ТОКЕНЫ СТЕКЛА, КАРТОЧЕК И СОСТОЯНИЙ ==================
+    readonly property color cardFill: isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.04)
+    readonly property color cardFillHover: isDark ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(0, 0, 0, 0.07)
+    readonly property color cardFillPressed: isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10)
+    readonly property color pillFill: isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05)
+    readonly property color pillFillHover: isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.09)
+    readonly property color pillFillPressed: isDark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.12)
+    readonly property color pillFillActive: isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.12)
+    readonly property color glassDarkBase: Qt.rgba(17/255, 17/255, 22/255, 1.0)
+    readonly property color glassBorderColor: isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
+    readonly property color glassBevelColor: isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.35)
+    readonly property color buttonFilledBg: Qt.color("#FFFFFF")
+    readonly property color buttonFilledHover: Qt.rgba(242/255, 242/255, 246/255, 1.0)
+    readonly property color buttonFilledPressed: Qt.rgba(215/255, 215/255, 220/255, 1.0)
+    readonly property color buttonFilledText: Qt.color("#111114")
     readonly property color spotifyGreen: Qt.color("#1DB954")
 }

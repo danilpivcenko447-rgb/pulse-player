@@ -13,6 +13,11 @@ T.Switch {
 
     padding: 2
     spacing: 8
+    opacity: control.enabled ? 1.0 : 0.45
+
+    HoverHandler {
+        cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+    }
 
     indicator: Rectangle {
         implicitWidth: 46
@@ -20,11 +25,11 @@ T.Switch {
         x: control.leftPadding
         y: parent.height / 2 - height / 2
         radius: 13
-        color: control.checked ? Theme.primary : Qt.rgba(1, 1, 1, 0.18)
-        border.color: control.checked ? Theme.primary : Qt.rgba(1, 1, 1, 0.28)
+        color: control.checked ? Theme.primary : Theme.pillFillHover
+        border.color: control.checked ? Theme.primary : Theme.glassBorderColor
         border.width: 1
 
-        Behavior on color { ColorAnimation { duration: 160 } }
+        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
         Rectangle {
             x: control.checked ? parent.width - width - 3 : 3
@@ -32,8 +37,8 @@ T.Switch {
             width: 20
             height: 20
             radius: 10
-            color: control.checked ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.75)
-            Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            color: control.checked ? Theme.buttonFilledBg : Theme.alpha(Theme.textPrimary, 0.75)
+            Behavior on x { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
         }
     }
 }

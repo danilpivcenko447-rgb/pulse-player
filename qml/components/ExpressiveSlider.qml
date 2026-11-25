@@ -12,6 +12,7 @@ T.Slider {
                              implicitHandleHeight + topPadding + bottomPadding, 28)
 
     padding: 4
+    opacity: control.enabled ? 1.0 : 0.45
 
     background: Rectangle {
         x: control.leftPadding
@@ -19,12 +20,12 @@ T.Slider {
         width: control.availableWidth
         height: 6
         radius: 3
-        color: Qt.rgba(1, 1, 1, 0.16)
+        color: Theme.sliderGroove
 
         Rectangle {
             width: control.visualPosition * parent.width
             height: parent.height
-            color: Qt.rgba(255, 255, 255, 0.90)
+            color: Theme.alpha(Theme.textPrimary, 0.90)
             radius: 3
         }
     }
@@ -37,17 +38,17 @@ T.Slider {
         implicitWidth: 18
         implicitHeight: 18
         radius: 9
-        color: control.pressed ? Qt.rgba(215/255, 215/255, 220/255, 1.0) : "#FFFFFF"
-        border.color: "#FFFFFF"
+        color: control.pressed ? Theme.buttonFilledPressed : Theme.buttonFilledBg
+        border.color: Theme.buttonFilledBg
         border.width: 2
 
-        scale: control.pressed ? 1.20 : (control.hovered ? 1.12 : 1.0)
-        Behavior on scale { NumberAnimation { duration: 120 } }
-        Behavior on color { ColorAnimation { duration: 120 } }
+        scale: !control.enabled ? 1.0 : (control.pressed ? 1.20 : (control.hovered ? 1.12 : 1.0))
+        Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
     }
 
     HoverHandler {
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
 
     WheelHandler {

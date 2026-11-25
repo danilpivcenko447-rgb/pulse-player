@@ -17,13 +17,13 @@ Rectangle {
     radius: Theme.cardRadius
     clip: true
     color: interactive && pressed
-        ? Qt.rgba(1, 1, 1, 0.14)
-        : (interactive && hovered ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(1, 1, 1, 0.07))
+        ? Theme.cardFillPressed
+        : (interactive && hovered ? Theme.cardFillHover : Theme.cardFill)
 
     border.width: 0
     border.color: "transparent"
 
-    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+    Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
     MouseArea {
         id: cardMouse

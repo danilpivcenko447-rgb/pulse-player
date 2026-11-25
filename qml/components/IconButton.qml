@@ -25,12 +25,17 @@ Button {
         if (btnToolTip) btnToolTip.hide();
     }
 
+    HoverHandler {
+        cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+    }
+
     focusPolicy: Qt.TabFocus
     activeFocusOnTab: true
     implicitWidth: 40
     implicitHeight: 40
 
-    scale: pressed ? 0.93 : (hovered ? 1.05 : 1.0)
+    opacity: control.enabled ? 1.0 : 0.45
+    scale: !control.enabled ? 1.0 : (pressed ? 0.93 : (hovered ? 1.05 : 1.0))
     Behavior on scale {
         NumberAnimation {
             duration: Theme.animFast
