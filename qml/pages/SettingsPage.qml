@@ -50,7 +50,7 @@ Item {
 
     function setScrollY(y) {
         if (settingsFlickable) {
-            var maxY = Math.max(0, settingsFlickable.contentHeight - settingsFlickable.height);
+            let maxY = Math.max(0, settingsFlickable.contentHeight - settingsFlickable.height);
             settingsFlickable.contentY = Math.min(y, maxY);
         }
     }
@@ -77,7 +77,10 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        anchors.topMargin: 24
+        anchors.bottomMargin: 16
         spacing: 16
 
         // ================== ЗАГОЛОВОК СТРАНИЦЫ ==================
@@ -88,7 +91,7 @@ Item {
         }
 
         // ================== ВЕРХНЯЯ ПАНЕЛЬ ВКЛАДОК КАТЕГОРИЙ (Apple/BitChord Style) ==================
-        RowLayout {
+        Flow {
             Layout.fillWidth: true
             spacing: 8
 
@@ -110,8 +113,6 @@ Item {
                     onClicked: root.currentCategory = modelData.idx
                 }
             }
-
-            Item { Layout.fillWidth: true }
         }
 
         // ================== КОНТЕНТ ВЫБРАННОЙ КАТЕГОРИИ ==================
@@ -121,7 +122,7 @@ Item {
             Layout.fillHeight: true
             clip: true
             contentWidth: width
-            contentHeight: activeCategoryContainer.implicitHeight + 170
+            contentHeight: activeCategoryContainer.implicitHeight + Theme.bottomScrollMargin
             boundsBehavior: Flickable.StopAtBounds
 
             ScrollBar.vertical: ScrollBar { active: settingsFlickable.moving || hovered }
@@ -2425,24 +2426,35 @@ Item {
                                     color: Theme.primary
                                 }
 
-                                ColumnLayout {
+                                Item {
                                     Layout.fillWidth: true
-                                    spacing: 4
+                                    implicitHeight: setFolderTextCol.implicitHeight
 
-                                    Text {
-                                        text: model.path
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontBody
-                                        color: setFolderHover.containsMouse ? Theme.primary : Theme.textPrimary
-                                        elide: Text.ElideMiddle
-                                        Layout.fillWidth: true
-                                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                                    }
+                                    ColumnLayout {
+                                        id: setFolderTextCol
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        spacing: 4
 
-                                    Text {
-                                        text: (model.available ? qsTr("Доступна") : qsTr("Папка недоступна")) + " · " + Theme.tracks(model.trackCount)
-                                        color: model.available ? Theme.textSecondary : Theme.primary
-                                        font.pixelSize: Theme.fontCaption
+                                        Text {
+                                            text: model.path
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontBody
+                                            color: setFolderHover.containsMouse ? Theme.primary : Theme.textPrimary
+                                            elide: Text.ElideMiddle
+                                            maximumLineCount: 1
+                                            Layout.fillWidth: true
+                                            Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                                        }
+
+                                        Text {
+                                            text: (model.available ? qsTr("Доступна") : qsTr("Папка недоступна")) + " · " + Theme.tracks(model.trackCount)
+                                            color: model.available ? Theme.textSecondary : Theme.primary
+                                            font.pixelSize: Theme.fontCaption
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 1
+                                            Layout.fillWidth: true
+                                        }
                                     }
 
                                     MouseArea {
@@ -2452,7 +2464,7 @@ Item {
                                         cursorShape: model.available ? Qt.PointingHandCursor : Qt.ArrowCursor
                                         onClicked: {
                                             if (!model.available || !model.path) return;
-                                            var p = model.path.replace(/\\/g, "/");
+                                            let p = model.path.replace(/\\/g, "/");
                                             if (!p.startsWith("file:///")) p = "file:///" + p;
                                             Qt.openUrlExternally(p);
                                         }
@@ -2523,7 +2535,9 @@ Item {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontBody
                                 color: Theme.textSecondary
+                                wrapMode: Text.WordWrap
                                 horizontalAlignment: Text.AlignHCenter
+                                Layout.fillWidth: true
                             }
                         }
                     }

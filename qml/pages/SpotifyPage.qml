@@ -156,7 +156,10 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        anchors.topMargin: 24
+        anchors.bottomMargin: 16
         spacing: 12
 
         // ================== ШАПКА SPOTIFY ==================
@@ -281,16 +284,14 @@ Item {
 
                         Behavior on x {
                             NumberAnimation {
-                                duration: Theme.duration(280)
-                                easing.type: Easing.OutBack
-                                easing.overshoot: 1.15
+                                duration: Theme.animNormal
+                                easing.type: Easing.OutCubic
                             }
                         }
                         Behavior on width {
                             NumberAnimation {
-                                duration: Theme.duration(280)
-                                easing.type: Easing.OutBack
-                                easing.overshoot: 1.15
+                                duration: Theme.animNormal
+                                easing.type: Easing.OutCubic
                             }
                         }
 
@@ -959,7 +960,8 @@ Item {
                                 Layout.fillHeight: true
                                 clip: true
                                 spacing: 2
-                                bottomMargin: 170
+                                cacheBuffer: 1200
+                                bottomMargin: Theme.bottomScrollMargin
                                 model: (SpotifyManager.urlPlaylistInfo && SpotifyManager.urlPlaylistInfo.tracks) || []
                                 boundsBehavior: Flickable.StopAtBounds
 
@@ -1045,7 +1047,7 @@ Item {
                         Layout.fillHeight: true
                         clip: true
                         contentWidth: availableWidth
-                        bottomPadding: 170
+                        bottomPadding: Theme.bottomScrollMargin
 
                         ColumnLayout {
                             width: parent.width
@@ -1465,7 +1467,7 @@ Item {
                             Layout.preferredHeight: 52
                             radius: 12
                             gradient: Gradient {
-                                orientation: Gradient.TopToBottom
+                                orientation: Gradient.Vertical
                                 GradientStop { position: 0.0; color: "#4A00E0" }
                                 GradientStop { position: 1.0; color: "#1DB954" }
                             }
@@ -1488,9 +1490,11 @@ Item {
                                 Text {
                                     text: qsTr("Любимые треки")
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeHeadline
+                                    font.pixelSize: Theme.fontHeader
                                     font.bold: true
                                     color: Theme.textPrimary
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
                                 }
                                 Rectangle {
                                     implicitWidth: likedCountBadge.implicitWidth + 12
@@ -1576,11 +1580,15 @@ Item {
 
                         Text {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 520
                             text: qsTr("Войдите в Spotify, чтобы увидеть ваши любимые треки")
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeSubheading
+                            font.pixelSize: Theme.fontSubtitle
                             font.bold: true
                             color: Theme.textSecondary
+                            wrapMode: Text.WordWrap
+                            horizontalAlignment: Text.AlignHCenter
                         }
 
                         ExpressiveButton {
@@ -1626,18 +1634,26 @@ Item {
 
                         Text {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 520
                             text: qsTr("В любимых треках пока пусто")
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeSubheading
+                            font.pixelSize: Theme.fontSubtitle
                             font.bold: true
                             color: Theme.textSecondary
+                            wrapMode: Text.WordWrap
+                            horizontalAlignment: Text.AlignHCenter
                         }
 
                         Text {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 520
                             text: qsTr("Нажмите сердечко ♡ рядом с любым треком в поиске или альбоме, чтобы добавить его сюда.")
                             font.pixelSize: Theme.fontSizeCaption
                             color: Theme.textTertiary
+                            wrapMode: Text.WordWrap
+                            horizontalAlignment: Text.AlignHCenter
                         }
                     }
 
@@ -1703,7 +1719,8 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             spacing: 2
-                            bottomMargin: 170
+                            cacheBuffer: 1200
+                            bottomMargin: Theme.bottomScrollMargin
                             model: SpotifyManager.likedTracks
 
                                 delegate: SpotifyTrackRow {
@@ -1769,7 +1786,7 @@ Item {
                     Layout.fillHeight: true
                     clip: true
                     contentWidth: availableWidth
-                    bottomPadding: 170
+                    bottomPadding: Theme.bottomScrollMargin
                     visible: !SpotifyManager.isLoadingRecommendations
 
                     ColumnLayout {
@@ -2182,7 +2199,8 @@ Item {
                     cellWidth: Math.floor(width / columnsCount)
                     cellHeight: 110
                     clip: true
-                    bottomMargin: 170
+                    cacheBuffer: 1200
+                    bottomMargin: Theme.bottomScrollMargin
 
                     model: [
                         {
@@ -2304,7 +2322,7 @@ Item {
                 Layout.fillHeight: true
                 clip: true
                 contentWidth: availableWidth
-                bottomPadding: 170
+                bottomPadding: Theme.bottomScrollMargin
 
                 ColumnLayout {
                     width: Math.min(parent.width - 32, 700)
@@ -2855,26 +2873,24 @@ Item {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
-                NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 0.95; to: 1.0; duration: Theme.animNormal; easing.type: Easing.OutCubic }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.duration(140); easing.type: Easing.InCubic }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.94; duration: Theme.duration(140); easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Theme.animFast; easing.type: Easing.OutCubic }
             }
         }
         Overlay.modal: Rectangle {
             color: Qt.rgba(0, 0, 0, 0.55)
-            Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
 
-        background: Rectangle {
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.96)
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
+        background: GlassSurface {
             radius: Theme.radiusLarge
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {

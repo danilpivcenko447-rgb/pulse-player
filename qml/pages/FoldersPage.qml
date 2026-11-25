@@ -13,7 +13,10 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.leftMargin: Theme.pagePadding
+        anchors.rightMargin: Theme.pagePadding
+        anchors.topMargin: 24
+        anchors.bottomMargin: 16
         spacing: 14
 
         SectionHeader {
@@ -36,12 +39,14 @@ Item {
             model: folderModel
             spacing: 6
             clip: true
+            cacheBuffer: 1200
+            bottomMargin: Theme.bottomScrollMargin
 
             ScrollBar.vertical: ScrollBar { active: foldersListView.moving || hovered }
 
             delegate: Card {
                 width: foldersListView.width - (foldersListView.ScrollBar.vertical.visible ? 12 : 0)
-                height: 74
+                implicitHeight: 74
                 level: "container"
 
                 RowLayout {
@@ -56,24 +61,35 @@ Item {
                         color: Theme.primary
                     }
 
-                    ColumnLayout {
+                    Item {
                         Layout.fillWidth: true
-                        spacing: 4
+                        implicitHeight: folderTextCol.implicitHeight
 
-                        Text {
-                            text: model.path
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontBody
-                            color: pathHover.containsMouse ? Theme.primary : Theme.textPrimary
-                            elide: Text.ElideMiddle
-                            Layout.fillWidth: true
-                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
-                        }
+                        ColumnLayout {
+                            id: folderTextCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            spacing: 4
 
-                        Text {
-                            text: (model.available ? qsTr("Доступна") : qsTr("Папка недоступна")) + " · " + Theme.tracks(model.trackCount)
-                            color: model.available ? Theme.textSecondary : Theme.primary
-                            font.pixelSize: Theme.fontCaption
+                            Text {
+                                text: model.path
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontBody
+                                color: pathHover.containsMouse ? Theme.primary : Theme.textPrimary
+                                elide: Text.ElideMiddle
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
+                                Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            }
+
+                            Text {
+                                text: (model.available ? qsTr("Доступна") : qsTr("Папка недоступна")) + " · " + Theme.tracks(model.trackCount)
+                                color: model.available ? Theme.textSecondary : Theme.primary
+                                font.pixelSize: Theme.fontCaption
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                Layout.fillWidth: true
+                            }
                         }
 
                         MouseArea {
@@ -83,7 +99,7 @@ Item {
                             cursorShape: model.available ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: {
                                 if (!model.available || !model.path) return;
-                                var p = model.path.replace(/\\/g, "/");
+                                let p = model.path.replace(/\\/g, "/");
                                 if (!p.startsWith("file:///")) p = "file:///" + p;
                                 Qt.openUrlExternally(p);
                             }
