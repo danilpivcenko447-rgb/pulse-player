@@ -20,18 +20,14 @@ Item {
     property var vinylArtManager: null
     signal toggleFloatingLyricsRequested()
 
-    // Плавная органическая анимация дыхания обложки альбома при воспроизведении + лёгкий отклик в бит
-    property real coverBreathBase: 1.0
-    SequentialAnimation on coverBreathBase {
+    // Плавная органическая анимация дыхания обложки альбома при воспроизведении (Apple Music style)
+    property real coverBreathScale: 1.0
+    SequentialAnimation on coverBreathScale {
         running: !!(root.player && root.player.isPlaying && root.isOpen)
         loops: Animation.Infinite
-        NumberAnimation { from: 1.0; to: 1.022; duration: 2800; easing.type: Easing.InOutSine }
-        NumberAnimation { from: 1.022; to: 1.0; duration: 2800; easing.type: Easing.InOutSine }
+        NumberAnimation { from: 1.0; to: 1.026; duration: 2800; easing.type: Easing.InOutSine }
+        NumberAnimation { from: 1.026; to: 1.0; duration: 2800; easing.type: Easing.InOutSine }
     }
-    readonly property real coverBeatPulse: (root.player && root.player.isPlaying && root.isOpen && root.player.beatLevel !== undefined)
-                                           ? (0.016 * Math.max(0.0, Math.min(1.0, root.player.beatLevel)))
-                                           : 0.0
-    readonly property real coverBreathScale: coverBreathBase + coverBeatPulse
 
     signal closeRequested()
     signal openLyricsRequested()

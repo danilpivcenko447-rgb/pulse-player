@@ -3672,6 +3672,73 @@ bool LyricsManager::setCustomLyricsText(const QString &rawText)
     return true;
 }
 
+namespace {
+// Нормализует разговорные англоязычные сокращения и сленг на копии текста перед отправкой
+// в переводчик, чтобы повысить связность и точность перевода песенного текста
+QString preprocessLineForTranslation(const QString &input)
+{
+    QString s = input.trimmed();
+    if (s.isEmpty()) {
+        return s;
+    }
+
+    struct ReplRule {
+        QRegularExpression re;
+        const char *rep;
+    };
+    static const QList<ReplRule> rules = {
+        { QRegularExpression(QStringLiteral("\\b'cause\\b"), QRegularExpression::CaseInsensitiveOption), "because" },
+        { QRegularExpression(QStringLiteral("\\bcuz\\b"), QRegularExpression::CaseInsensitiveOption), "because" },
+        { QRegularExpression(QStringLiteral("\\btryna\\b"), QRegularExpression::CaseInsensitiveOption), "trying to" },
+        { QRegularExpression(QStringLiteral("\\bfinna\\b"), QRegularExpression::CaseInsensitiveOption), "going to" },
+        { QRegularExpression(QStringLiteral("\\bgonna\\b"), QRegularExpression::CaseInsensitiveOption), "going to" },
+        { QRegularExpression(QStringLiteral("\\bwanna\\b"), QRegularExpression::CaseInsensitiveOption), "want to" },
+        { QRegularExpression(QStringLiteral("\\bgotta\\b"), QRegularExpression::CaseInsensitiveOption), "got to" },
+        { QRegularExpression(QStringLiteral("\\bimma\\b"), QRegularExpression::CaseInsensitiveOption), "I am going to" },
+        { QRegularExpression(QStringLiteral("\\bain't\\b"), QRegularExpression::CaseInsensitiveOption), "is not" },
+        { QRegularExpression(QStringLiteral("\\by'all\\b"), QRegularExpression::CaseInsensitiveOption), "you all" },
+        { QRegularExpression(QStringLiteral("\\boutta\\b"), QRegularExpression::CaseInsensitiveOption), "out of" },
+        { QRegularExpression(QStringLiteral("\\bkinda\\b"), QRegularExpression::CaseInsensitiveOption), "kind of" },
+        { QRegularExpression(QStringLiteral("\\bsorta\\b"), QRegularExpression::CaseInsensitiveOption), "sort of" },
+        { QRegularExpression(QStringLiteral("\\blemme\\b"), QRegularExpression::CaseInsensitiveOption), "let me" },
+        { QRegularExpression(QStringLiteral("\\bgimme\\b"), QRegularExpression::CaseInsensitiveOption), "give me" },
+        { QRegularExpression(QStringLiteral("\\b'til\\b"), QRegularExpression::CaseInsensitiveOption), "until" },
+        { QRegularExpression(QStringLiteral("\\bnothin'"), QRegularExpression::CaseInsensitiveOption), "nothing" },
+        { QRegularExpression(QStringLiteral("\\bsomethin'"), QRegularExpression::CaseInsensitiveOption), "something" },
+        { QRegularExpression(QStringLiteral("\\bfuckin'"), QRegularExpression::CaseInsensitiveOption), "fucking" },
+        { QRegularExpression(QStringLiteral("\\blivin'"), QRegularExpression::CaseInsensitiveOption), "living" },
+        { QRegularExpression(QStringLiteral("\\bdoin'"), QRegularExpression::CaseInsensitiveOption), "doing" },
+        { QRegularExpression(QStringLiteral("\\bgoin'"), QRegularExpression::CaseInsensitiveOption), "going" },
+        { QRegularExpression(QStringLiteral("\\bcomin'"), QRegularExpression::CaseInsensitiveOption), "coming" }
+    };
+
+    for (const auto &rule : rules) {
+        s.replace(rule.re, QString::fromLatin1(rule.rep));
+    }
+    return s;
+}
+
+// Аккуратная постобработка переведённой строки: первая буква заглавная, убираем лишние пробелы перед знаками препинания
+QString postprocessTranslatedLine(QString s)
+{
+    s = s.trimmed();
+    if (s.isEmpty()) {
+        return s;
+    }
+    s.replace(QRegularExpression(QStringLiteral("\\s+([,.;!?])")), QStringLiteral("\\1"));
+    if (s.at(0).isLetter() && s.at(0).isLower()) {
+        s[0] = s.at(0).toUpper();
+    }
+    return s;
+}
+
+bool isSectionHeaderLine(const QString &trimmed)
+{
+    static const QRegularExpression re(QStringLiteral("^\\[.*\\]$"));
+    return re.match(trimmed).hasMatch();
+}
+}
+
 void LyricsManager::toggleTranslation()
 {
     if (m_parsedLines.isEmpty()) return;
@@ -3701,42 +3768,97 @@ void LyricsManager::toggleTranslation()
         return;
     }
 
-    QStringList textsToTranslate;
-    for (const auto &line : m_parsedLines) {
-        if (line.isInstrumental || isInstrumentalLineText(line.text) || line.text.trimmed().isEmpty()) {
-            textsToTranslate.append(QStringLiteral("---"));
-        } else {
-            textsToTranslate.append(line.text.trimmed());
+    // Собираем уникальные переводимые строки и группируем их в контекстные чанки
+    // (до 30 строк / 1500 символов), чтобы длинные треки не обрезались и строки не съезжали
+    QList<QPair<QList<int>, QString>> chunks;
+    QList<int> curIndices;
+    QStringList curTexts;
+    int curChars = 0;
+
+    for (int i = 0; i < m_parsedLines.size(); ++i) {
+        const auto &line = m_parsedLines[i];
+        const QString trimmed = line.text.trimmed();
+        if (line.isInstrumental || isInstrumentalLineText(line.text) || trimmed.isEmpty()) {
+            continue;
         }
+        // Заголовки секций вроде [Verse 1] / [Chorus] оставляем в оригинале без искажений
+        if (isSectionHeaderLine(trimmed)) {
+            m_parsedLines[i].translation = trimmed;
+            continue;
+        }
+
+        const QString prepared = preprocessLineForTranslation(trimmed);
+        if (!curIndices.isEmpty() && (curIndices.size() >= 30 || curChars + prepared.length() > 1500)) {
+            chunks.append(qMakePair(curIndices, curTexts.join(QLatin1Char('\n'))));
+            curIndices.clear();
+            curTexts.clear();
+            curChars = 0;
+        }
+        curIndices.append(i);
+        curTexts.append(prepared);
+        curChars += prepared.length() + 1;
     }
 
-    const QString fullQuery = textsToTranslate.join(QLatin1Char('\n'));
-    sendTranslationRequest(fullQuery, false, m_currentGeneration, m_currentFilePath);
+    if (!curIndices.isEmpty()) {
+        chunks.append(qMakePair(curIndices, curTexts.join(QLatin1Char('\n'))));
+    }
+
+    if (chunks.isEmpty()) {
+        m_isTranslated = true;
+        emit translationChanged();
+        rebuildLinesVariant();
+        emit lyricsChanged();
+        emit currentLineIndexChanged();
+        return;
+    }
+
+    sendTranslationChunk(chunks, 0, false, m_currentGeneration, m_currentFilePath);
 }
 
-void LyricsManager::sendTranslationRequest(const QString &fullQuery, bool bypassProxy, quint64 gen, const QString &curPath)
+void LyricsManager::sendTranslationChunk(const QList<QPair<QList<int>, QString>> &chunks, int chunkIndex, bool bypassProxy, quint64 gen, const QString &curPath)
 {
+    if (chunkIndex >= chunks.size()) {
+        m_isTranslated = true;
+        emit translationChanged();
+        rebuildLinesVariant();
+        emit lyricsChanged();
+        emit currentLineIndexChanged();
+        return;
+    }
+
+    const QList<int> &lineIndices = chunks[chunkIndex].first;
+    const QString &queryText = chunks[chunkIndex].second;
+
     QUrl url(QStringLiteral("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t"));
     QUrlQuery postData;
-    postData.addQueryItem(QStringLiteral("q"), fullQuery);
+    postData.addQueryItem(QStringLiteral("q"), queryText);
 
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"));
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
-    req.setTransferTimeout(10000);
+    req.setTransferTimeout(12000);
 
+    // Для обхода проблемного прокси используем отдельный временный менеджер,
+    // чтобы не сбрасывать настройки прокси у основного m_networkManager
+    QNetworkAccessManager *mgr = m_networkManager;
+    QNetworkAccessManager *tempDirectMgr = nullptr;
     if (bypassProxy) {
-        m_networkManager->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        tempDirectMgr = new QNetworkAccessManager(this);
+        tempDirectMgr->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        mgr = tempDirectMgr;
     }
 
     QPointer<LyricsManager> self(this);
-    QNetworkReply *reply = m_networkManager->post(req, postData.toString(QUrl::FullyEncoded).toUtf8());
-    connect(reply, &QNetworkReply::finished, this, [self, reply, gen, curPath, fullQuery, bypassProxy]() {
+    QNetworkReply *reply = mgr->post(req, postData.toString(QUrl::FullyEncoded).toUtf8());
+    connect(reply, &QNetworkReply::finished, this, [self, reply, tempDirectMgr, chunks, chunkIndex, lineIndices, bypassProxy, gen, curPath]() {
         const auto err = reply->error();
         const QString errStr = reply->errorString();
         const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray data = reply->readAll();
         reply->deleteLater();
+        if (tempDirectMgr) {
+            tempDirectMgr->deleteLater();
+        }
 
         if (!self || self->m_currentGeneration != gen || self->m_currentFilePath != curPath) return;
 
@@ -3746,33 +3868,62 @@ void LyricsManager::sendTranslationRequest(const QString &fullQuery, bool bypass
                 const QJsonArray topArr = doc.array();
                 if (!topArr.isEmpty() && topArr[0].isArray()) {
                     const QJsonArray transItems = topArr[0].toArray();
-                    QString translatedFull;
-                    for (const auto &item : transItems) {
-                        if (item.isArray() && !item.toArray().isEmpty()) {
-                            translatedFull += item.toArray()[0].toString();
-                        }
-                    }
 
-                    const QStringList translatedLines = translatedFull.split(QLatin1Char('\n'));
-                    for (int i = 0; i < self->m_parsedLines.size(); ++i) {
-                        if (i < translatedLines.size()) {
-                            const QString t = translatedLines.at(i).trimmed();
-                            if (t != QStringLiteral("---")) {
-                                self->m_parsedLines[i].translation = t;
+                    // Точное выравнивание по origPart (item[1]): считаем переводы строк в исходном тексте,
+                    // чтобы разбиение одного длинного стиха на несколько предложений не сдвигало следующие строки
+                    QStringList aligned(lineIndices.size());
+                    int cursor = 0;
+
+                    for (const auto &item : transItems) {
+                        if (!item.isArray()) continue;
+                        const QJsonArray pair = item.toArray();
+                        if (pair.isEmpty()) continue;
+
+                        QString transPart = pair[0].toString();
+                        const QString origPart = (pair.size() > 1) ? pair[1].toString() : QString();
+                        const int origNl = origPart.count(QLatin1Char('\n'));
+
+                        if (origNl == 0) {
+                            if (cursor < aligned.size()) {
+                                transPart.replace(QLatin1Char('\n'), QLatin1Char(' '));
+                                aligned[cursor] += transPart;
+                            }
+                        } else if (origNl == 1 && origPart.endsWith(QLatin1Char('\n'))) {
+                            if (cursor < aligned.size()) {
+                                transPart.replace(QLatin1Char('\n'), QLatin1Char(' '));
+                                aligned[cursor] += transPart;
+                            }
+                            ++cursor;
+                        } else {
+                            const QStringList splitTrans = transPart.split(QLatin1Char('\n'));
+                            for (int k = 0; k <= origNl; ++k) {
+                                if (k < splitTrans.size() && cursor < aligned.size()) {
+                                    aligned[cursor] += splitTrans[k];
+                                }
+                                if (k < origNl) {
+                                    ++cursor;
+                                }
                             }
                         }
                     }
-                    self->m_isTranslated = true;
-                    emit self->translationChanged();
-                    self->rebuildLinesVariant();
-                    emit self->lyricsChanged();
-                    emit self->currentLineIndexChanged();
+
+                    for (int idx = 0; idx < lineIndices.size(); ++idx) {
+                        const int lineIdx = lineIndices[idx];
+                        if (lineIdx >= 0 && lineIdx < self->m_parsedLines.size()) {
+                            const QString cleaned = postprocessTranslatedLine(aligned[idx]);
+                            if (!cleaned.isEmpty()) {
+                                self->m_parsedLines[lineIdx].translation = cleaned;
+                            }
+                        }
+                    }
+
+                    self->sendTranslationChunk(chunks, chunkIndex + 1, bypassProxy, gen, curPath);
                     return;
                 }
             }
         }
 
-        // Если запрос упал на этапе активного прокси, автоматически повторяем напрямую без прокси
+        // Если запрос упал на этапе активного прокси, повторяем напрямую без прокси
         const bool hadActiveProxy = QNetworkProxy::applicationProxy().type() != QNetworkProxy::NoProxy
                                  && QNetworkProxy::applicationProxy().type() != QNetworkProxy::DefaultProxy;
         if (!bypassProxy && err != QNetworkReply::NoError && (hadActiveProxy
@@ -3781,7 +3932,7 @@ void LyricsManager::sendTranslationRequest(const QString &fullQuery, bool bypass
             || err == QNetworkReply::ProxyTimeoutError
             || err == QNetworkReply::ProxyAuthenticationRequiredError)) {
             qWarning() << "[LyricsTranslate] Прокси-ошибка, повторяю напрямую:" << errStr;
-            self->sendTranslationRequest(fullQuery, true, gen, curPath);
+            self->sendTranslationChunk(chunks, chunkIndex, true, gen, curPath);
             return;
         }
 

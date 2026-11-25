@@ -309,7 +309,7 @@ private:
                      int candidateId = -1);
     void abortCurrentReply();
     void handleSyncedLyricsNotFound();
-    void sendTranslationRequest(const QString &fullQuery, bool bypassProxy, quint64 gen, const QString &curPath);
+    void sendTranslationChunk(const QList<QPair<QList<int>, QString>> &chunks, int chunkIndex, bool bypassProxy, quint64 gen, const QString &curPath);
 
 private:
     QNetworkAccessManager *m_networkManager = nullptr;

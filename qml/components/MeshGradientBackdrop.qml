@@ -48,16 +48,6 @@ Item {
     property real breathe: 1.0
     property bool isPlayingNow: !!(root.player && root.player.isPlaying)
 
-    // Лёгкая реакция на бит из C++ (0.0 .. 1.0, ~0 байт доп. памяти)
-    readonly property real rawBeat: (root.isPlayingNow && !root.isFrozen && root.player && root.player.beatLevel !== undefined)
-                                    ? Math.max(0.0, Math.min(1.0, root.player.beatLevel))
-                                    : 0.0
-    property real smoothBeat: rawBeat
-    Behavior on smoothBeat {
-        enabled: Theme.animationsEnabled && !root.isFrozen
-        NumberAnimation { duration: 85; easing.type: Easing.OutQuad }
-    }
-
     SequentialAnimation {
         id: breatheAnimation
         running: !root.isFrozen && Theme.animationsEnabled && root.isPlayingNow
@@ -166,88 +156,66 @@ Item {
     }
 
     // ================== СЛОЙ 2: ОРГАНИЧЕСКИЙ «ЖИДКИЙ» ПОТОК ИЗ ОБЛОЖКИ ==================
-    // Два встречно-дрейфующих квадратных слоя самой обложки в пропорциональном низкоразмерном буфере:
-    // сохраняет правильные пропорции при любом размере окна и пульсирует в такт биту
+    // Два встречно-дрейфующих слоя самой обложки в одном низкоразмерном размытом буфере (256x256):
+    // даёт плавное перетекание цветов в стиле Apple Music без геометрических кругов
     Item {
         id: liquidCoverCanvas
         anchors.fill: parent
         visible: !!(root.player && root.player.hasCover) && !root.isFrozen
-        opacity: (0.86 + 0.12 * root.smoothBeat) * root.intensity
+        opacity: 0.88 * root.intensity
         clip: true
         layer.enabled: visible
-        layer.textureSize: Qt.size(
-            256,
-            Math.max(128, Math.round(256 * Math.max(1, height) / Math.max(1, width)))
-        )
+        layer.textureSize: Qt.size(256, 256)
         layer.effect: MultiEffect {
             blurEnabled: true
             blurMax: 48
             blurMultiplier: 1.4
             blur: 1.0
-            saturation: 0.44 + 0.24 * root.smoothBeat
-            brightness: -0.06 + 0.10 * root.smoothBeat
+            saturation: 0.44
+            brightness: -0.06
         }
 
-        // Квадратный базовый размер, чтобы при вращении и широком окне обложка не вытягивалась
-        readonly property real coverDim: Math.max(width, height)
-
-        // Основной слой обложки (медленный дрейф + пульс в бит)
+        // Основной слой обложки (медленный дрейф + мягкое дыхание)
         Image {
             id: coverLayerA
-            width: liquidCoverCanvas.coverDim
-            height: liquidCoverCanvas.coverDim
-            anchors.centerIn: parent
+            anchors.fill: parent
             source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
             sourceSize: Qt.size(160, 160)
             fillMode: Image.PreserveAspectCrop
             smooth: true
             mipmap: false
-            scale: 1.24 + 0.08 * (root.breathe - 1.0) + 0.12 * root.smoothBeat
-            anchors.horizontalCenterOffset: root.active ? 42 * Math.sin(root.phase * 0.35) : 0
-            anchors.verticalCenterOffset: root.active ? 34 * Math.cos(root.phase * 0.28) : 0
-            rotation: root.active ? (10.0 * Math.sin(root.phase * 0.22) + 2.5 * root.smoothBeat) : 0
+            scale: 1.48 + 0.08 * (root.breathe - 1.0)
+            x: root.active ? 42 * Math.sin(root.phase * 0.35) : 0
+            y: root.active ? 34 * Math.cos(root.phase * 0.28) : 0
+            rotation: root.active ? 10.0 * Math.sin(root.phase * 0.22) : 0
         }
 
         // Второй слой той же обложки (перевёрнут и смещён в противофазе для объёмного перетекания)
         Image {
             id: coverLayerB
-            width: liquidCoverCanvas.coverDim
-            height: liquidCoverCanvas.coverDim
-            anchors.centerIn: parent
+            anchors.fill: parent
             source: coverLayerA.source
             sourceSize: Qt.size(160, 160)
             fillMode: Image.PreserveAspectCrop
             smooth: true
             mipmap: false
-            opacity: 0.56 + 0.14 * root.smoothBeat
-            scale: 1.38 + 0.10 * (root.breathe - 1.0) + 0.16 * root.smoothBeat
-            anchors.horizontalCenterOffset: root.active ? -48 * Math.cos(root.phase * 0.30) : 0
-            anchors.verticalCenterOffset: root.active ? -38 * Math.sin(root.phase * 0.25) : 0
-            rotation: 180 + (root.active ? (-14.0 * Math.cos(root.phase * 0.18) - 3.5 * root.smoothBeat) : 0)
+            opacity: 0.58
+            scale: 1.74 + 0.10 * (root.breathe - 1.0)
+            x: root.active ? -48 * Math.cos(root.phase * 0.30) : 0
+            y: root.active ? -38 * Math.sin(root.phase * 0.25) : 0
+            rotation: 180 + (root.active ? -14.0 * Math.cos(root.phase * 0.18) : 0)
         }
     }
 
-    // ================== СЛОЙ 3: ДИНАМИЧЕСКИЙ МЯГКИЙ БЛИК И ИМПУЛЬС БИТА ==================
-    // Обычный 2D-градиент без отдельного FBO (0 байт дополнительной видеопамяти)
+    // ================== СЛОЙ 3: ДИНАМИЧЕСКИЙ МЯГКИЙ БЛИК ==================
     Rectangle {
         anchors.fill: parent
-        opacity: (0.10 + 0.18 * root.smoothBeat) * root.intensity
+        opacity: 0.12 * root.intensity
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Theme.alpha(root.color0, 0.36) }
+            GradientStop { position: 0.0; color: Theme.alpha(root.color0, 0.30) }
             GradientStop { position: 0.5; color: "transparent" }
-            GradientStop { position: 1.0; color: Theme.alpha(root.color1, 0.32) }
-        }
-    }
-
-    // Мягкий ритм-импульс снизу в основном цвете обложки (0 байт дополнительной видеопамяти)
-    Rectangle {
-        anchors.fill: parent
-        opacity: root.isPlayingNow ? (0.04 + 0.20 * root.smoothBeat) * root.intensity : 0.0
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 0.58; color: Theme.alpha(root.color0, 0.08) }
-            GradientStop { position: 1.0; color: Theme.alpha(root.color0, 0.34) }
+            GradientStop { position: 1.0; color: Theme.alpha(root.color1, 0.26) }
         }
     }
 
