@@ -3741,6 +3741,25 @@ ApplicationWindow {
             }
         }
     }
+
+    // Мягкое рассеянное свечение палитры обложки в нижней зоне дока для эффекта преломления стекла GlassPanel
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: -40
+        width: Math.min(parent.width * 0.85, 860)
+        height: 220
+        radius: height / 2
+        visible: player.hasTrack && !root.isMiniPlayer
+        color: Theme.alpha(Theme.primary, 0.28)
+        z: 10
+        layer.enabled: Theme.ambientMotion
+        layer.effect: MultiEffect {
+            blurEnabled: true
+            blurMax: 80
+            blur: 1.0
+        }
+    }
 }
 
     // ================== ПЛАВАЮЩИЙ МИНИ-ПЛЕЕР LIQUID GLASS (APPLE STYLE) ==================
@@ -3760,8 +3779,8 @@ ApplicationWindow {
         blurMax: 48
         blurAmount: 1.0
         saturationBoost: 0.60
-        brightnessBoost: 0.10
-        tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+        brightnessBoost: 0.04
+        tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
         edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
         highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
@@ -4044,8 +4063,8 @@ ApplicationWindow {
             blurMax: 48
             blurAmount: 1.0
             saturationBoost: 0.60
-            brightnessBoost: 0.10
-            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+            brightnessBoost: 0.04
+            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
             edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
             highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
@@ -4205,8 +4224,8 @@ ApplicationWindow {
             blurMax: 48
             blurAmount: 1.0
             saturationBoost: 0.60
-            brightnessBoost: 0.10
-            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+            brightnessBoost: 0.04
+            tint: player.hasTrack ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
             edgeColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
             highlightColor: player.hasTrack ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 

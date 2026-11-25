@@ -1775,8 +1775,8 @@ Item {
                 blurMax: 48
                 blurAmount: 1.0
                 saturationBoost: 0.60
-                brightnessBoost: 0.10
-                tint: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+                brightnessBoost: 0.04
+                tint: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.14) : Qt.rgba(1, 1, 1, 0.10)
                 edgeColor: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
                 highlightColor: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
