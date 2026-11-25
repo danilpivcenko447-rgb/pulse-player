@@ -416,7 +416,11 @@ ApplicationWindow {
 
         if (artistsPage) {
             if (st.page === "artist_detail" && params.artistId !== undefined && params.artistId !== -1 && params.artistId !== 0) {
-                artistsPage.openArtistById(params.artistId, params.artistData, params.artistTab);
+                if (artistsPage.selectedArtistId === params.artistId) {
+                    artistsPage.artistDetailTab = params.artistTab || ((params.artistData && params.artistData.isOnlineOnly) || params.artistId < -1 ? "discography" : "albums");
+                } else {
+                    artistsPage.openArtistById(params.artistId, params.artistData, params.artistTab);
+                }
             } else if (artistsPage.selectedArtistId !== -1) {
                 artistsPage.resetSelectionDirect();
             }
@@ -430,12 +434,12 @@ ApplicationWindow {
             }
         }
 
-        if (st.page === "settings" && params.settingsCategory !== undefined && typeof settingsPage !== "undefined" && settingsPage) {
-            settingsPage.currentCategory = params.settingsCategory;
+        if (st.page === "settings" && typeof settingsPage !== "undefined" && settingsPage) {
+            settingsPage.currentCategory = (params.settingsCategory !== undefined) ? params.settingsCategory : 0;
         }
 
-        if (st.page === "spotify" && params.spotifyTab !== undefined && typeof spotifyPage !== "undefined" && spotifyPage) {
-            spotifyPage.activeTab = params.spotifyTab;
+        if (st.page === "spotify" && typeof spotifyPage !== "undefined" && spotifyPage) {
+            spotifyPage.activeTab = (params.spotifyTab !== undefined) ? params.spotifyTab : 0;
         }
 
         if (st.scrollY !== undefined && st.scrollY > 0) {
@@ -3213,8 +3217,13 @@ ApplicationWindow {
                             }
                         }
                         onArtistTabChangedByUser: (tab) => {
-                            if (!navigationHistory.isRestoring && navigationHistory.current && navigationHistory.current.page === "artist_detail") {
-                                navigationHistory.updateCurrentParam("artistTab", tab);
+                            if (!navigationHistory.isRestoring && root.currentSection === 2 && artistsPage.selectedArtistId !== -1) {
+                                navigationHistory.navigate("artist_detail", {
+                                    section: 2,
+                                    artistId: artistsPage.selectedArtistId,
+                                    artistData: artistsPage.selectedArtistData,
+                                    artistTab: tab
+                                }, root.getCurrentScrollY());
                             }
                         }
                         onShowToastRequested: (msg) => root.showToast(msg)
@@ -3304,8 +3313,11 @@ ApplicationWindow {
                         clearStatsConfirmDialog: clearStatsConfirmDialog
                         onShowToastRequested: (msg) => root.showToast(msg)
                         onCategoryChangedByUser: (cat) => {
-                            if (!navigationHistory.isRestoring && navigationHistory.current && navigationHistory.current.page === "settings") {
-                                navigationHistory.updateCurrentParam("settingsCategory", cat);
+                            if (!navigationHistory.isRestoring && root.currentSection === 6) {
+                                navigationHistory.navigate("settings", {
+                                    section: 6,
+                                    settingsCategory: cat
+                                }, root.getCurrentScrollY());
                             }
                         }
                         onOpenSpotifyRequested: root.goToSection(11)
@@ -3326,8 +3338,11 @@ ApplicationWindow {
                         playlistManager: playlistManager
                         onShowToastRequested: (msg) => root.showToast(msg)
                         onTabChangedByUser: (tab) => {
-                            if (!navigationHistory.isRestoring && navigationHistory.current && navigationHistory.current.page === "spotify") {
-                                navigationHistory.updateCurrentParam("spotifyTab", tab);
+                            if (!navigationHistory.isRestoring && root.currentSection === 11) {
+                                navigationHistory.navigate("spotify", {
+                                    section: 11,
+                                    spotifyTab: tab
+                                }, root.getCurrentScrollY());
                             }
                         }
                         onOpenNowPlayingRequested: {
