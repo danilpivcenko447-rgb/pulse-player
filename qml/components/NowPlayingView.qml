@@ -1776,15 +1776,9 @@ Item {
                 blurAmount: 1.0
                 saturationBoost: 0.60
                 brightnessBoost: 0.10
-                tint: (root.player && root.player.hasTrack)
-                      ? Qt.tint(Qt.rgba(1, 1, 1, 0.10), Theme.alpha(Theme.primary, 0.42))
-                      : Qt.rgba(1, 1, 1, 0.10)
-                edgeColor: (root.player && root.player.hasTrack)
-                           ? Qt.tint(Qt.rgba(1, 1, 1, 0.24), Theme.alpha(Theme.primary, 0.48))
-                           : Qt.rgba(1, 1, 1, 0.22)
-                highlightColor: (root.player && root.player.hasTrack)
-                                ? Qt.tint(Qt.rgba(1, 1, 1, 0.26), Theme.alpha(Theme.primary, 0.42))
-                                : Qt.rgba(1, 1, 1, 0.25)
+                tint: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+                edgeColor: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.36) : Qt.rgba(1, 1, 1, 0.22)
+                highlightColor: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.30) : Qt.rgba(1, 1, 1, 0.25)
 
                 readonly property int activeDockIndex: {
                     if (root.queueOpen) return 2;
@@ -1800,12 +1794,8 @@ Item {
                     y: 7
                     height: 42
                     radius: height / 2
-                    color: (root.player && root.player.hasTrack)
-                           ? Qt.tint(Qt.rgba(1, 1, 1, 0.18), Theme.alpha(Theme.primary, 0.45))
-                           : Qt.rgba(1, 1, 1, 0.18)
-                    border.color: (root.player && root.player.hasTrack)
-                                  ? Qt.tint(Qt.rgba(1, 1, 1, 0.32), Theme.alpha(Theme.primary, 0.55))
-                                  : Qt.rgba(1, 1, 1, 0.32)
+                    color: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.26) : Qt.rgba(1, 1, 1, 0.18)
+                    border.color: (root.player && root.player.hasTrack) ? Theme.alpha(Theme.primary, 0.52) : Qt.rgba(1, 1, 1, 0.32)
                     border.width: 1
                     width: {
                         var availW = pillDockSurface.width - 32;
