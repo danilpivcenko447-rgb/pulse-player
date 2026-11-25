@@ -368,7 +368,7 @@ Item {
                 spacing: 8
 
                 Icon {
-                    name: lyricsManager.saveNotificationIsError ? "error" : "check"
+                    name: lyricsManager.saveNotificationIsError ? "info" : "check"
                     size: 16
                     color: lyricsManager.saveNotificationIsError ? "#FF6B6B" : Theme.primary
                 }

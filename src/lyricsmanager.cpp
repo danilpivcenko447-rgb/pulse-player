@@ -1,4 +1,5 @@
 #include "lyricsmanager.h"
+#include "audioplayer.h"
 
 #include <QFileInfo>
 #include <QDir>
@@ -17,6 +18,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QNetworkReply>
+#include <QNetworkProxy>
 #include <QRandomGenerator>
 #include <QDebug>
 
@@ -42,6 +44,21 @@ LyricsManager::LyricsManager(QObject *parent)
 {
     m_debounceTimer->setSingleShot(true);
     m_retryTimer->setSingleShot(true);
+
+    // Если глобальный прокси Spotify включён с недоступным портом, не ломаем поиск и перевод текстов
+    connect(m_networkManager, &QNetworkAccessManager::finished, this, [this](QNetworkReply *reply) {
+        if (!reply) return;
+        const auto err = reply->error();
+        if (err == QNetworkReply::ProxyConnectionRefusedError
+            || err == QNetworkReply::ProxyNotFoundError
+            || err == QNetworkReply::ProxyTimeoutError
+            || err == QNetworkReply::ProxyAuthenticationRequiredError) {
+            if (m_networkManager->proxy().type() != QNetworkProxy::NoProxy) {
+                qWarning() << "[LyricsManager] Прокси недоступен, переключаю поиск/перевод на прямое соединение:" << reply->errorString();
+                m_networkManager->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+            }
+        }
+    });
 
     // Загружаем настройку разрешения онлайн-поиска (по умолчанию включена)
     QSettings settings;
@@ -3375,72 +3392,84 @@ bool LyricsManager::saveLyricsToTrackTags()
     }
 
     const QString ext = audioInfo.suffix().toLower();
-    bool saved = false;
-    QString tagFormatName;
-
-#ifdef Q_OS_WIN
-    const wchar_t *fileName = reinterpret_cast<const wchar_t*>(audioInfo.absoluteFilePath().utf16());
-#else
-    const char *fileName = audioInfo.absoluteFilePath().toUtf8().constData();
-#endif
-
-    const TagLib::String tagContent(content.toUtf8().constData(), TagLib::String::UTF8);
-
-    // 1. MP3: ID3v2 USLT (Unsynchronized lyrics frame)
-    if (ext == QStringLiteral("mp3")) {
-        TagLib::MPEG::File mpegFile(fileName);
-        if (mpegFile.isValid()) {
-            TagLib::ID3v2::Tag *tag = mpegFile.ID3v2Tag(true);
-            if (tag) {
-                tag->removeFrames("USLT");
-                auto *frame = new TagLib::ID3v2::UnsynchronizedLyricsFrame(TagLib::String::UTF8);
-                frame->setDescription("Lyrics");
-                frame->setLanguage("eng");
-                frame->setText(tagContent);
-                tag->addFrame(frame);
-                saved = mpegFile.save();
-                tagFormatName = QStringLiteral("ID3v2 (USLT)");
-            }
-        }
-    }
-    // 2. FLAC: Xiph Comment LYRICS и UNSYNCEDLYRICS
-    else if (ext == QStringLiteral("flac")) {
-        TagLib::FLAC::File flacFile(fileName);
-        if (flacFile.isValid()) {
-            TagLib::Ogg::XiphComment *comment = flacFile.xiphComment(true);
-            if (comment) {
-                comment->addField("LYRICS", tagContent, true);
-                comment->addField("UNSYNCEDLYRICS", tagContent, true);
-                saved = flacFile.save();
-                tagFormatName = QStringLiteral("FLAC (LYRICS)");
-            }
-        }
-    }
-    // 3. OGG Vorbis: Xiph Comment LYRICS
-    else if (ext == QStringLiteral("ogg")) {
-        TagLib::Ogg::Vorbis::File oggFile(fileName);
-        if (oggFile.isValid() && oggFile.tag()) {
-            TagLib::Ogg::XiphComment *comment = oggFile.tag();
-            comment->addField("LYRICS", tagContent, true);
-            saved = oggFile.save();
-            tagFormatName = QStringLiteral("Vorbis (LYRICS)");
-        }
-    }
-    // 4. M4A / MP4: атом \xa9lyr
-    else if (ext == QStringLiteral("m4a") || ext == QStringLiteral("mp4")) {
-        TagLib::MP4::File mp4File(fileName);
-        if (mp4File.isValid() && mp4File.tag()) {
-            TagLib::StringList list;
-            list.append(tagContent);
-            mp4File.tag()->setItem("\xa9lyr", TagLib::MP4::Item(list));
-            saved = mp4File.save();
-            tagFormatName = QStringLiteral("MP4 (©lyr)");
-        }
-    }
-    else {
+    if (ext != QStringLiteral("mp3") && ext != QStringLiteral("flac")
+        && ext != QStringLiteral("ogg") && ext != QStringLiteral("m4a") && ext != QStringLiteral("mp4")) {
         showNotification(QStringLiteral("Формат .%1 не поддерживает вшивание текста в теги").arg(ext), true);
         return false;
     }
+
+    QString tagFormatName;
+
+    auto writeLyricsTask = [&]() -> bool {
+        // Храним std::wstring/QByteArray в стеке до завершения работы TagLib (избегаем висячего указателя на временный QString)
+#ifdef Q_OS_WIN
+        const std::wstring widePath = QDir::toNativeSeparators(audioInfo.absoluteFilePath()).toStdWString();
+        const TagLib::FileName fileName(widePath.c_str());
+#else
+        const QByteArray utf8Path = audioInfo.absoluteFilePath().toUtf8();
+        const TagLib::FileName fileName(utf8Path.constData());
+#endif
+
+        const TagLib::String tagContent(content.toUtf8().constData(), TagLib::String::UTF8);
+
+        // 1. MP3: ID3v2 USLT (Unsynchronized lyrics frame)
+        if (ext == QStringLiteral("mp3")) {
+            TagLib::MPEG::File mpegFile(fileName);
+            if (mpegFile.isValid()) {
+                TagLib::ID3v2::Tag *tag = mpegFile.ID3v2Tag(true);
+                if (tag) {
+                    tag->removeFrames("USLT");
+                    auto *frame = new TagLib::ID3v2::UnsynchronizedLyricsFrame(TagLib::String::UTF8);
+                    frame->setDescription("Lyrics");
+                    frame->setLanguage("eng");
+                    frame->setText(tagContent);
+                    tag->addFrame(frame);
+                    tagFormatName = QStringLiteral("ID3v2 (USLT)");
+                    return mpegFile.save();
+                }
+            }
+        }
+        // 2. FLAC: Xiph Comment LYRICS и UNSYNCEDLYRICS
+        else if (ext == QStringLiteral("flac")) {
+            TagLib::FLAC::File flacFile(fileName);
+            if (flacFile.isValid()) {
+                TagLib::Ogg::XiphComment *comment = flacFile.xiphComment(true);
+                if (comment) {
+                    comment->addField("LYRICS", tagContent, true);
+                    comment->addField("UNSYNCEDLYRICS", tagContent, true);
+                    tagFormatName = QStringLiteral("FLAC (LYRICS)");
+                    return flacFile.save();
+                }
+            }
+        }
+        // 3. OGG Vorbis: Xiph Comment LYRICS
+        else if (ext == QStringLiteral("ogg")) {
+            TagLib::Ogg::Vorbis::File oggFile(fileName);
+            if (oggFile.isValid() && oggFile.tag()) {
+                TagLib::Ogg::XiphComment *comment = oggFile.tag();
+                comment->addField("LYRICS", tagContent, true);
+                tagFormatName = QStringLiteral("Vorbis (LYRICS)");
+                return oggFile.save();
+            }
+        }
+        // 4. M4A / MP4: атом \xa9lyr
+        else if (ext == QStringLiteral("m4a") || ext == QStringLiteral("mp4")) {
+            TagLib::MP4::File mp4File(fileName);
+            if (mp4File.isValid() && mp4File.tag()) {
+                TagLib::StringList list;
+                list.append(tagContent);
+                mp4File.tag()->setItem("\xa9lyr", TagLib::MP4::Item(list));
+                tagFormatName = QStringLiteral("MP4 (©lyr)");
+                return mp4File.save();
+            }
+        }
+        return false;
+    };
+
+    AudioPlayer *activePlayer = AudioPlayer::activeInstance();
+    const bool saved = activePlayer
+        ? activePlayer->runWithFileUnlocked(m_currentFilePath, writeLyricsTask)
+        : writeLyricsTask();
 
     if (saved) {
         showNotification(QStringLiteral("Текст успешно вшит в теги трека (%1)").arg(tagFormatName), false);
@@ -3631,6 +3660,11 @@ void LyricsManager::toggleTranslation()
     }
 
     const QString fullQuery = textsToTranslate.join(QLatin1Char('\n'));
+    sendTranslationRequest(fullQuery, false, m_currentGeneration, m_currentFilePath);
+}
+
+void LyricsManager::sendTranslationRequest(const QString &fullQuery, bool bypassProxy, quint64 gen, const QString &curPath)
+{
     QUrl url(QStringLiteral("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t"));
     QUrlQuery postData;
     postData.addQueryItem(QStringLiteral("q"), fullQuery);
@@ -3640,17 +3674,22 @@ void LyricsManager::toggleTranslation()
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded"));
     req.setTransferTimeout(10000);
 
-    QPointer<LyricsManager> self(this);
-    quint64 gen = m_currentGeneration;
-    QString curPath = m_currentFilePath;
+    if (bypassProxy) {
+        m_networkManager->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    }
 
+    QPointer<LyricsManager> self(this);
     QNetworkReply *reply = m_networkManager->post(req, postData.toString(QUrl::FullyEncoded).toUtf8());
-    connect(reply, &QNetworkReply::finished, this, [self, reply, gen, curPath]() {
+    connect(reply, &QNetworkReply::finished, this, [self, reply, gen, curPath, fullQuery, bypassProxy]() {
+        const auto err = reply->error();
+        const QString errStr = reply->errorString();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QByteArray data = reply->readAll();
         reply->deleteLater();
+
         if (!self || self->m_currentGeneration != gen || self->m_currentFilePath != curPath) return;
 
-        if (reply->error() == QNetworkReply::NoError) {
-            const QByteArray data = reply->readAll();
+        if (err == QNetworkReply::NoError) {
             QJsonDocument doc = QJsonDocument::fromJson(data);
             if (doc.isArray()) {
                 const QJsonArray topArr = doc.array();
@@ -3681,6 +3720,22 @@ void LyricsManager::toggleTranslation()
                 }
             }
         }
-        self->showNotification(QStringLiteral("Не удалось перевести текст песни"), true);
+
+        // Если запрос упал на этапе активного прокси, автоматически повторяем напрямую без прокси
+        const bool hadActiveProxy = QNetworkProxy::applicationProxy().type() != QNetworkProxy::NoProxy
+                                 && QNetworkProxy::applicationProxy().type() != QNetworkProxy::DefaultProxy;
+        if (!bypassProxy && err != QNetworkReply::NoError && (hadActiveProxy
+            || err == QNetworkReply::ProxyConnectionRefusedError
+            || err == QNetworkReply::ProxyNotFoundError
+            || err == QNetworkReply::ProxyTimeoutError
+            || err == QNetworkReply::ProxyAuthenticationRequiredError)) {
+            qWarning() << "[LyricsTranslate] Прокси-ошибка, повторяю напрямую:" << errStr;
+            self->sendTranslationRequest(fullQuery, true, gen, curPath);
+            return;
+        }
+
+        qWarning() << "[LyricsTranslate] Ошибка перевода:" << err << "HTTP" << httpStatus << errStr;
+        self->showNotification(QStringLiteral("Не удалось перевести текст песни (%1)").arg(
+            httpStatus > 0 ? QStringLiteral("HTTP %1").arg(httpStatus) : errStr), true);
     });
 }

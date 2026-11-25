@@ -1086,6 +1086,8 @@ ApplicationWindow {
         navigationHistory.init("home", { section: 9 });
         if (folderModel.count > 0) {
             scanner.rescanAll();
+        } else if (scanner.shouldPromptForMusicFolder()) {
+            Qt.callLater(() => firstLaunchFolderDialog.open());
         }
         artistImageManager.fetchPhotosForAllArtists();
         if (player.hasCover && player.coverArtUrl !== "") {
@@ -1119,7 +1121,113 @@ ApplicationWindow {
         id: folderDialog
         title: qsTr("Выберите папку с музыкой для добавления в библиотеку")
         onAccepted: {
+            scanner.markMusicFolderPromptHandled();
             scanner.addFolder(selectedFolder);
+        }
+    }
+
+    // Стартовый диалог выбора папки с музыкой при самом первом запуске (когда библиотека ещё пустая)
+    Dialog {
+        id: firstLaunchFolderDialog
+        anchors.centerIn: parent
+        modal: true
+        width: 440
+        padding: 24
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        onRejected: scanner.markMusicFolderPromptHandled()
+
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(0, 0, 0, 0.62)
+            Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+        }
+
+        background: GlassSurface {
+            radius: Theme.radiusLarge
+            elevationShadow: true
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 16
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Rectangle {
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
+                    radius: Theme.radiusMedium
+                    color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)
+
+                    Icon {
+                        anchors.centerIn: parent
+                        name: "folder_open"
+                        size: 22
+                        color: Theme.primary
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: qsTr("Добро пожаловать в Pulse")
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: Theme.fontTitle
+                        font.bold: true
+                        color: Theme.textPrimary
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: qsTr("Первый запуск")
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.primary
+                    }
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Выберите папку, в которой хранится ваша музыка, чтобы Pulse просканировал треки, альбомы и обложки.")
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontBody
+                color: Theme.textSecondary
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Item { Layout.fillWidth: true }
+
+                ExpressiveButton {
+                    variant: "tonal"
+                    text: qsTr("Пропустить")
+                    onClicked: {
+                        scanner.markMusicFolderPromptHandled();
+                        firstLaunchFolderDialog.close();
+                    }
+                }
+
+                ExpressiveButton {
+                    variant: "filled"
+                    iconName: "folder_open"
+                    text: qsTr("Выбрать папку")
+                    onClicked: {
+                        scanner.markMusicFolderPromptHandled();
+                        firstLaunchFolderDialog.close();
+                        folderDialog.open();
+                    }
+                }
+            }
         }
     }
 

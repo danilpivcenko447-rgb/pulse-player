@@ -29,6 +29,8 @@ Popup {
             artistInput.text = "";
             titleInput.text = "";
         }
+        artistInput.cursorPosition = 0;
+        titleInput.cursorPosition = 0;
     }
     onAboutToShow: {
         resetSearch();
@@ -67,6 +69,7 @@ Popup {
     }
     contentItem: ColumnLayout {
         spacing: 0
+        clip: true
         // 1. ЗАГОЛОВОК ДИАЛОГА (LIQUID GLASS HEADER)
         RowLayout {
             Layout.fillWidth: true
@@ -88,8 +91,12 @@ Popup {
             }
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 spacing: 2
                 Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
                     text: qsTr("Источники текстов и караоке")
                     font.family: Theme.fontDisplay
                     font.pixelSize: 17
@@ -97,6 +104,9 @@ Popup {
                     color: Theme.textPrimary
                 }
                 Text {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
                     text: root.lyricsManager ? qsTr("Текущий: %1").arg(root.lyricsManager.sourceName || "LRCLIB") : ""
                     font.family: Theme.fontFamily
                     font.pixelSize: 12
@@ -178,6 +188,7 @@ Popup {
             // Поле «Исполнитель»
             Rectangle {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 60
                 Layout.preferredWidth: 4
                 Layout.preferredHeight: 40
                 radius: Theme.radiusMedium
@@ -197,6 +208,8 @@ Popup {
                     TextInput {
                         id: artistInput
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 0
                         font.family: Theme.fontFamily
                         font.pixelSize: 13
                         color: Theme.textPrimary
@@ -235,6 +248,7 @@ Popup {
             // Поле «Название»
             Rectangle {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 80
                 Layout.preferredWidth: 5
                 Layout.preferredHeight: 40
                 radius: Theme.radiusMedium
@@ -254,6 +268,8 @@ Popup {
                     TextInput {
                         id: titleInput
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 0
                         font.family: Theme.fontFamily
                         font.pixelSize: 13
                         color: Theme.textPrimary
@@ -623,6 +639,7 @@ Popup {
                 }
                 ColumnLayout {
                     anchors.centerIn: parent
+                    width: Math.max(0, parent.width - 32)
                     spacing: 14
                     visible: !resultsList.count
                     BusyIndicator {
@@ -632,6 +649,9 @@ Popup {
                     }
                     Text {
                         Layout.alignment: Qt.AlignHCenter
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
                         text: (root.lyricsManager && root.lyricsManager.isLoading)
                             ? qsTr("Поиск по базам караоке (Apple Music, LRCLIB)...")
                             : qsTr("Варианты трека не найдены в текущем поиске")

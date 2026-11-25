@@ -103,6 +103,10 @@ public:
     explicit AudioPlayer(QObject *parent = nullptr);
     ~AudioPlayer() override;
 
+    // Доступ к активному экземпляру плеера для безопасной разблокировки файла при записи тегов
+    static AudioPlayer *activeInstance();
+    bool runWithFileUnlocked(const QString &localFilePath, const std::function<bool()> &writer);
+
     bool isPlaying() const;
     qint64 position() const;
     qint64 duration() const;

@@ -42,6 +42,15 @@
 #include <tpropertymap.h>
 #include <cmath>
 
+namespace {
+AudioPlayer *s_activeAudioPlayer = nullptr;
+}
+
+AudioPlayer *AudioPlayer::activeInstance()
+{
+    return s_activeAudioPlayer;
+}
+
 AudioPlayer::AudioPlayer(QObject *parent)
     : QObject(parent)
     , m_player(new QMediaPlayer(this))
@@ -49,6 +58,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
     , m_standbyPlayer(new QMediaPlayer(this))
     , m_standbyAudioOutput(new QAudioOutput(this))
 {
+    s_activeAudioPlayer = this;
     // Привязываем аудиовыход к обоим плеерам (активному и фоновому для бесшовного перехода)
     m_player->setAudioOutput(m_audioOutput);
     m_standbyPlayer->setAudioOutput(m_standbyAudioOutput);
@@ -233,6 +243,53 @@ AudioPlayer::~AudioPlayer()
     saveSession();
     stop();
     flushCurrentPlaySession(true);
+    if (s_activeAudioPlayer == this) {
+        s_activeAudioPlayer = nullptr;
+    }
+}
+
+bool AudioPlayer::runWithFileUnlocked(const QString &localFilePath, const std::function<bool()> &writer)
+{
+    if (!writer) {
+        return false;
+    }
+    const QString normTarget = QDir::cleanPath(QDir::fromNativeSeparators(localFilePath));
+    const QString normStandby = QDir::cleanPath(QDir::fromNativeSeparators(m_standbyFilePath));
+
+    // Освобождаем резервный плеер, если он предзагрузил этот же файл
+    if (!normStandby.isEmpty() && normStandby.compare(normTarget, Qt::CaseInsensitive) == 0 && m_standbyPlayer) {
+        m_standbyPlayer->stop();
+        m_standbyPlayer->setSource(QUrl());
+        m_standbyPreloaded = false;
+        m_standbyFilePath.clear();
+    }
+
+    const QString normCurrent = QDir::cleanPath(QDir::fromNativeSeparators(m_currentFilePath));
+    const bool releaseActive = m_hasTrack && !m_isSpotifyTrack && !normCurrent.isEmpty()
+                            && normCurrent.compare(normTarget, Qt::CaseInsensitive) == 0 && m_player;
+
+    bool wasPlaying = false;
+    qint64 savedPos = 0;
+    if (releaseActive) {
+        wasPlaying = isPlaying();
+        savedPos = position();
+        // На Windows QtMultimedia/FFmpeg удерживает дескриптор файла открытым — временно снимаем source перед записью тегов
+        m_player->stop();
+        m_player->setSource(QUrl());
+    }
+
+    const bool ok = writer();
+
+    if (releaseActive) {
+        m_player->setSource(QUrl::fromLocalFile(localFilePath));
+        m_player->setPlaybackRate(m_playbackRate);
+        m_pendingRestorePosition = savedPos;
+        m_pendingAutoPlay = wasPlaying;
+        m_player->pause();
+        applyPendingRestorePosition();
+    }
+
+    return ok;
 }
 
 bool AudioPlayer::isPlaying() const
@@ -1837,23 +1894,25 @@ bool AudioPlayer::updateTrackTags(const QString &localFilePath,
         return false;
     }
 
-    const std::wstring widePath = QDir::toNativeSeparators(localFilePath).toStdWString();
-    TagLib::FileName fileName(widePath.c_str());
-    TagLib::FileRef fileRef(fileName);
+    const bool saved = runWithFileUnlocked(localFilePath, [&]() {
+        const std::wstring widePath = QDir::toNativeSeparators(localFilePath).toStdWString();
+        TagLib::FileName fileName(widePath.c_str());
+        TagLib::FileRef fileRef(fileName);
 
-    if (fileRef.isNull() || !fileRef.tag()) {
-        return false;
-    }
+        if (fileRef.isNull() || !fileRef.tag()) {
+            return false;
+        }
 
-    TagLib::Tag *tag = fileRef.tag();
-    tag->setTitle(TagLib::String(newTitle.trimmed().toStdWString()));
-    tag->setArtist(TagLib::String(newArtist.trimmed().toStdWString()));
-    tag->setAlbum(TagLib::String(newAlbum.trimmed().toStdWString()));
-    tag->setGenre(TagLib::String(newGenre.trimmed().toStdWString()));
-    tag->setYear(newYear > 0 ? newYear : 0);
-    tag->setTrack(newTrackNumber > 0 ? newTrackNumber : 0);
+        TagLib::Tag *tag = fileRef.tag();
+        tag->setTitle(TagLib::String(newTitle.trimmed().toStdWString()));
+        tag->setArtist(TagLib::String(newArtist.trimmed().toStdWString()));
+        tag->setAlbum(TagLib::String(newAlbum.trimmed().toStdWString()));
+        tag->setGenre(TagLib::String(newGenre.trimmed().toStdWString()));
+        tag->setYear(newYear > 0 ? newYear : 0);
+        tag->setTrack(newTrackNumber > 0 ? newTrackNumber : 0);
 
-    const bool saved = fileRef.save();
+        return fileRef.save();
+    });
     if (!saved) {
         return false;
     }
@@ -2402,9 +2461,11 @@ void AudioPlayer::preloadNextTrack()
     // Вычисляем ReplayGain для следующего трека
     m_standbyReplayGainFactor = 1.0f;
 #ifdef Q_OS_WIN
-    TagLib::FileRef f(reinterpret_cast<const wchar_t *>(nextFilePath.utf16()));
+    const std::wstring wideNextPath = QDir::toNativeSeparators(nextFilePath).toStdWString();
+    TagLib::FileRef f(wideNextPath.c_str());
 #else
-    TagLib::FileRef f(nextFilePath.toUtf8().constData());
+    const QByteArray utf8NextPath = nextFilePath.toUtf8();
+    TagLib::FileRef f(utf8NextPath.constData());
 #endif
     if (!f.isNull() && f.file() && f.file()->properties().contains("REPLAYGAIN_TRACK_GAIN")) {
         const QString gainStr = QString::fromStdString(f.file()->properties()["REPLAYGAIN_TRACK_GAIN"].front().to8Bit(true));

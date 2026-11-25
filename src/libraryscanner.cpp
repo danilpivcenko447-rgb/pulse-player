@@ -3,6 +3,7 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QDebug>
 
 // TagLib
@@ -408,6 +409,21 @@ QString LibraryScanner::statusText() const
 QString LibraryScanner::currentFile() const
 {
     return m_currentFile;
+}
+
+bool LibraryScanner::shouldPromptForMusicFolder() const
+{
+    QSettings settings;
+    if (settings.value(QStringLiteral("library/initialFolderAsked"), false).toBool()) {
+        return false;
+    }
+    return DatabaseManager::instance().getAllFolders().isEmpty();
+}
+
+void LibraryScanner::markMusicFolderPromptHandled()
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("library/initialFolderAsked"), true);
 }
 
 void LibraryScanner::addFolder(const QUrl &folderUrl)

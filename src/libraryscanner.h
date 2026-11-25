@@ -59,6 +59,9 @@ public:
     QString statusText() const;
     QString currentFile() const;
 
+    Q_INVOKABLE bool shouldPromptForMusicFolder() const;
+    Q_INVOKABLE void markMusicFolderPromptHandled();
+
 public slots:
     void addFolder(const QUrl &folderUrl);
     void removeFolder(int folderId);
