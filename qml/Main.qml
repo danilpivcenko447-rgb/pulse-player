@@ -14,8 +14,8 @@ ApplicationWindow {
 
     width: 1300
     height: 900
-    minimumWidth: isMiniPlayer ? 320 : 1300
-    minimumHeight: isMiniPlayer ? 100 : 900
+    minimumWidth: isMiniPlayer ? 320 : Theme.minWindowWidth
+    minimumHeight: isMiniPlayer ? 100 : Theme.minWindowHeight
     flags: isMiniPlayer ? (Qt.Window | Qt.WindowStaysOnTopHint) : Qt.Window
     visible: true
     title: qsTr("Music Player")
@@ -57,6 +57,17 @@ ApplicationWindow {
 
     function toggleQueueDrawer() {
         queueDrawerOpen = !queueDrawerOpen;
+    }
+
+    function shuffleAllTracks() {
+        if (!trackModel || trackModel.count === 0) {
+            root.showToast(qsTr("Медиатека пуста"));
+            return;
+        }
+        player.shuffle = true;
+        const randIdx = Math.floor(Math.random() * trackModel.count);
+        player.setQueue(trackModel.getAllTracksAsList(), randIdx);
+        player.play();
     }
 
     function handleShuffleButtonClicked() {
@@ -2547,11 +2558,11 @@ ApplicationWindow {
                 Layout.maximumWidth: 520
                 implicitHeight: 38
                 radius: Theme.radiusPill
-                color: Qt.rgba(1, 1, 1, 0.08)
-                border.color: searchInput.activeFocus ? Theme.primary : Qt.rgba(1, 1, 1, 0.12)
+                color: Theme.pillFill
+                border.color: searchInput.activeFocus ? Theme.primary : Theme.glassBorderColor
                 border.width: 1
 
-                Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+                Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent
@@ -2582,6 +2593,7 @@ ApplicationWindow {
                             font.pixelSize: Theme.fontBody
                             visible: !searchInput.text && !searchInput.activeFocus
                             verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
                         }
 
                         Keys.onEscapePressed: {
@@ -2640,24 +2652,16 @@ ApplicationWindow {
                     }
 
                     // Кнопка очистки поиска
-                    Button {
+                    IconButton {
                         visible: searchInput.text !== ""
-                        Accessible.name: qsTr("Очистить поиск")
-                        implicitWidth: 22
-                        implicitHeight: 22
+                        implicitWidth: 24
+                        implicitHeight: 24
+                        iconName: "close"
+                        iconSize: 14
+                        tooltipText: qsTr("Очистить поиск")
                         onClicked: {
                             searchInput.text = "";
                             searchInput.forceActiveFocus();
-                        }
-                        background: Rectangle {
-                            color: "transparent"
-                        }
-                        contentItem: Text {
-                            text: "×"
-                            font.pixelSize: 18
-                            color: Theme.textSecondary
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
                         }
                     }
                 }
@@ -3495,7 +3499,7 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: floatingBottomControls.top
         anchors.bottomMargin: 10
-        width: Math.min(parent.width - 48, 860)
+        width: Math.min(parent.width - 24, 860)
         height: 64
         cornerRadius: height / 2
         visible: !root.isMiniPlayer && (!root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress < 0.99))
@@ -3638,9 +3642,11 @@ ApplicationWindow {
                     implicitHeight: 38
                     padding: 0
                     visible: player && player.hasTrack
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                     background: Rectangle {
-                        color: "transparent"
+                        color: miniLikeButton.hovered ? Theme.pillFill : "transparent"
                         radius: 19
+                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }
                     readonly property bool isSpotifyTrack: {
                         if (!player || !player.hasTrack) return false;
@@ -3660,12 +3666,12 @@ ApplicationWindow {
                         Icon {
                             anchors.centerIn: parent
                             name: miniLikeButton.isFavorite ? "favorite" : "favorite_border"
-                            size: 20
+                            size: 18
                             color: miniLikeButton.isFavorite ? (miniLikeButton.isSpotifyTrack ? Theme.spotifyGreen : "#FFFFFF") : Qt.rgba(1, 1, 1, 0.70)
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
-                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     onClicked: {
                         if (!player) return;
                         if (isSpotifyTrack) {
@@ -3683,20 +3689,22 @@ ApplicationWindow {
                     implicitWidth: 38
                     implicitHeight: 38
                     padding: 0
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                     background: Rectangle {
-                        color: "transparent"
+                        color: miniPrevButton.hovered ? Theme.pillFill : "transparent"
                         radius: 19
+                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }
                     contentItem: Item {
                         Icon {
                             anchors.centerIn: parent
                             name: "skip_previous"
-                            size: 22
+                            size: 20
                             color: "#FFFFFF"
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
-                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     onClicked: {
                         if (player) player.playPrevious();
                     }
@@ -3708,20 +3716,22 @@ ApplicationWindow {
                     implicitWidth: 40
                     implicitHeight: 40
                     padding: 0
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                     background: Rectangle {
-                        color: "transparent"
+                        color: miniPlayButton.hovered ? Theme.pillFillHover : Theme.pillFill
                         radius: 20
+                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }
                     contentItem: Item {
                         Icon {
                             anchors.centerIn: parent
                             name: (player && player.isPlaying) ? "pause" : "play_arrow"
-                            size: 24
+                            size: 22
                             color: "#FFFFFF"
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
-                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     onClicked: {
                         if (player) player.togglePlayPause();
                     }
@@ -3733,20 +3743,22 @@ ApplicationWindow {
                     implicitWidth: 38
                     implicitHeight: 38
                     padding: 0
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                     background: Rectangle {
-                        color: "transparent"
+                        color: miniNextButton.hovered ? Theme.pillFill : "transparent"
                         radius: 19
+                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }
                     contentItem: Item {
                         Icon {
                             anchors.centerIn: parent
                             name: "skip_next"
-                            size: 22
+                            size: 20
                             color: "#FFFFFF"
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
-                    Behavior on scale { NumberAnimation { duration: Theme.animFast } }
+                    Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     onClicked: {
                         if (player) player.playNext();
                     }
@@ -3758,7 +3770,7 @@ ApplicationWindow {
     // ================== НИЖНИЕ ЭЛЕМЕНТЫ: ТАБ-БАР И КНОПКА ПОИСКА ==================
     Item {
         id: floatingBottomControls
-        width: Math.min(parent.width - 48, 860)
+        width: Math.min(parent.width - 24, 860)
         height: 56
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
@@ -4121,7 +4133,9 @@ ApplicationWindow {
                     implicitWidth: 32
                     implicitHeight: 32
                     padding: 0
-                    scale: pressed ? 0.92 : (hovered ? 1.06 : 1.0)
+                    HoverHandler { cursorShape: miniPlayBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    opacity: miniPlayBtn.enabled ? 1.0 : 0.45
+                    scale: !miniPlayBtn.enabled ? 1.0 : (pressed ? 0.92 : (hovered ? 1.06 : 1.0))
                     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     onClicked: player.togglePlayPause()
 
@@ -4137,7 +4151,7 @@ ApplicationWindow {
                     background: Rectangle {
                         radius: 16
                         color: miniPlayBtn.hovered ? Qt.lighter(Theme.primary, 1.08) : Theme.primary
-                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }
                 }
 
@@ -4240,9 +4254,9 @@ ApplicationWindow {
                 var count = player.handleDroppedUrls(urlsList, appendOnly);
                 if (count > 0) {
                     if (appendOnly) {
-                        showToast(qsTr("Добавлено в очередь: %1 треков").arg(count));
+                        root.showToast(qsTr("Добавлено в очередь: %1 треков").arg(count));
                     } else {
-                        showToast(qsTr("Воспроизведение: %1 треков").arg(count));
+                        root.showToast(qsTr("Воспроизведение: %1 треков").arg(count));
                     }
                 }
                 drop.acceptProposedAction();
