@@ -73,11 +73,25 @@ if (Test-Path $payloadZip) {
     Remove-Item -Force $payloadZip -ErrorAction SilentlyContinue
 }
 
+$totalBytes = (Get-ChildItem -Path $appDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+$totalMB = [math]::Round($totalBytes / 1MB, 1)
+
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($appDir, $payloadZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
 $zipSizeMB = [math]::Round((Get-Item $payloadZip).Length / 1MB, 1)
-Write-Host "  Размер сжатого пакета: $zipSizeMB МБ" -ForegroundColor Gray
+Write-Host "  Размер сжатого пакета: $zipSizeMB МБ (распакованный: $totalMB МБ)" -ForegroundColor Gray
+
+# Генерируем временный файл метаданных сборки (версия и требуемое место на диске)
+$metaCs = Join-Path $DistDir "InstallerMeta.cs"
+$metaCode = @"
+using System.Reflection;
+[assembly: AssemblyTitle("Pulse Setup")]
+[assembly: AssemblyProduct("Pulse")]
+[assembly: AssemblyInformationalVersion("$Version")]
+[assembly: AssemblyDescription("~$totalMB МБ")]
+"@
+[System.IO.File]::WriteAllText($metaCs, $metaCode, [System.Text.Encoding]::UTF8)
 
 # 4. Компиляция итогового автономного установщика Pulse-Setup.exe
 Write-Host "4. Компиляция автономного установщика Pulse-Setup.exe..." -ForegroundColor Cyan
@@ -96,15 +110,17 @@ if (Test-Path $setupExe) {
     /r:System.Windows.Forms.dll `
     /r:System.Drawing.dll `
     /out:"$setupExe" `
-    "$setupCs"
+    "$setupCs" "$metaCs"
 
 if ($LASTEXITCODE -ne 0) {
     Remove-Item -Force $payloadZip -ErrorAction SilentlyContinue
+    Remove-Item -Force $metaCs -ErrorAction SilentlyContinue
     Write-Error "Ошибка компиляции Pulse-Setup.exe"
 }
 
-# Удаляем временный zip
+# Удаляем временные файлы упаковки
 Remove-Item -Force $payloadZip -ErrorAction SilentlyContinue
+Remove-Item -Force $metaCs -ErrorAction SilentlyContinue
 
 $setupSizeMB = [math]::Round((Get-Item $setupExe).Length / 1MB, 1)
 Write-Host ""

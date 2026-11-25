@@ -50,12 +50,35 @@ namespace PulseInstaller
 
         private bool isInstalling = false;
         private bool isFinished = false;
-        private string appVersion = "2026.11.24";
+        private string appVersion = "2026.11.25";
+        private string requiredSizeText = "~200 МБ";
 
         public SetupForm()
         {
+            LoadAssemblyMetadata();
             InitializeComponent();
             ApplyDarkTheme();
+        }
+
+        private void LoadAssemblyMetadata()
+        {
+            try
+            {
+                var asm = Assembly.GetExecutingAssembly();
+                var verAttrs = asm.GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute), false);
+                if (verAttrs.Length > 0)
+                {
+                    string v = ((AssemblyInformationalVersionAttribute)verAttrs[0]).InformationalVersion;
+                    if (!string.IsNullOrWhiteSpace(v)) appVersion = v.Trim().TrimStart('v');
+                }
+                var descAttrs = asm.GetCustomAttributes(typeof(AssemblyDescriptionAttribute), false);
+                if (descAttrs.Length > 0)
+                {
+                    string d = ((AssemblyDescriptionAttribute)descAttrs[0]).Description;
+                    if (!string.IsNullOrWhiteSpace(d)) requiredSizeText = d.Trim();
+                }
+            }
+            catch { }
         }
 
         private void InitializeComponent()
@@ -122,7 +145,7 @@ namespace PulseInstaller
 
             lblSubtitle = new Label
             {
-                Text = "Десктопный музыкальный плеер • Windows x64",
+                Text = "Десктопный музыкальный плеер • Windows x64 • v" + appVersion,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                 ForeColor = Color.FromArgb(161, 161, 170),
                 Location = new Point(86, 48),
@@ -184,7 +207,10 @@ namespace PulseInstaller
                     fbd.SelectedPath = txtPath.Text;
                     if (fbd.ShowDialog() == DialogResult.OK)
                     {
-                        txtPath.Text = Path.Combine(fbd.SelectedPath, "Pulse");
+                        string chosen = fbd.SelectedPath.TrimEnd('\\', '/');
+                        txtPath.Text = chosen.EndsWith("Pulse", StringComparison.OrdinalIgnoreCase)
+                            ? chosen
+                            : Path.Combine(chosen, "Pulse");
                     }
                 }
             };
@@ -308,7 +334,7 @@ namespace PulseInstaller
 
             lblFooterSize = new Label
             {
-                Text = "Требуется места: ~210 МБ",
+                Text = "Требуется места: " + requiredSizeText,
                 Location = new Point(24, top + 8),
                 ForeColor = Color.FromArgb(113, 113, 122),
                 Font = new Font("Segoe UI", 8.5f),
@@ -486,7 +512,13 @@ namespace PulseInstaller
                             continue;
                         }
 
-                        string destinationPath = Path.Combine(targetDir, entry.FullName);
+                        string relEntry = entry.FullName.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+                        string destinationPath = Path.GetFullPath(Path.Combine(targetDir, relEntry));
+                        string fullTargetRoot = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                        if (!destinationPath.StartsWith(fullTargetRoot, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
                         string destDir = Path.GetDirectoryName(destinationPath);
                         if (!Directory.Exists(destDir))
                         {
