@@ -188,6 +188,10 @@ void TrackListModel::reload()
         m_baseTracks = DatabaseManager::instance().getRecentlyAddedTracks();
     } else if (m_mode == ViewMode::Unplayed) {
         m_baseTracks = DatabaseManager::instance().getUnplayedTracks();
+    } else if (m_mode == ViewMode::Lossless) {
+        m_baseTracks = DatabaseManager::instance().getLosslessTracks();
+    } else if (m_mode == ViewMode::NoCover) {
+        m_baseTracks = DatabaseManager::instance().getTracksWithoutCover();
     } else {
         m_baseTracks = DatabaseManager::instance().getAllTracks();
     }
@@ -235,6 +239,22 @@ void TrackListModel::showUnplayedTracks()
     reload();
 }
 
+void TrackListModel::showLosslessTracks()
+{
+    m_mode = ViewMode::Lossless;
+    m_filterId = 0;
+    emit smartFilterChanged();
+    reload();
+}
+
+void TrackListModel::showTracksWithoutCover()
+{
+    m_mode = ViewMode::NoCover;
+    m_filterId = 0;
+    emit smartFilterChanged();
+    reload();
+}
+
 QString TrackListModel::smartFilter() const
 {
     switch (m_mode) {
@@ -242,6 +262,8 @@ QString TrackListModel::smartFilter() const
     case ViewMode::RecentlyAdded: return QStringLiteral("recent");
     case ViewMode::Unplayed: return QStringLiteral("unplayed");
     case ViewMode::Favorites: return QStringLiteral("favorites");
+    case ViewMode::Lossless: return QStringLiteral("lossless");
+    case ViewMode::NoCover: return QStringLiteral("nocover");
     default: return QStringLiteral("all");
     }
 }
@@ -256,6 +278,10 @@ void TrackListModel::setSmartFilter(const QString &filter)
         showUnplayedTracks();
     } else if (filter == QLatin1String("favorites")) {
         showFavoriteTracks();
+    } else if (filter == QLatin1String("lossless")) {
+        showLosslessTracks();
+    } else if (filter == QLatin1String("nocover")) {
+        showTracksWithoutCover();
     } else {
         showAllTracks();
     }

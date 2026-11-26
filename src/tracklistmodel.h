@@ -51,6 +51,8 @@ public:
     Q_INVOKABLE void showForgottenFavorites();
     Q_INVOKABLE void showRecentlyAddedTracks();
     Q_INVOKABLE void showUnplayedTracks();
+    Q_INVOKABLE void showLosslessTracks();
+    Q_INVOKABLE void showTracksWithoutCover();
     Q_INVOKABLE void showAlbumTracks(int albumId);
     Q_INVOKABLE void showArtistTracks(int artistId);
     QString smartFilter() const;
@@ -73,7 +75,7 @@ private:
     void applyFilter();
     static QString formatDuration(qint64 ms);
 
-    enum class ViewMode { All, Album, Artist, Favorites, Forgotten, RecentlyAdded, Unplayed };
+    enum class ViewMode { All, Album, Artist, Favorites, Forgotten, RecentlyAdded, Unplayed, Lossless, NoCover };
     ViewMode m_mode{ViewMode::All};
     int m_filterId{0};
     QString m_filterText;

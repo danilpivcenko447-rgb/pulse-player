@@ -150,6 +150,8 @@ public:
     QList<TrackRecord> getForgottenFavoriteTracks(int daysLimit = 14, int limit = 100) const;
     QList<TrackRecord> getRecentlyAddedTracks(int limit = 100) const;
     QList<TrackRecord> getUnplayedTracks(int limit = 200) const;
+    QList<TrackRecord> getLosslessTracks() const;
+    QList<TrackRecord> getTracksWithoutCover() const;
 
     // Получение треков конкретного альбома
     QList<TrackRecord> getTracksByAlbum(int albumId) const;
@@ -174,6 +176,12 @@ public:
 
     // Список артистов, для которых ещё не загружена фотография
     QList<ArtistRecord> getArtistsWithoutPhotos() const;
+
+    // Обновление обложки альбома и треков альбома без обложки
+    bool updateAlbumCover(int albumId, const QString &coverCachePath);
+
+    // Список альбомов без обложки
+    QList<AlbumRecord> getAlbumsWithoutCovers() const;
 
     // Получение путей файлов треков исполнителя (для поиска локальных обложек/фото)
     QStringList getArtistTrackPaths(int artistId, int limit = 3) const;

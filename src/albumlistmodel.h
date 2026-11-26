@@ -4,6 +4,9 @@
 #include <QtQml/qqmlregistration.h>
 #include "databasemanager.h"
 
+class QNetworkAccessManager;
+class QNetworkReply;
+
 /**
  * @brief Модель списка альбомов для отображения сеткой в QML.
  */
@@ -14,6 +17,8 @@ class AlbumListModel : public QAbstractListModel
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged)
+    Q_PROPERTY(bool isFetchingCovers READ isFetchingCovers NOTIFY coverFetchStateChanged)
+    Q_PROPERTY(QString coverFetchStatus READ coverFetchStatus NOTIFY coverFetchStateChanged)
 
 public:
     enum AlbumRoles {
@@ -51,15 +56,23 @@ public:
     Q_INVOKABLE QVariantList getTracksForAlbum(int albumId) const;
     Q_INVOKABLE bool deleteAlbum(int albumId, bool deleteFiles = false);
 
+    bool isFetchingCovers() const { return m_fetchingCovers; }
+    QString coverFetchStatus() const { return m_coverFetchStatus; }
+    Q_INVOKABLE void fetchMissingCovers();
+    Q_INVOKABLE void cancelCoverFetch();
+
 signals:
     void countChanged();
     void filterTextChanged();
+    void coverFetchStateChanged();
 
 private slots:
     void onDatabaseUpdated();
 
 private:
     void applyFilter();
+    void processNextCoverFetch();
+    void finishCoverFetch(const QString &status);
 
     ViewMode m_mode{ViewMode::All};
     int m_artistId{-1};
@@ -67,4 +80,13 @@ private:
     QList<AlbumRecord> m_filteredAlbums;
     QString m_filterText;
     bool m_ignoreNextDatabaseUpdate{false};
+
+    QNetworkAccessManager *m_nam{nullptr};
+    QNetworkReply *m_activeCoverReply{nullptr};
+    QList<AlbumRecord> m_coverQueue;
+    int m_coverTotal{0};
+    int m_coverProcessed{0};
+    int m_coverFound{0};
+    bool m_fetchingCovers{false};
+    QString m_coverFetchStatus;
 };

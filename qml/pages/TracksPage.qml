@@ -94,6 +94,9 @@ Item {
                 if (trackModel.smartFilter === "forgotten") return qsTr("Забытые хиты");
                 if (trackModel.smartFilter === "recent") return qsTr("Недавние новинки");
                 if (trackModel.smartFilter === "unplayed") return qsTr("Никогда не играли");
+                if (trackModel.smartFilter === "lossless") return qsTr("Lossless / Hi-Res");
+                if (trackModel.smartFilter === "favorites") return qsTr("Любимые треки");
+                if (trackModel.smartFilter === "nocover") return qsTr("Без обложки");
                 return qsTr("Все треки");
             }
             subtitle: {
@@ -104,6 +107,9 @@ Item {
                 if (trackModel.smartFilter === "forgotten") return qsTr("Любимые треки, которые давно не звучали • %1").arg(Theme.tracks(trackModel.count));
                 if (trackModel.smartFilter === "recent") return qsTr("Свежие добавления в библиотеку • %1").arg(Theme.tracks(trackModel.count));
                 if (trackModel.smartFilter === "unplayed") return qsTr("Музыка из коллекции с 0 прослушиваний • %1").arg(Theme.tracks(trackModel.count));
+                if (trackModel.smartFilter === "lossless") return qsTr("FLAC, WAV, ALAC, AIFF и DSD без потерь • %1").arg(Theme.tracks(trackModel.count));
+                if (trackModel.smartFilter === "favorites") return qsTr("Отмеченные сердечком треки • %1").arg(Theme.tracks(trackModel.count));
+                if (trackModel.smartFilter === "nocover") return qsTr("Треки без встроенной или альбомной обложки • %1").arg(Theme.tracks(trackModel.count));
                 return Theme.tracks(trackModel.count);
             }
 
@@ -151,7 +157,8 @@ Item {
             visible: trackModel.filterText.length === 0
 
             // Чипы умных плейлистов
-            Row {
+            Flow {
+                Layout.fillWidth: true
                 spacing: 8
                 Layout.alignment: Qt.AlignVCenter
 
@@ -160,6 +167,20 @@ Item {
                     iconName: "music_note"
                     checked: trackModel.smartFilter === "all"
                     onClicked: root.selectSmartFilter("all")
+                }
+
+                Chip {
+                    text: qsTr("Lossless / Hi-Res")
+                    iconName: "high_quality"
+                    checked: trackModel.smartFilter === "lossless"
+                    onClicked: root.selectSmartFilter("lossless")
+                }
+
+                Chip {
+                    text: qsTr("Любимые")
+                    iconName: "favorite"
+                    checked: trackModel.smartFilter === "favorites"
+                    onClicked: root.selectSmartFilter("favorites")
                 }
 
                 Chip {
@@ -181,6 +202,13 @@ Item {
                     iconName: "explore"
                     checked: trackModel.smartFilter === "unplayed"
                     onClicked: root.selectSmartFilter("unplayed")
+                }
+
+                Chip {
+                    text: qsTr("Без обложки")
+                    iconName: "album"
+                    checked: trackModel.smartFilter === "nocover"
+                    onClicked: root.selectSmartFilter("nocover")
                 }
             }
 

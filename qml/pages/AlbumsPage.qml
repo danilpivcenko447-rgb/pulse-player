@@ -334,9 +334,22 @@ Item {
         SectionHeader {
             Layout.fillWidth: true
             title: qsTr("Альбомы")
-            subtitle: albumModel.filterText.length > 0
-                ? qsTr("Найдено: %1").arg(Theme.albums(albumModel.count))
-                : Theme.albums(albumModel.count) + qsTr(" в коллекции")
+            subtitle: {
+                if (albumModel.coverFetchStatus.length > 0) {
+                    return albumModel.coverFetchStatus;
+                }
+                return albumModel.filterText.length > 0
+                    ? qsTr("Найдено: %1").arg(Theme.albums(albumModel.count))
+                    : Theme.albums(albumModel.count) + qsTr(" в коллекции");
+            }
+
+            ExpressiveButton {
+                variant: albumModel.isFetchingCovers ? "tonal" : "outlined"
+                iconName: albumModel.isFetchingCovers ? "close" : "auto_awesome"
+                text: albumModel.isFetchingCovers ? qsTr("Остановить") : qsTr("Найти обложки")
+                tooltipText: qsTr("Автоматически найти и сохранить обложки высокого разрешения для альбомов без картинки")
+                onClicked: albumModel.isFetchingCovers ? albumModel.cancelCoverFetch() : albumModel.fetchMissingCovers()
+            }
 
             // Локальное поле быстрого поиска альбомов прямо на странице
             Rectangle {

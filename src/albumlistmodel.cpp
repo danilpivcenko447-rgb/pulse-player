@@ -1,8 +1,17 @@
 #include "albumlistmodel.h"
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
+#include <QUrlQuery>
 
 AlbumListModel::AlbumListModel(QObject *parent)
     : QAbstractListModel(parent)
+    , m_nam(new QNetworkAccessManager(this))
 {
     connect(&DatabaseManager::instance(), &DatabaseManager::databaseUpdated,
             this, &AlbumListModel::onDatabaseUpdated);
@@ -291,4 +300,141 @@ bool AlbumListModel::deleteAlbum(int albumId, bool deleteFiles)
     }
 
     return ok;
+}
+
+void AlbumListModel::fetchMissingCovers()
+{
+    if (m_fetchingCovers) {
+        return;
+    }
+
+    m_coverQueue = DatabaseManager::instance().getAlbumsWithoutCovers();
+    if (m_coverQueue.isEmpty()) {
+        finishCoverFetch(QStringLiteral("Все обложки уже загружены"));
+        return;
+    }
+
+    m_coverTotal = m_coverQueue.size();
+    m_coverProcessed = 0;
+    m_coverFound = 0;
+    m_fetchingCovers = true;
+    m_coverFetchStatus = QStringLiteral("Поиск обложек: 0 / %1").arg(m_coverTotal);
+    emit coverFetchStateChanged();
+
+    processNextCoverFetch();
+}
+
+void AlbumListModel::cancelCoverFetch()
+{
+    if (!m_fetchingCovers) {
+        return;
+    }
+    m_coverQueue.clear();
+    if (m_activeCoverReply) {
+        m_activeCoverReply->abort();
+        m_activeCoverReply->deleteLater();
+        m_activeCoverReply = nullptr;
+    }
+    finishCoverFetch(QStringLiteral("Поиск остановлен (найдено %1 из %2)").arg(m_coverFound).arg(m_coverProcessed));
+}
+
+void AlbumListModel::finishCoverFetch(const QString &status)
+{
+    m_fetchingCovers = false;
+    m_coverFetchStatus = status;
+    emit coverFetchStateChanged();
+}
+
+void AlbumListModel::processNextCoverFetch()
+{
+    if (!m_fetchingCovers) {
+        return;
+    }
+    if (m_coverQueue.isEmpty()) {
+        finishCoverFetch(QStringLiteral("Готово: найдено %1 из %2 обложек").arg(m_coverFound).arg(m_coverTotal));
+        return;
+    }
+
+    const AlbumRecord album = m_coverQueue.takeFirst();
+    ++m_coverProcessed;
+    m_coverFetchStatus = QStringLiteral("Поиск обложек: %1 / %2 (найдено %3)")
+                             .arg(m_coverProcessed).arg(m_coverTotal).arg(m_coverFound);
+    emit coverFetchStateChanged();
+
+    QString term = album.title.trimmed();
+    const QString artist = album.artist.trimmed();
+    if (!artist.isEmpty() && artist != QStringLiteral("Неизвестный исполнитель")) {
+        term = artist + QLatin1Char(' ') + term;
+    }
+
+    QUrl url(QStringLiteral("https://itunes.apple.com/search"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("entity"), QStringLiteral("album"));
+    query.addQueryItem(QStringLiteral("limit"), QStringLiteral("3"));
+    query.addQueryItem(QStringLiteral("term"), term);
+    url.setQuery(query);
+
+    QNetworkRequest req(url);
+    req.setTransferTimeout(10000);
+    QNetworkReply *reply = m_nam->get(req);
+    m_activeCoverReply = reply;
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, album]() {
+        if (m_activeCoverReply == reply) {
+            m_activeCoverReply = nullptr;
+        }
+        reply->deleteLater();
+
+        if (!m_fetchingCovers) {
+            return;
+        }
+
+        if (reply->error() != QNetworkReply::NoError) {
+            processNextCoverFetch();
+            return;
+        }
+
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        const QJsonArray results = doc.object().value(QStringLiteral("results")).toArray();
+        QString artworkUrl;
+        for (const QJsonValue &val : results) {
+            const QString u = val.toObject().value(QStringLiteral("artworkUrl100")).toString();
+            if (!u.isEmpty()) {
+                artworkUrl = u;
+                artworkUrl.replace(QStringLiteral("100x100bb"), QStringLiteral("1200x1200bb"));
+                break;
+            }
+        }
+
+        if (artworkUrl.isEmpty()) {
+            processNextCoverFetch();
+            return;
+        }
+
+        QNetworkRequest imgReq{QUrl(artworkUrl)};
+        imgReq.setTransferTimeout(12000);
+        QNetworkReply *imgReply = m_nam->get(imgReq);
+        m_activeCoverReply = imgReply;
+
+        connect(imgReply, &QNetworkReply::finished, this, [this, imgReply, album]() {
+            if (m_activeCoverReply == imgReply) {
+                m_activeCoverReply = nullptr;
+            }
+            imgReply->deleteLater();
+
+            if (!m_fetchingCovers) {
+                return;
+            }
+
+            if (imgReply->error() == QNetworkReply::NoError) {
+                const QByteArray bytes = imgReply->readAll();
+                const QString key = album.artist + QStringLiteral("_") + album.title;
+                const QString savedPath = DatabaseManager::instance().saveCoverThumbnail(key, bytes);
+                if (!savedPath.isEmpty() && DatabaseManager::instance().updateAlbumCover(album.id, savedPath)) {
+                    ++m_coverFound;
+                }
+            }
+            processNextCoverFetch();
+        });
+    });
 }
