@@ -138,7 +138,7 @@ void AudioEqualizerDsp::configure(bool enabled,
     m_mono.store(mono, std::memory_order_release);
     QMutexLocker locker(&m_mutex);
     m_preampDb = std::clamp(preampDb, -12.0, 12.0);
-    m_targetPreampLinear = std::pow(10.0, m_preampDb / 20.0);
+    m_targetPreampLinear = std::pow(10.0, (m_preampDb + m_peqPreampDb) / 20.0);
     for (int i = 0; i < kNumBands; ++i) {
         const double val = (static_cast<size_t>(i) < gains.size()) ? gains[i] : 0.0;
         m_targetGains[i] = std::clamp(val, -15.0, 15.0);
@@ -150,14 +150,58 @@ void AudioEqualizerDsp::configure(bool enabled,
     m_targetRightGain = (m_balance < 0.0) ? (1.0 + m_balance) : 1.0;
 }
 
+void AudioEqualizerDsp::setAdvancedDsp(bool limiterEnabled,
+                                       bool crossfeedEnabled,
+                                       double crossfeedLevel,
+                                       const std::vector<PeqBandSpec> &peqBands,
+                                       double peqPreampDb)
+{
+    m_limiterEnabled.store(limiterEnabled, std::memory_order_release);
+    m_crossfeedEnabled.store(crossfeedEnabled, std::memory_order_release);
+    QMutexLocker locker(&m_mutex);
+    m_crossfeedLevel = std::clamp(crossfeedLevel, 0.0, 1.0);
+    m_peqPreampDb = std::clamp(peqPreampDb, -15.0, 6.0);
+    m_targetPreampLinear = std::pow(10.0, (m_preampDb + m_peqPreampDb) / 20.0);
+
+    m_peqSpecs.clear();
+    const int count = std::min(static_cast<int>(peqBands.size()), kMaxPeqBands);
+    m_peqSpecs.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        m_peqSpecs.push_back(peqBands[i]);
+    }
+    for (int i = 0; i < kMaxPeqBands; ++i) {
+        if (i < count) {
+            const auto &sp = m_peqSpecs[i];
+            if (sp.type == PeqLowShelf) {
+                m_peqFilters[i].setupLowShelf(sp.freq, m_sampleRate, sp.gainDb, sp.q);
+            } else if (sp.type == PeqHighShelf) {
+                m_peqFilters[i].setupHighShelf(sp.freq, m_sampleRate, sp.gainDb, sp.q);
+            } else {
+                m_peqFilters[i].setupPeaking(sp.freq, m_sampleRate, sp.gainDb, sp.q);
+            }
+        } else {
+            m_peqFilters[i].setUnity();
+            m_peqFilters[i].reset();
+        }
+    }
+}
+
 void AudioEqualizerDsp::reset()
 {
     QMutexLocker locker(&m_mutex);
     for (int i = 0; i < kNumBands; ++i) {
         m_filters[i].reset();
     }
+    for (int i = 0; i < kMaxPeqBands; ++i) {
+        m_peqFilters[i].reset();
+    }
     m_bassFilter.reset();
     m_trebleFilter.reset();
+    m_cfLpL = 0.0f;
+    m_cfLpR = 0.0f;
+    m_cfDelayL.fill(0.0f);
+    m_cfDelayR.fill(0.0f);
+    m_cfDelayIdx = 0;
     m_limiterEnv = 0.0f;
     m_needsSnapOnFirstBuffer = true;
 }
@@ -183,6 +227,17 @@ void AudioEqualizerDsp::updateAllFiltersFromCurrentLocked()
     }
     m_bassFilter.setupLowShelf(90.0, m_sampleRate, m_currentBassDb, 0.707);
     m_trebleFilter.setupHighShelf(10000.0, m_sampleRate, m_currentTrebleDb, 0.707);
+    const int peqCount = std::min(static_cast<int>(m_peqSpecs.size()), kMaxPeqBands);
+    for (int i = 0; i < peqCount; ++i) {
+        const auto &sp = m_peqSpecs[i];
+        if (sp.type == PeqLowShelf) {
+            m_peqFilters[i].setupLowShelf(sp.freq, m_sampleRate, sp.gainDb, sp.q);
+        } else if (sp.type == PeqHighShelf) {
+            m_peqFilters[i].setupHighShelf(sp.freq, m_sampleRate, sp.gainDb, sp.q);
+        } else {
+            m_peqFilters[i].setupPeaking(sp.freq, m_sampleRate, sp.gainDb, sp.q);
+        }
+    }
 }
 
 bool AudioEqualizerDsp::stepFiltersTowardTargetLocked()
@@ -276,6 +331,15 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
 
     std::array<float, kMaxInlineChannels> frameBuf{};
     const bool monoDownmix = m_mono.load(std::memory_order_acquire) && channels >= 2;
+    const bool useCrossfeed = m_crossfeedEnabled.load(std::memory_order_acquire) && !monoDownmix && channels >= 2;
+    const bool useLimiter = m_limiterEnabled.load(std::memory_order_acquire);
+    const int peqCount = std::min(static_cast<int>(m_peqSpecs.size()), kMaxPeqBands);
+
+    // Параметры Bauer/Meier Crossfeed (~700 Гц LP + ~300 мкс межканальная задержка)
+    const float cfLpAlpha = static_cast<float>(1.0 - std::exp(-2.0 * M_PI * 700.0 / m_sampleRate));
+    const int cfDelaySamples = std::clamp(static_cast<int>(std::round(0.0003 * m_sampleRate)), 1, kCrossfeedBufSize - 1);
+    const float cfFeed = static_cast<float>(m_crossfeedLevel * 0.42);
+    const float cfDirect = 1.0f - cfFeed * 0.45f;
 
     int f = 0;
     while (f < frameCount) {
@@ -301,6 +365,9 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
                 for (int b = 0; b < kNumBands; ++b) {
                     s = m_filters[b].process(s, ch);
                 }
+                for (int p = 0; p < peqCount; ++p) {
+                    s = m_peqFilters[p].process(s, ch);
+                }
                 s = m_bassFilter.process(s, ch);
                 s = m_trebleFilter.process(s, ch);
                 frameBuf[c] = s;
@@ -310,6 +377,17 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
                 const float monoSample = 0.5f * (frameBuf[0] + frameBuf[1]);
                 frameBuf[0] = monoSample;
                 frameBuf[1] = monoSample;
+            } else if (useCrossfeed) {
+                // Кольцевой буфер задержки + НЧ-фильтрация для естественной сцены в наушниках
+                m_cfDelayL[m_cfDelayIdx] = frameBuf[0];
+                m_cfDelayR[m_cfDelayIdx] = frameBuf[1];
+                const int readIdx = (m_cfDelayIdx - cfDelaySamples + kCrossfeedBufSize) % kCrossfeedBufSize;
+                m_cfLpL += cfLpAlpha * (m_cfDelayL[readIdx] - m_cfLpL);
+                m_cfLpR += cfLpAlpha * (m_cfDelayR[readIdx] - m_cfLpR);
+                m_cfDelayIdx = (m_cfDelayIdx + 1) % kCrossfeedBufSize;
+
+                frameBuf[0] = frameBuf[0] * cfDirect + m_cfLpR * cfFeed;
+                frameBuf[1] = frameBuf[1] * cfDirect + m_cfLpL * cfFeed;
             }
 
             frameBuf[0] *= leftGain;
@@ -317,24 +395,30 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
                 frameBuf[1] *= rightGain;
             }
 
-            float framePeak = 0.0f;
-            for (int c = 0; c < channels; ++c) {
-                const float absS = std::abs(frameBuf[c]);
-                if (absS > framePeak) {
-                    framePeak = absS;
+            if (useLimiter) {
+                float framePeak = 0.0f;
+                for (int c = 0; c < channels; ++c) {
+                    const float absS = std::abs(frameBuf[c]);
+                    if (absS > framePeak) {
+                        framePeak = absS;
+                    }
                 }
-            }
 
-            // Плавный stereo-linked лимитер сберегает баланс сцены и убирает хрип на перегрузе
-            if (framePeak > m_limiterEnv) {
-                m_limiterEnv += envAttack * (framePeak - m_limiterEnv);
+                // Плавный stereo-linked лимитер сберегает баланс сцены и убирает хрип на перегрузе
+                if (framePeak > m_limiterEnv) {
+                    m_limiterEnv += envAttack * (framePeak - m_limiterEnv);
+                } else {
+                    m_limiterEnv += envRelease * (framePeak - m_limiterEnv);
+                }
+
+                const float limiterGain = (m_limiterEnv > 0.85f) ? (0.85f / m_limiterEnv) : 1.0f;
+                for (int c = 0; c < channels; ++c) {
+                    writeSample(baseIdx + c, softLimit(frameBuf[c] * limiterGain));
+                }
             } else {
-                m_limiterEnv += envRelease * (framePeak - m_limiterEnv);
-            }
-
-            const float limiterGain = (m_limiterEnv > 0.85f) ? (0.85f / m_limiterEnv) : 1.0f;
-            for (int c = 0; c < channels; ++c) {
-                writeSample(baseIdx + c, softLimit(frameBuf[c] * limiterGain));
+                for (int c = 0; c < channels; ++c) {
+                    writeSample(baseIdx + c, std::clamp(frameBuf[c], -1.0f, 1.0f));
+                }
             }
         }
     }

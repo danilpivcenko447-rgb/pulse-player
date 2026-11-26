@@ -4,6 +4,7 @@
 #include <QAudioBuffer>
 #include <QByteArray>
 #include <QMutex>
+#include <array>
 #include <atomic>
 #include <vector>
 
@@ -11,14 +12,29 @@
  * @brief 10-полосный программный DSP-эквалайзер для аудиоплеера Pulse.
  * Выполняет цифровую IIR-фильтрацию звукового потока с плавным сглаживанием (ramping)
  * всех параметров в реальном времени (без щелчков и «пердежа» при движении ползунков):
- * - 10 октавных полос ISO (31 Гц .. 16 кГц)
+ * - 10 октавных полос ISO (31 Гц .. 16 кГц) + до 16 параметрических полос AutoEQ (PEQ)
  * - Регуляторы тембра Bass (Low-Shelf 90 Гц) и Treble (High-Shelf 10 кГц)
- * - Предусиление (Preamp), баланс каналов (L/R), stereo-linked лимитер и soft-knee
+ * - Bauer/Meier Crossfeed для естественной сцены в наушниках
+ * - Предусиление (Preamp), баланс каналов (L/R), отключаемый stereo-linked лимитер и soft-knee
  */
 class AudioEqualizerDsp
 {
 public:
     static constexpr int kNumBands = 10;
+    static constexpr int kMaxPeqBands = 16;
+
+    enum PeqType {
+        PeqPeaking = 0,
+        PeqLowShelf = 1,
+        PeqHighShelf = 2
+    };
+
+    struct PeqBandSpec {
+        int type{PeqPeaking};
+        double freq{1000.0};
+        double gainDb{0.0};
+        double q{1.4};
+    };
 
     AudioEqualizerDsp();
 
@@ -51,6 +67,13 @@ public:
                    double trebleDb,
                    double balance,
                    bool mono = false);
+
+    // Настройка расширенных DSP-функций (лимитер, Crossfeed для наушников и параметрические фильтры AutoEQ)
+    void setAdvancedDsp(bool limiterEnabled,
+                        bool crossfeedEnabled,
+                        double crossfeedLevel,
+                        const std::vector<PeqBandSpec> &peqBands,
+                        double peqPreampDb);
 
     // Обработка входного QAudioBuffer с фильтрацией и записью в outBuffer для QAudioSink
     bool processAudioBuffer(const QAudioBuffer &inBuffer, QByteArray &outBuffer);
@@ -91,10 +114,25 @@ private:
     bool m_needsSnapOnFirstBuffer{true};
 
     // Огибающая stereo-linked лимитера для предотвращения перегруза при подъёме баса
+    std::atomic<bool> m_limiterEnabled{true};
+    std::atomic<bool> m_crossfeedEnabled{false};
+    double m_crossfeedLevel{0.35};
+    float m_cfLpL{0.0f};
+    float m_cfLpR{0.0f};
+    static constexpr int kCrossfeedBufSize = 128;
+    std::array<float, kCrossfeedBufSize> m_cfDelayL{};
+    std::array<float, kCrossfeedBufSize> m_cfDelayR{};
+    int m_cfDelayIdx{0};
+
     float m_limiterEnv{0.0f};
     double m_sampleRate{44100.0};
 
     BiquadFilter m_filters[kNumBands];
     BiquadFilter m_bassFilter;
     BiquadFilter m_trebleFilter;
+
+    // Параметрические полосы AutoEQ (EqualizerAPO)
+    std::vector<PeqBandSpec> m_peqSpecs;
+    BiquadFilter m_peqFilters[kMaxPeqBands];
+    double m_peqPreampDb{0.0};
 };

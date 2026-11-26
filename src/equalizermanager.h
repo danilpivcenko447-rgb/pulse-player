@@ -4,6 +4,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -25,6 +26,14 @@ class EqualizerManager : public QObject
     Q_PROPERTY(double treble READ treble WRITE setTreble NOTIFY trebleChanged)
     Q_PROPERTY(double balance READ balance WRITE setBalance NOTIFY balanceChanged)
     Q_PROPERTY(bool mono READ isMono WRITE setMono NOTIFY monoChanged)
+    Q_PROPERTY(bool limiterEnabled READ isLimiterEnabled WRITE setLimiterEnabled NOTIFY advancedDspChanged)
+    Q_PROPERTY(bool crossfeedEnabled READ isCrossfeedEnabled WRITE setCrossfeedEnabled NOTIFY advancedDspChanged)
+    Q_PROPERTY(double crossfeedLevel READ crossfeedLevel WRITE setCrossfeedLevel NOTIFY advancedDspChanged)
+    Q_PROPERTY(bool hasAutoEq READ hasAutoEq NOTIFY advancedDspChanged)
+    Q_PROPERTY(QString autoEqName READ autoEqName NOTIFY advancedDspChanged)
+    Q_PROPERTY(int autoEqBandCount READ autoEqBandCount NOTIFY advancedDspChanged)
+    Q_PROPERTY(double autoEqPreamp READ autoEqPreamp NOTIFY advancedDspChanged)
+    Q_PROPERTY(QString autoEqRaw READ autoEqRaw NOTIFY advancedDspChanged)
     // Метаданные 10 полос (freq, label) постоянны — делегаты Repeater в QML не пересоздаются при drag
     Q_PROPERTY(QVariantList bands READ bands CONSTANT)
     // Живые значения усиления 10 полос (дБ) для привязки слайдеров без пересоздания UI
@@ -56,6 +65,24 @@ public:
     bool isMono() const;
     void setMono(bool mono);
 
+    bool isLimiterEnabled() const { return m_limiterEnabled; }
+    void setLimiterEnabled(bool enabled);
+
+    bool isCrossfeedEnabled() const { return m_crossfeedEnabled; }
+    void setCrossfeedEnabled(bool enabled);
+
+    double crossfeedLevel() const { return m_crossfeedLevel; }
+    void setCrossfeedLevel(double level);
+
+    bool hasAutoEq() const { return !m_autoEqName.isEmpty() && m_autoEqBandCount > 0; }
+    QString autoEqName() const { return m_autoEqName; }
+    int autoEqBandCount() const { return m_autoEqBandCount; }
+    double autoEqPreamp() const { return m_autoEqPreamp; }
+    QString autoEqRaw() const { return m_autoEqRaw; }
+
+    Q_INVOKABLE bool importAutoEqFile(const QUrl &fileUrl);
+    Q_INVOKABLE void clearAutoEq();
+
     QVariantList bands() const;
     Q_INVOKABLE void setBandGain(int index, double gainDb);
 
@@ -79,6 +106,7 @@ signals:
     void monoChanged();
     void bandGainsChanged();
     void preampFactorChanged(double factor);
+    void advancedDspChanged();
     void eqChanged(bool enabled,
                    double preampDb,
                    const QVariantList &gains,
@@ -101,6 +129,13 @@ private:
     double m_bass{0.0};    // дБ (-12.0 .. +12.0)
     double m_treble{0.0};  // дБ (-12.0 .. +12.0)
     double m_balance{0.0}; // -1.0 (левый) .. +1.0 (правый)
+    bool m_limiterEnabled{true};
+    bool m_crossfeedEnabled{false};
+    double m_crossfeedLevel{0.35};
+    QString m_autoEqName;
+    QString m_autoEqRaw;
+    int m_autoEqBandCount{0};
+    double m_autoEqPreamp{0.0};
 
     struct BandInfo {
         QString freq;

@@ -231,6 +231,21 @@ private slots:
             QCOMPARE(mgr.gainsList().size(), 10);
         }
         mgr.resetToFlat();
+
+        // Проверка Crossfeed и параметрического AutoEQ в AudioEqualizerDsp
+        AudioEqualizerDsp advDsp;
+        std::vector<AudioEqualizerDsp::PeqBandSpec> peq = {
+            { AudioEqualizerDsp::PeqPeaking, 1000.0, -6.0, 2.0 }
+        };
+        advDsp.configure(true, 0.0, zeroGains, 0.0, 0.0, 0.0, false);
+        advDsp.setAdvancedDsp(true, true, 0.5, peq, 0.0);
+
+        QAudioBuffer test1k = makeStereoSineBuffer(1000.0, 48000, 4800, 0.25f);
+        QByteArray peqOut;
+        QVERIFY(advDsp.processAudioBuffer(test1k, peqOut));
+        // На частоте 1 кГц фильтр -6 дБ должен ослабить сигнал примерно в ~2 раза
+        const double peqRms = channelRmsSteady(peqOut, 0);
+        QVERIFY(peqRms < 0.14);
     }
 };
 

@@ -1,5 +1,9 @@
 #include "equalizermanager.h"
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
 #include <QSettings>
+#include <QTextStream>
 #include <cmath>
 #include <algorithm>
 
@@ -305,6 +309,13 @@ void EqualizerManager::loadSettings()
     settings.beginGroup(QStringLiteral("Equalizer"));
     m_enabled = settings.value(QStringLiteral("enabled"), false).toBool();
     m_mono = settings.value(QStringLiteral("mono"), false).toBool();
+    m_limiterEnabled = settings.value(QStringLiteral("limiterEnabled"), true).toBool();
+    m_crossfeedEnabled = settings.value(QStringLiteral("crossfeedEnabled"), false).toBool();
+    m_crossfeedLevel = std::clamp(settings.value(QStringLiteral("crossfeedLevel"), 0.35).toDouble(), 0.0, 1.0);
+    m_autoEqName = settings.value(QStringLiteral("autoEqName")).toString();
+    m_autoEqRaw = settings.value(QStringLiteral("autoEqRaw")).toString();
+    m_autoEqBandCount = settings.value(QStringLiteral("autoEqBandCount"), 0).toInt();
+    m_autoEqPreamp = settings.value(QStringLiteral("autoEqPreamp"), 0.0).toDouble();
     m_currentPreset = settings.value(QStringLiteral("preset"), QStringLiteral("Обычный (Flat)")).toString();
     m_preamp = std::clamp(settings.value(QStringLiteral("preamp"), 0.0).toDouble(), -6.0, 6.0);
     m_bass = std::clamp(settings.value(QStringLiteral("bass"), 0.0).toDouble(), -12.0, 12.0);
@@ -339,6 +350,13 @@ void EqualizerManager::saveSettings()
     settings.beginGroup(QStringLiteral("Equalizer"));
     settings.setValue(QStringLiteral("enabled"), m_enabled);
     settings.setValue(QStringLiteral("mono"), m_mono);
+    settings.setValue(QStringLiteral("limiterEnabled"), m_limiterEnabled);
+    settings.setValue(QStringLiteral("crossfeedEnabled"), m_crossfeedEnabled);
+    settings.setValue(QStringLiteral("crossfeedLevel"), m_crossfeedLevel);
+    settings.setValue(QStringLiteral("autoEqName"), m_autoEqName);
+    settings.setValue(QStringLiteral("autoEqRaw"), m_autoEqRaw);
+    settings.setValue(QStringLiteral("autoEqBandCount"), m_autoEqBandCount);
+    settings.setValue(QStringLiteral("autoEqPreamp"), m_autoEqPreamp);
     settings.setValue(QStringLiteral("preset"), m_currentPreset);
     settings.setValue(QStringLiteral("preamp"), m_preamp);
     settings.setValue(QStringLiteral("bass"), m_bass);
@@ -351,4 +369,103 @@ void EqualizerManager::saveSettings()
     }
     settings.setValue(QStringLiteral("gains"), gains);
     settings.endGroup();
+}
+
+void EqualizerManager::setLimiterEnabled(bool enabled)
+{
+    if (m_limiterEnabled != enabled) {
+        m_limiterEnabled = enabled;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+void EqualizerManager::setCrossfeedEnabled(bool enabled)
+{
+    if (m_crossfeedEnabled != enabled) {
+        m_crossfeedEnabled = enabled;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+void EqualizerManager::setCrossfeedLevel(double level)
+{
+    level = std::clamp(level, 0.0, 1.0);
+    if (std::abs(m_crossfeedLevel - level) > 0.01) {
+        m_crossfeedLevel = level;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+bool EqualizerManager::importAutoEqFile(const QUrl &fileUrl)
+{
+    const QString localPath = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+    QFile file(localPath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return false;
+    }
+
+    QTextStream in(&file);
+    double preampDb = 0.0;
+    QStringList serializedLines;
+    int bandCount = 0;
+
+    // Парсер стандартного формата AutoEQ / Oratory1990 / EqualizerAPO
+    static const QRegularExpression rePreamp(QStringLiteral("^\\s*Preamp:\\s*([+-]?[0-9]+(?:\\.[0-9]+)?)\\s*dB"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reFilter(QStringLiteral("^\\s*Filter\\s*\\d*:\\s*ON\\s+(PK|PEQ|LS|LSC|HS|HSC)\\s+Fc\\s+([0-9]+(?:\\.[0-9]+)?)\\s*Hz\\s+Gain\\s+([+-]?[0-9]+(?:\\.[0-9]+)?)\\s*dB\\s+Q\\s+([0-9]+(?:\\.[0-9]+)?)"), QRegularExpression::CaseInsensitiveOption);
+
+    while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) {
+            continue;
+        }
+        const auto mPre = rePreamp.match(line);
+        if (mPre.hasMatch()) {
+            preampDb = std::clamp(mPre.captured(1).toDouble(), -15.0, 6.0);
+            continue;
+        }
+        const auto mFlt = reFilter.match(line);
+        if (mFlt.hasMatch() && bandCount < 16) {
+            const QString typeStr = mFlt.captured(1).toUpper();
+            int typeCode = 0;
+            if (typeStr.startsWith(QLatin1String("LS"))) typeCode = 1;
+            else if (typeStr.startsWith(QLatin1String("HS"))) typeCode = 2;
+            const double freq = mFlt.captured(2).toDouble();
+            const double gain = std::clamp(mFlt.captured(3).toDouble(), -15.0, 15.0);
+            const double q = std::clamp(mFlt.captured(4).toDouble(), 0.1, 15.0);
+            serializedLines.append(QStringLiteral("%1,%2,%3,%4").arg(typeCode).arg(freq, 0, 'f', 2).arg(gain, 0, 'f', 2).arg(q, 0, 'f', 3));
+            ++bandCount;
+        }
+    }
+
+    if (bandCount <= 0) {
+        return false;
+    }
+
+    m_autoEqName = QFileInfo(localPath).completeBaseName();
+    m_autoEqRaw = serializedLines.join(QLatin1Char(';'));
+    m_autoEqBandCount = bandCount;
+    m_autoEqPreamp = preampDb;
+
+    if (!m_enabled) {
+        setEnabled(true);
+    }
+    scheduleSaveSettings();
+    emit advancedDspChanged();
+    return true;
+}
+
+void EqualizerManager::clearAutoEq()
+{
+    if (m_autoEqName.isEmpty() && m_autoEqBandCount == 0) {
+        return;
+    }
+    m_autoEqName.clear();
+    m_autoEqRaw.clear();
+    m_autoEqBandCount = 0;
+    m_autoEqPreamp = 0.0;
+    scheduleSaveSettings();
+    emit advancedDspChanged();
 }

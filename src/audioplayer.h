@@ -270,6 +270,11 @@ public slots:
                                      double trebleDb = 0.0,
                                      double balance = 0.0,
                                      bool mono = false);
+    Q_INVOKABLE void updateAdvancedDsp(bool limiterEnabled,
+                                       bool crossfeedEnabled,
+                                       double crossfeedLevel,
+                                       const QString &autoEqRaw,
+                                       double autoEqPreampDb);
 
     // Управление аудиоустройствами вывода
     QVariantList audioDevices() const;

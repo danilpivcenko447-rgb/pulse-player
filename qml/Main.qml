@@ -958,6 +958,15 @@ ApplicationWindow {
         onEqChanged: (enabled, preampDb, gains, bassDb, trebleDb, balance, mono) => {
             player.updateEqualizer(enabled, preampDb, gains, bassDb, trebleDb, balance, mono)
         }
+        onAdvancedDspChanged: {
+            player.updateAdvancedDsp(
+                eqManager.limiterEnabled,
+                eqManager.crossfeedEnabled,
+                eqManager.crossfeedLevel,
+                eqManager.autoEqRaw,
+                eqManager.autoEqPreamp
+            )
+        }
         Component.onCompleted: {
             player.setPreampFactor(eqManager.effectivePreampFactor())
             player.updateEqualizer(
@@ -968,6 +977,13 @@ ApplicationWindow {
                 eqManager.treble,
                 eqManager.balance,
                 eqManager.mono
+            )
+            player.updateAdvancedDsp(
+                eqManager.limiterEnabled,
+                eqManager.crossfeedEnabled,
+                eqManager.crossfeedLevel,
+                eqManager.autoEqRaw,
+                eqManager.autoEqPreamp
             )
         }
     }
@@ -2700,6 +2716,101 @@ ApplicationWindow {
                     iconName: "check"
                     text: qsTr("Готово")
                     onClicked: equalizerDialog.close()
+                }
+            }
+
+            // Расширенный DSP: Лимитер, Crossfeed для наушников и импорт AutoEQ (.txt)
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: advDspCol.implicitHeight + 16
+                radius: Theme.radiusMedium
+                color: Theme.alpha(Theme.surfaceContainerHigh, 0.55)
+                border.width: 1
+                border.color: Theme.outlineVariant
+                opacity: eqManager.enabled ? 1.0 : 0.45
+                enabled: eqManager.enabled
+
+                ColumnLayout {
+                    id: advDspCol
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        RowLayout {
+                            spacing: 4
+                            Switch {
+                                checked: eqManager.limiterEnabled
+                                onToggled: eqManager.limiterEnabled = checked
+                            }
+                            Text {
+                                text: qsTr("Лимитер")
+                                font.pixelSize: Theme.fontCaption
+                                color: eqManager.limiterEnabled ? Theme.textPrimary : Theme.textSecondary
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 4
+                            Switch {
+                                checked: eqManager.crossfeedEnabled
+                                onToggled: eqManager.crossfeedEnabled = checked
+                            }
+                            Text {
+                                text: qsTr("Crossfeed")
+                                font.pixelSize: Theme.fontCaption
+                                color: eqManager.crossfeedEnabled ? Theme.accent : Theme.textSecondary
+                            }
+                        }
+
+                        EqHorizontalSlider {
+                            Layout.fillWidth: true
+                            visible: eqManager.crossfeedEnabled
+                            labelText: qsTr("Сцена:")
+                            fromValue: 0.1
+                            toValue: 1.0
+                            stepValue: 0.05
+                            currentValue: eqManager.crossfeedLevel
+                            valueText: Math.round(eqManager.crossfeedLevel * 100) + "%"
+                            onValueChangedByUser: (val) => eqManager.crossfeedLevel = val
+                            onResetRequested: eqManager.crossfeedLevel = 0.35
+                        }
+
+                        Item { Layout.fillWidth: true; visible: !eqManager.crossfeedEnabled }
+
+                        ExpressiveButton {
+                            variant: "tonal"
+                            iconName: "upload_file"
+                            text: eqManager.hasAutoEq
+                                  ? qsTr("AutoEQ: %1 (%2)").arg(eqManager.autoEqName).arg(eqManager.autoEqBandCount)
+                                  : qsTr("Импорт AutoEQ (.txt)")
+                            onClicked: autoEqFileDialog.open()
+                        }
+
+                        ExpressiveButton {
+                            variant: "tonal"
+                            iconName: "close"
+                            visible: eqManager.hasAutoEq
+                            text: qsTr("Сброс PEQ")
+                            onClicked: eqManager.clearAutoEq()
+                        }
+                    }
+                }
+            }
+
+            FileDialog {
+                id: autoEqFileDialog
+                title: qsTr("Выберите профиль AutoEQ / EqualizerAPO (.txt)")
+                nameFilters: [qsTr("Профили AutoEQ (*.txt)"), qsTr("Все файлы (*)")]
+                onAccepted: {
+                    if (!eqManager.importAutoEqFile(selectedFile)) {
+                        root.showToast(qsTr("Не удалось прочитать фильтры AutoEQ из файла"));
+                    } else {
+                        root.showToast(qsTr("Загружен профиль AutoEQ: %1").arg(eqManager.autoEqName));
+                    }
                 }
             }
         }

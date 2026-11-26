@@ -3266,6 +3266,31 @@ void AudioPlayer::updateEqualizer(bool enabled,
     updateEffectiveVolume();
 }
 
+void AudioPlayer::updateAdvancedDsp(bool limiterEnabled,
+                                    bool crossfeedEnabled,
+                                    double crossfeedLevel,
+                                    const QString &autoEqRaw,
+                                    double autoEqPreampDb)
+{
+    std::vector<AudioEqualizerDsp::PeqBandSpec> specs;
+    if (!autoEqRaw.isEmpty()) {
+        const QStringList items = autoEqRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        specs.reserve(items.size());
+        for (const QString &item : items) {
+            const QStringList parts = item.split(QLatin1Char(','));
+            if (parts.size() == 4) {
+                AudioEqualizerDsp::PeqBandSpec sp;
+                sp.type = parts[0].toInt();
+                sp.freq = parts[1].toDouble();
+                sp.gainDb = parts[2].toDouble();
+                sp.q = parts[3].toDouble();
+                specs.push_back(sp);
+            }
+        }
+    }
+    m_eqDsp.setAdvancedDsp(limiterEnabled, crossfeedEnabled, crossfeedLevel, specs, autoEqPreampDb);
+}
+
 void AudioPlayer::checkPlaybackWatchdog()
 {
     if (m_isDsdTrack || !m_player || m_player->playbackState() != QMediaPlayer::PlayingState || m_isFadingToPause) {
