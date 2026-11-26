@@ -262,7 +262,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Цвета из обложки")
                                     checked: Theme.dynamicColors
                                     onToggled: Theme.dynamicColors = checked
@@ -376,7 +376,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Автозагрузка оформления винила и дисков")
                                     checked: root.player ? root.player.autoDownloadVinylArt : true
                                     onToggled: {
@@ -747,7 +747,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     checked: !!(spatialManager && spatialManager.enabled)
                                     onToggled: {
                                         if (spatialManager) {
@@ -970,7 +970,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Нормализация громкости")
                                     checked: player.replayGainEnabled
                                     onToggled: player.replayGainEnabled = checked
@@ -1007,7 +1007,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Пропуск тишины")
                                     checked: player ? player.skipSilence : false
                                     onToggled: if (player) player.skipSilence = checked
@@ -1163,7 +1163,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Пословное караоке")
                                     checked: AppearanceSettings.wordByWordKaraoke
                                     onToggled: AppearanceSettings.wordByWordKaraoke = checked
@@ -1199,7 +1199,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Онлайн-поиск текстов песен")
                                     checked: lyricsManager.fetchOnline
                                     onToggled: lyricsManager.fetchOnline = checked
@@ -1231,7 +1231,7 @@ Item {
                                         color: Theme.textPrimary
                                     }
 
-                                    Switch {
+                                    ExpressiveSwitch {
                                         checked: lyricsManager.providerLrcRed
                                         onToggled: lyricsManager.providerLrcRed = checked
                                     }
@@ -1248,7 +1248,7 @@ Item {
                                         color: Theme.textPrimary
                                     }
 
-                                    Switch {
+                                    ExpressiveSwitch {
                                         checked: lyricsManager.providerLrclib
                                         onToggled: lyricsManager.providerLrclib = checked
                                     }
@@ -1265,7 +1265,7 @@ Item {
                                         color: Theme.textPrimary
                                     }
 
-                                    Switch {
+                                    ExpressiveSwitch {
                                         checked: lyricsManager.providerKugou
                                         onToggled: lyricsManager.providerKugou = checked
                                     }
@@ -1301,7 +1301,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Автогенерация караоке через Whisper")
                                     checked: lyricsManager.autoGenerateLyrics
                                     onToggled: lyricsManager.autoGenerateLyrics = checked
@@ -1389,7 +1389,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Сворачивать в трей при закрытии")
                                     checked: player ? player.closeToTray : true
                                     onToggled: if (player) player.closeToTray = checked
@@ -1419,7 +1419,7 @@ Item {
                                     }
                                 }
 
-                                Switch {
+                                ExpressiveSwitch {
                                     Accessible.name: qsTr("Кнопки управления в панели задач Windows")
                                     checked: taskbarManager ? taskbarManager.enabled : true
                                     onToggled: if (taskbarManager) taskbarManager.enabled = checked
@@ -1726,7 +1726,7 @@ Item {
                                         }
                                     }
 
-                                    Switch {
+                                    ExpressiveSwitch {
                                         checked: root.integrationManager ? root.integrationManager.discordEnabled : false
                                         onToggled: {
                                             if (root.integrationManager) {
@@ -1794,7 +1794,7 @@ Item {
                                         color: Theme.textPrimary
                                     }
 
-                                    Switch {
+                                    ExpressiveSwitch {
                                         checked: root.integrationManager ? root.integrationManager.discordShowFormat : true
                                         onToggled: {
                                             if (root.integrationManager) {
@@ -1854,7 +1854,7 @@ Item {
                                         }
                                     }
 
-                                    Switch {
+                                    ExpressiveSwitch {
                                         checked: root.integrationManager ? root.integrationManager.lastfmEnabled : false
                                         onToggled: {
                                             if (root.integrationManager) {
@@ -2039,7 +2039,7 @@ Item {
                                         }
                                     }
 
-                                    Switch {
+                                    ExpressiveSwitch {
                                         checked: root.integrationManager ? root.integrationManager.listenbrainzEnabled : false
                                         onToggled: {
                                             if (root.integrationManager) {

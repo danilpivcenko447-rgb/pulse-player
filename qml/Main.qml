@@ -2349,19 +2349,9 @@ ApplicationWindow {
 
         background: Rectangle {
             radius: Theme.radiusCard
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.96)
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.90)
+            border.color: Theme.glassEdge
             border.width: 1
-
-            // Двойной контур в стиле Fluent / Material 3
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                radius: Theme.radiusCard - 1
-                color: "transparent"
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(255, 255, 255, 0.35)
-                border.width: 1
-            }
         }
 
         contentItem: ColumnLayout {
@@ -2412,7 +2402,7 @@ ApplicationWindow {
                 }
 
                 // Переключатель ВКЛ / ВЫКЛ
-                Switch {
+                ExpressiveSwitch {
                     id: eqSwitch
                     checked: eqManager.enabled
                     onToggled: eqManager.enabled = checked
@@ -2496,10 +2486,9 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 190
-                radius: Theme.radiusMedium
-                color: Theme.surfaceVariant
-                border.color: Theme.borderLight
-                border.width: 1
+                radius: Theme.cardRadius
+                color: Theme.cardFill
+                border.width: 0
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
                 Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
@@ -2529,7 +2518,7 @@ ApplicationWindow {
                                 color: bandGain !== 0 ? Theme.accent : Theme.textTertiary
                             }
 
-                            // Вертикальный слайдер
+                            // Вертикальный слайдер (в Qt.Vertical to=12 наверху, from=-12 внизу)
                             Slider {
                                 id: bandSlider
                                 Layout.alignment: Qt.AlignHCenter
@@ -2537,8 +2526,8 @@ ApplicationWindow {
                                 Layout.preferredWidth: 28
                                 implicitWidth: 28
                                 orientation: Qt.Vertical
-                                from: 12.0
-                                to: -12.0
+                                from: -12.0
+                                to: 12.0
                                 stepSize: 0.5
                                 Component.onCompleted: value = bandGain
                                 onMoved: eqManager.setBandGain(index, value)
@@ -2711,7 +2700,7 @@ ApplicationWindow {
                     opacity: eqManager.enabled ? 1.0 : 0.4
                     enabled: eqManager.enabled
 
-                    Switch {
+                    ExpressiveSwitch {
                         id: monoSwitch
                         checked: eqManager.mono
                         onToggled: eqManager.mono = checked
@@ -2738,10 +2727,9 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: advDspCol.implicitHeight + 16
-                radius: Theme.radiusMedium
-                color: Theme.alpha(Theme.surfaceContainerHigh, 0.55)
-                border.width: 1
-                border.color: Theme.outlineVariant
+                radius: Theme.cardRadius
+                color: Theme.cardFill
+                border.width: 0
                 opacity: eqManager.enabled ? 1.0 : 0.45
                 enabled: eqManager.enabled
 
@@ -2756,8 +2744,8 @@ ApplicationWindow {
                         spacing: 12
 
                         RowLayout {
-                            spacing: 4
-                            Switch {
+                            spacing: 6
+                            ExpressiveSwitch {
                                 checked: eqManager.deviceProfilesEnabled
                                 onToggled: eqManager.deviceProfilesEnabled = checked
                             }
@@ -2780,8 +2768,8 @@ ApplicationWindow {
                         spacing: 12
 
                         RowLayout {
-                            spacing: 4
-                            Switch {
+                            spacing: 6
+                            ExpressiveSwitch {
                                 checked: eqManager.limiterEnabled
                                 onToggled: eqManager.limiterEnabled = checked
                             }
@@ -2793,8 +2781,8 @@ ApplicationWindow {
                         }
 
                         RowLayout {
-                            spacing: 4
-                            Switch {
+                            spacing: 6
+                            ExpressiveSwitch {
                                 checked: eqManager.crossfeedEnabled
                                 onToggled: eqManager.crossfeedEnabled = checked
                             }

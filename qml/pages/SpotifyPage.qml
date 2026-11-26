@@ -2549,10 +2549,9 @@ Item {
                     // 2. ИНСТРУКЦИЯ ПО НАСТРОЙКЕ СВОЕГО CLIENT ID (ДЛЯ ВХОДА БЕЗ ОШИБКИ 403)
                     Rectangle {
                         Layout.fillWidth: true
-                        radius: Theme.radiusMedium
-                        color: Theme.surfaceContainerHigh
-                        border.color: Theme.outlineVariant
-                        border.width: 1
+                        radius: Theme.cardRadius
+                        color: Theme.cardFill
+                        border.width: 0
                         implicitHeight: guideCol.implicitHeight + 32
 
                         ColumnLayout {
