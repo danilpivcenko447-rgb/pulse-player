@@ -163,6 +163,8 @@ qt_add_qml_module(MusicPlayer
         src/globalkeyfilter.cpp
         src/taskbarmanager.h
         src/taskbarmanager.cpp
+        src/windowssmtcmanager.h
+        src/windowssmtcmanager.cpp
         src/wasapimanager.h
         src/wasapimanager.cpp
         src/wasapiexclusiveengine.h

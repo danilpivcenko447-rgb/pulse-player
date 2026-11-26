@@ -732,6 +732,13 @@ ApplicationWindow {
         window: root
     }
 
+    // Интеграция с Windows 10/11 SMTC (виджет громкости / экрана блокировки и медиа-клавиши наушников)
+    WindowsSmtcManager {
+        id: windowsSmtcManager
+        player: player
+        window: root
+    }
+
     // WASAPI Exclusive Mode (Бит-в-бит прямой вывод для аудиофилов)
     WasapiManager {
         id: wasapiManager
