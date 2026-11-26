@@ -13,31 +13,9 @@
 #include <systemmediatransportcontrolsinterop.h>
 #include <atomic>
 
-namespace {
-
-// Стандартные WinRT GUID для Windows.Media.SystemMediaTransportControls (Windows 10/11 ABI)
-static const IID kIID_ISystemMediaTransportControls = {
-    0x99FA3FF4, 0x1742, 0x42A6, { 0x90, 0x2E, 0x08, 0x7D, 0x41, 0xF9, 0x65, 0xEC }
-};
-static const IID kIID_ISystemMediaTransportControlsDisplayUpdater = {
-    0x8ABBC53E, 0xFA55, 0x4ECF, { 0xAD, 0x8E, 0xC9, 0x84, 0xE5, 0xDD, 0x15, 0x50 }
-};
-static const IID kIID_IMusicDisplayProperties = {
-    0x6BBF0C59, 0xD0A0, 0x4D26, { 0x92, 0xA0, 0xF9, 0x78, 0xE1, 0xD1, 0x8E, 0x7B }
-};
-static const IID kIID_ISystemMediaTransportControlsButtonPressedEventArgs = {
-    0xB7F47116, 0xA56F, 0x4DC8, { 0x9E, 0x11, 0x92, 0x03, 0x1F, 0x4A, 0x87, 0xC2 }
-};
-// TypedEventHandler<SystemMediaTransportControls, SystemMediaTransportControlsButtonPressedEventArgs>
-static const IID kIID_SmtcButtonPressedHandler = {
-    0x0505048E, 0x1908, 0x53D3, { 0x9A, 0x41, 0xE4, 0xAC, 0xFE, 0x0B, 0x7E, 0xB3 }
-};
-
-struct WinRtEventRegistrationToken {
-    int64_t value;
-};
-
-struct IWinRtMusicDisplayProperties : public IInspectable
+// Интерфейсы WinRT ABI вынесены из анонимного namespace, чтобы компилятор GCC (-O3)
+// не выполнял девиртуализацию внешних COM-объектов как недостижимый код.
+struct DECLSPEC_NOVTABLE IWinRtMusicDisplayProperties : public IInspectable
 {
     virtual HRESULT STDMETHODCALLTYPE get_Title(HSTRING *value) = 0;
     virtual HRESULT STDMETHODCALLTYPE put_Title(HSTRING value) = 0;
@@ -47,7 +25,7 @@ struct IWinRtMusicDisplayProperties : public IInspectable
     virtual HRESULT STDMETHODCALLTYPE put_Artist(HSTRING value) = 0;
 };
 
-struct IWinRtDisplayUpdater : public IInspectable
+struct DECLSPEC_NOVTABLE IWinRtDisplayUpdater : public IInspectable
 {
     virtual HRESULT STDMETHODCALLTYPE get_Type(int *value) = 0;
     virtual HRESULT STDMETHODCALLTYPE put_Type(int value) = 0;
@@ -63,17 +41,21 @@ struct IWinRtDisplayUpdater : public IInspectable
     virtual HRESULT STDMETHODCALLTYPE Update() = 0;
 };
 
-struct IWinRtButtonPressedEventArgs : public IInspectable
+struct DECLSPEC_NOVTABLE IWinRtButtonPressedEventArgs : public IInspectable
 {
     virtual HRESULT STDMETHODCALLTYPE get_Button(int *value) = 0;
 };
 
-struct IWinRtButtonPressedHandler : public IUnknown
+struct DECLSPEC_NOVTABLE IWinRtButtonPressedHandler : public IUnknown
 {
     virtual HRESULT STDMETHODCALLTYPE Invoke(IInspectable *sender, IWinRtButtonPressedEventArgs *args) = 0;
 };
 
-struct IWinRtSmtc : public IInspectable
+struct WinRtEventRegistrationToken {
+    int64_t value;
+};
+
+struct DECLSPEC_NOVTABLE IWinRtSmtc : public IInspectable
 {
     virtual HRESULT STDMETHODCALLTYPE get_PlaybackStatus(int *value) = 0;
     virtual HRESULT STDMETHODCALLTYPE put_PlaybackStatus(int value) = 0;
@@ -103,6 +85,26 @@ struct IWinRtSmtc : public IInspectable
     virtual HRESULT STDMETHODCALLTYPE put_IsChannelDownEnabled(boolean value) = 0;
     virtual HRESULT STDMETHODCALLTYPE add_ButtonPressed(IWinRtButtonPressedHandler *handler, WinRtEventRegistrationToken *token) = 0;
     virtual HRESULT STDMETHODCALLTYPE remove_ButtonPressed(WinRtEventRegistrationToken token) = 0;
+};
+
+namespace {
+
+// Стандартные WinRT GUID для Windows.Media.SystemMediaTransportControls (Windows 10/11 ABI)
+static const IID kIID_ISystemMediaTransportControls = {
+    0x99FA3FF4, 0x1742, 0x42A6, { 0x90, 0x2E, 0x08, 0x7D, 0x41, 0xF9, 0x65, 0xEC }
+};
+static const IID kIID_ISystemMediaTransportControlsDisplayUpdater = {
+    0x8ABBC53E, 0xFA55, 0x4ECF, { 0xAD, 0x8E, 0xC9, 0x84, 0xE5, 0xDD, 0x15, 0x50 }
+};
+static const IID kIID_IMusicDisplayProperties = {
+    0x6BBF0C59, 0xD0A0, 0x4D26, { 0x92, 0xA0, 0xF9, 0x78, 0xE1, 0xD1, 0x8E, 0x7B }
+};
+static const IID kIID_ISystemMediaTransportControlsButtonPressedEventArgs = {
+    0xB7F47116, 0xA56F, 0x4DC8, { 0x9E, 0x11, 0x92, 0x03, 0x1F, 0x4A, 0x87, 0xC2 }
+};
+// TypedEventHandler<SystemMediaTransportControls, SystemMediaTransportControlsButtonPressedEventArgs>
+static const IID kIID_SmtcButtonPressedHandler = {
+    0x0505048E, 0x1908, 0x53D3, { 0x9A, 0x41, 0xE4, 0xAC, 0xFE, 0x0B, 0x7E, 0xB3 }
 };
 
 class SmtcButtonHandlerImpl final : public IWinRtButtonPressedHandler
