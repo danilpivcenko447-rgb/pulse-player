@@ -316,6 +316,7 @@ void EqualizerManager::loadSettings()
     m_autoEqRaw = settings.value(QStringLiteral("autoEqRaw")).toString();
     m_autoEqBandCount = settings.value(QStringLiteral("autoEqBandCount"), 0).toInt();
     m_autoEqPreamp = settings.value(QStringLiteral("autoEqPreamp"), 0.0).toDouble();
+    m_deviceProfilesEnabled = settings.value(QStringLiteral("deviceProfilesEnabled"), true).toBool();
     m_currentPreset = settings.value(QStringLiteral("preset"), QStringLiteral("Обычный (Flat)")).toString();
     m_preamp = std::clamp(settings.value(QStringLiteral("preamp"), 0.0).toDouble(), -6.0, 6.0);
     m_bass = std::clamp(settings.value(QStringLiteral("bass"), 0.0).toDouble(), -12.0, 12.0);
@@ -357,6 +358,7 @@ void EqualizerManager::saveSettings()
     settings.setValue(QStringLiteral("autoEqRaw"), m_autoEqRaw);
     settings.setValue(QStringLiteral("autoEqBandCount"), m_autoEqBandCount);
     settings.setValue(QStringLiteral("autoEqPreamp"), m_autoEqPreamp);
+    settings.setValue(QStringLiteral("deviceProfilesEnabled"), m_deviceProfilesEnabled);
     settings.setValue(QStringLiteral("preset"), m_currentPreset);
     settings.setValue(QStringLiteral("preamp"), m_preamp);
     settings.setValue(QStringLiteral("bass"), m_bass);
@@ -369,6 +371,124 @@ void EqualizerManager::saveSettings()
     }
     settings.setValue(QStringLiteral("gains"), gains);
     settings.endGroup();
+
+    if (m_deviceProfilesEnabled && !m_switchingDevice && !m_activeDeviceId.isEmpty()) {
+        saveDeviceProfile(m_activeDeviceId);
+    }
+}
+
+void EqualizerManager::setDeviceProfilesEnabled(bool enabled)
+{
+    if (m_deviceProfilesEnabled != enabled) {
+        m_deviceProfilesEnabled = enabled;
+        scheduleSaveSettings();
+        emit deviceProfilesChanged();
+        if (m_deviceProfilesEnabled && !m_activeDeviceId.isEmpty()) {
+            saveDeviceProfile(m_activeDeviceId);
+        }
+    }
+}
+
+void EqualizerManager::saveDeviceProfile(const QString &deviceId)
+{
+    if (deviceId.isEmpty()) return;
+    QSettings settings;
+    settings.beginGroup(QStringLiteral("EqualizerDeviceProfiles/") + deviceId);
+    settings.setValue(QStringLiteral("enabled"), m_enabled);
+    settings.setValue(QStringLiteral("preset"), m_currentPreset);
+    settings.setValue(QStringLiteral("preamp"), m_preamp);
+    settings.setValue(QStringLiteral("bass"), m_bass);
+    settings.setValue(QStringLiteral("treble"), m_treble);
+    settings.setValue(QStringLiteral("balance"), m_balance);
+    settings.setValue(QStringLiteral("mono"), m_mono);
+    settings.setValue(QStringLiteral("crossfeedEnabled"), m_crossfeedEnabled);
+    settings.setValue(QStringLiteral("crossfeedLevel"), m_crossfeedLevel);
+    settings.setValue(QStringLiteral("limiterEnabled"), m_limiterEnabled);
+    QVariantList gains;
+    for (const auto &b : m_bandList) gains.append(b.gain);
+    settings.setValue(QStringLiteral("gains"), gains);
+    settings.endGroup();
+}
+
+bool EqualizerManager::loadDeviceProfile(const QString &deviceId)
+{
+    if (deviceId.isEmpty()) return false;
+    QSettings settings;
+    const QString group = QStringLiteral("EqualizerDeviceProfiles/") + deviceId;
+    if (!settings.childGroups().contains(QStringLiteral("EqualizerDeviceProfiles"))) {
+        return false;
+    }
+    settings.beginGroup(group);
+    if (!settings.contains(QStringLiteral("preset"))) {
+        settings.endGroup();
+        return false;
+    }
+
+    m_switchingDevice = true;
+    m_enabled = settings.value(QStringLiteral("enabled"), false).toBool();
+    m_currentPreset = settings.value(QStringLiteral("preset"), QStringLiteral("Обычный (Flat)")).toString();
+    m_preamp = std::clamp(settings.value(QStringLiteral("preamp"), 0.0).toDouble(), -6.0, 6.0);
+    m_bass = std::clamp(settings.value(QStringLiteral("bass"), 0.0).toDouble(), -12.0, 12.0);
+    m_treble = std::clamp(settings.value(QStringLiteral("treble"), 0.0).toDouble(), -12.0, 12.0);
+    m_balance = std::clamp(settings.value(QStringLiteral("balance"), 0.0).toDouble(), -1.0, 1.0);
+    m_mono = settings.value(QStringLiteral("mono"), false).toBool();
+    m_crossfeedEnabled = settings.value(QStringLiteral("crossfeedEnabled"), false).toBool();
+    m_crossfeedLevel = std::clamp(settings.value(QStringLiteral("crossfeedLevel"), 0.35).toDouble(), 0.0, 1.0);
+    m_limiterEnabled = settings.value(QStringLiteral("limiterEnabled"), true).toBool();
+    const QVariantList savedGains = settings.value(QStringLiteral("gains")).toList();
+    if (savedGains.size() == m_bandList.size()) {
+        for (int i = 0; i < m_bandList.size(); ++i) {
+            m_bandList[i].gain = std::clamp(savedGains[i].toDouble(), -12.0, 12.0);
+        }
+    }
+    settings.endGroup();
+    m_switchingDevice = false;
+
+    emit enabledChanged();
+    emit presetChanged();
+    emit preampChanged();
+    emit bassChanged();
+    emit trebleChanged();
+    emit balanceChanged();
+    emit monoChanged();
+    emit bandGainsChanged();
+    emit preampFactorChanged(effectivePreampFactor());
+    emitEqChanged();
+    emit advancedDspChanged();
+    return true;
+}
+
+void EqualizerManager::onAudioDeviceChanged(const QString &deviceId, const QString &deviceName)
+{
+    if (m_activeDeviceId == deviceId && m_activeDeviceName == deviceName) {
+        return;
+    }
+
+    if (m_deviceProfilesEnabled && !m_activeDeviceId.isEmpty()) {
+        saveDeviceProfile(m_activeDeviceId);
+    }
+
+    m_activeDeviceId = deviceId;
+    m_activeDeviceName = deviceName;
+    emit deviceProfilesChanged();
+
+    if (!m_deviceProfilesEnabled || deviceId.isEmpty()) {
+        return;
+    }
+
+    if (loadDeviceProfile(deviceId)) {
+        return;
+    }
+
+    // Автоматический подбор профиля при первом подключении Bowers & Wilkins Px7 S2e
+    if (deviceName.contains(QStringLiteral("Px7"), Qt::CaseInsensitive)
+        || deviceName.contains(QStringLiteral("Bowers"), Qt::CaseInsensitive)) {
+        m_switchingDevice = true;
+        setEnabled(true);
+        setPreset(QStringLiteral("B&W Px7 S2e (Нейтральный / Harman)"));
+        m_switchingDevice = false;
+        saveDeviceProfile(deviceId);
+    }
 }
 
 void EqualizerManager::setLimiterEnabled(bool enabled)

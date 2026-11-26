@@ -9,6 +9,7 @@ Item {
     id: root
 
     property var player
+    property var eqManager: null
     property var lyricsManager: null
     property var spatialManager: null
     property var wasapiManager: null
@@ -258,6 +259,206 @@ Item {
         id: addLyricsDialog
         lyricsManager: root.lyricsManager
         onSelectFileRequested: root.openLrcFileDialogRequested()
+    }
+
+    // Диалог подробного пути сигнала (Signal Path в стиле Roon / Poweramp)
+    Dialog {
+        id: signalPathDialog
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        width: Math.min(480, root.width - 40)
+        padding: 20
+
+        background: Rectangle {
+            radius: Theme.radiusLarge
+            color: Theme.surfaceContainer
+            border.width: 1
+            border.color: Theme.glassBorderColor
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Icon {
+                    name: "graphic_eq"
+                    size: 22
+                    color: Theme.primary
+                }
+                Text {
+                    text: qsTr("Путь сигнала (Signal Path)")
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Theme.fontTitle
+                    font.bold: true
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                }
+            }
+
+            // 1. Источник
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: spSourceCol.implicitHeight + 16
+                radius: Theme.radiusMedium
+                color: Theme.surfaceContainerLow
+                ColumnLayout {
+                    id: spSourceCol
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 2
+                    Text {
+                        text: qsTr("1. Источник")
+                        font.pixelSize: Theme.fontCaption
+                        font.bold: true
+                        color: Theme.primary
+                    }
+                    Text {
+                        text: (root.player && root.player.currentFormatInfo)
+                              ? root.player.currentFormatInfo
+                              : qsTr("Аудиопоток")
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.textPrimary
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
+            // 2. Нормализация / Preamp
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: spGainCol.implicitHeight + 16
+                radius: Theme.radiusMedium
+                color: Theme.surfaceContainerLow
+                ColumnLayout {
+                    id: spGainCol
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 2
+                    Text {
+                        text: qsTr("2. Громкость и ReplayGain")
+                        font.pixelSize: Theme.fontCaption
+                        font.bold: true
+                        color: Theme.primary
+                    }
+                    Text {
+                        readonly property string rgText: (root.player && root.player.replayGainEnabled && root.player.hasReplayGain)
+                            ? qsTr("ReplayGain: %1 dB").arg(root.player.replayGainDb.toFixed(1))
+                            : qsTr("ReplayGain: Выкл")
+                        readonly property string preText: (root.eqManager && root.eqManager.enabled)
+                            ? qsTr(" • Preamp: %1 dB").arg(root.eqManager.preamp.toFixed(1))
+                            : ""
+                        text: rgText + preText
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.textPrimary
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
+            // 3. Цифровой DSP
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: spDspCol.implicitHeight + 16
+                radius: Theme.radiusMedium
+                color: Theme.surfaceContainerLow
+                ColumnLayout {
+                    id: spDspCol
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 2
+                    Text {
+                        text: qsTr("3. Цифровая обработка (DSP)")
+                        font.pixelSize: Theme.fontCaption
+                        font.bold: true
+                        color: Theme.primary
+                    }
+                    Text {
+                        text: {
+                            if (!root.eqManager || !root.eqManager.enabled) {
+                                return qsTr("Отключена (прямой Bit-Perfect поток без изменений)");
+                            }
+                            var parts = [qsTr("10-полосный EQ: %1").arg(root.eqManager.currentPreset)];
+                            if (root.eqManager.hasAutoEq) parts.push(qsTr("AutoEQ (%1)").arg(root.eqManager.autoEqName));
+                            if (root.eqManager.crossfeedEnabled) parts.push(qsTr("Crossfeed %1%").arg(Math.round(root.eqManager.crossfeedLevel * 100)));
+                            if (root.eqManager.mono) parts.push(qsTr("Моно"));
+                            parts.push(root.eqManager.limiterEnabled ? qsTr("Лимитер: Вкл") : qsTr("Лимитер: Выкл"));
+                            return parts.join(" • ");
+                        }
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.textPrimary
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
+            // 4. Вывод звука
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: spOutCol.implicitHeight + 16
+                radius: Theme.radiusMedium
+                color: Theme.surfaceContainerLow
+                ColumnLayout {
+                    id: spOutCol
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 2
+                    Text {
+                        text: qsTr("4. Устройство вывода")
+                        font.pixelSize: Theme.fontCaption
+                        font.bold: true
+                        color: Theme.primary
+                    }
+                    Text {
+                        text: {
+                            var dev = (root.player && root.player.currentAudioDeviceName) ? root.player.currentAudioDeviceName : qsTr("Системное устройство");
+                            var mode = (root.player && root.player.activeOutputModeText) ? root.player.activeOutputModeText : "WASAPI Shared";
+                            return dev + " — " + mode;
+                        }
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.textPrimary
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 8
+
+                ExpressiveButton {
+                    variant: "tonal"
+                    iconName: "tune"
+                    text: qsTr("Эквалайзер")
+                    onClicked: {
+                        signalPathDialog.close();
+                        root.openEqualizerRequested();
+                    }
+                }
+                ExpressiveButton {
+                    variant: "tonal"
+                    iconName: "info"
+                    text: qsTr("Свойства файла")
+                    onClicked: {
+                        signalPathDialog.close();
+                        root.openTrackPropertiesRequested();
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                ExpressiveButton {
+                    variant: "filled"
+                    text: qsTr("Закрыть")
+                    onClicked: signalPathDialog.close()
+                }
+            }
+        }
     }
 
     Connections {
@@ -927,14 +1128,14 @@ Item {
                         }
                     }
 
-                    // Чип аудио-формата
+                    // Чип аудио-формата (открывает подробный «Путь сигнала / Signal Path»)
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
                         FormatChip {
                             player: root.player
                             spatialManager: root.spatialManager
                             formatText: (root.player && root.player.currentFormatInfo) ? root.player.currentFormatInfo : ""
-                            onClicked: root.openTrackPropertiesRequested()
+                            onClicked: signalPathDialog.open()
                         }
                     }
 

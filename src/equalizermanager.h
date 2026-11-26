@@ -34,6 +34,8 @@ class EqualizerManager : public QObject
     Q_PROPERTY(int autoEqBandCount READ autoEqBandCount NOTIFY advancedDspChanged)
     Q_PROPERTY(double autoEqPreamp READ autoEqPreamp NOTIFY advancedDspChanged)
     Q_PROPERTY(QString autoEqRaw READ autoEqRaw NOTIFY advancedDspChanged)
+    Q_PROPERTY(bool deviceProfilesEnabled READ isDeviceProfilesEnabled WRITE setDeviceProfilesEnabled NOTIFY deviceProfilesChanged)
+    Q_PROPERTY(QString activeDeviceName READ activeDeviceName NOTIFY deviceProfilesChanged)
     // Метаданные 10 полос (freq, label) постоянны — делегаты Repeater в QML не пересоздаются при drag
     Q_PROPERTY(QVariantList bands READ bands CONSTANT)
     // Живые значения усиления 10 полос (дБ) для привязки слайдеров без пересоздания UI
@@ -83,6 +85,11 @@ public:
     Q_INVOKABLE bool importAutoEqFile(const QUrl &fileUrl);
     Q_INVOKABLE void clearAutoEq();
 
+    bool isDeviceProfilesEnabled() const { return m_deviceProfilesEnabled; }
+    void setDeviceProfilesEnabled(bool enabled);
+    QString activeDeviceName() const { return m_activeDeviceName; }
+    Q_INVOKABLE void onAudioDeviceChanged(const QString &deviceId, const QString &deviceName);
+
     QVariantList bands() const;
     Q_INVOKABLE void setBandGain(int index, double gainDb);
 
@@ -107,6 +114,7 @@ signals:
     void bandGainsChanged();
     void preampFactorChanged(double factor);
     void advancedDspChanged();
+    void deviceProfilesChanged();
     void eqChanged(bool enabled,
                    double preampDb,
                    const QVariantList &gains,
@@ -136,6 +144,13 @@ private:
     QString m_autoEqRaw;
     int m_autoEqBandCount{0};
     double m_autoEqPreamp{0.0};
+    bool m_deviceProfilesEnabled{true};
+    QString m_activeDeviceId;
+    QString m_activeDeviceName;
+    bool m_switchingDevice{false};
+
+    void saveDeviceProfile(const QString &deviceId);
+    bool loadDeviceProfile(const QString &deviceId);
 
     struct BandInfo {
         QString freq;

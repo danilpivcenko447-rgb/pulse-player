@@ -985,6 +985,14 @@ ApplicationWindow {
                 eqManager.autoEqRaw,
                 eqManager.autoEqPreamp
             )
+            eqManager.onAudioDeviceChanged(player.currentAudioDeviceId, player.currentAudioDeviceName)
+        }
+    }
+
+    Connections {
+        target: player
+        function onAudioDeviceChanged() {
+            eqManager.onAudioDeviceChanged(player.currentAudioDeviceId, player.currentAudioDeviceName)
         }
     }
 
@@ -2735,6 +2743,30 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.margins: 8
                     spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        RowLayout {
+                            spacing: 4
+                            Switch {
+                                checked: eqManager.deviceProfilesEnabled
+                                onToggled: eqManager.deviceProfilesEnabled = checked
+                            }
+                            Text {
+                                text: eqManager.activeDeviceName
+                                      ? qsTr("Авто-профиль (%1)").arg(eqManager.activeDeviceName)
+                                      : qsTr("Авто-профиль устройства")
+                                font.pixelSize: Theme.fontCaption
+                                color: eqManager.deviceProfilesEnabled ? Theme.textPrimary : Theme.textSecondary
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: 260
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+                    }
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -4580,6 +4612,7 @@ ApplicationWindow {
         z: 90
         originItem: floatingMiniPlayer
         player: player
+        eqManager: eqManager
         lyricsManager: lyricsManager
         whisperGenerator: whisperGenerator
         spatialManager: spatialManager
