@@ -40,7 +40,7 @@ class EqualizerManager : public QObject
     Q_PROPERTY(QVariantList bands READ bands CONSTANT)
     // Живые значения усиления 10 полос (дБ) для привязки слайдеров без пересоздания UI
     Q_PROPERTY(QVariantList bandGains READ gainsList NOTIFY bandGainsChanged)
-    Q_PROPERTY(QStringList presets READ presets CONSTANT)
+    Q_PROPERTY(QStringList presets READ presets NOTIFY presetsChanged)
 
 public:
     explicit EqualizerManager(QObject *parent = nullptr);
@@ -94,6 +94,9 @@ public:
     Q_INVOKABLE void setBandGain(int index, double gainDb);
 
     QStringList presets() const;
+    Q_INVOKABLE bool saveCustomPreset(const QString &name);
+    Q_INVOKABLE bool deleteCustomPreset(const QString &name);
+    Q_INVOKABLE bool isCustomPreset(const QString &name) const;
 
     Q_INVOKABLE void resetToFlat();
 
@@ -106,6 +109,7 @@ public:
 signals:
     void enabledChanged();
     void presetChanged();
+    void presetsChanged();
     void preampChanged();
     void bassChanged();
     void trebleChanged();
@@ -158,5 +162,6 @@ private:
         double gain{0.0}; // дБ (-12.0 .. +12.0)
     };
     QList<BandInfo> m_bandList;
+    QMap<QString, QList<double>> m_customPresets;
     QTimer m_saveTimer;
 };

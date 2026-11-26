@@ -1688,19 +1688,10 @@ ApplicationWindow {
         }
 
         background: Rectangle {
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.92)
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
+            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.90)
+            border.color: Theme.glassEdge
             border.width: 1
-            radius: Theme.radiusLarge
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                radius: Theme.radiusLarge - 1
-                color: "transparent"
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(255, 255, 255, 0.35)
-                border.width: 1
-            }
+            radius: Theme.radiusCard
         }
 
         contentItem: ColumnLayout {
@@ -1726,7 +1717,12 @@ ApplicationWindow {
                     text: tagEditorDialog.editTitle
                     color: Theme.textPrimary
                     Layout.fillWidth: true
-                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagTitleInput.activeFocus ? Theme.accent : Theme.borderLight }
+                    background: Rectangle {
+                        color: Theme.pillFill
+                        radius: Theme.radiusSmall
+                        border.width: tagTitleInput.activeFocus ? 1 : 0
+                        border.color: Theme.accent
+                    }
                 }
 
                 Text { text: qsTr("Исполнитель:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
@@ -1735,7 +1731,12 @@ ApplicationWindow {
                     text: tagEditorDialog.editArtist
                     color: Theme.textPrimary
                     Layout.fillWidth: true
-                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagArtistInput.activeFocus ? Theme.accent : Theme.borderLight }
+                    background: Rectangle {
+                        color: Theme.pillFill
+                        radius: Theme.radiusSmall
+                        border.width: tagArtistInput.activeFocus ? 1 : 0
+                        border.color: Theme.accent
+                    }
                 }
 
                 Text { text: qsTr("Альбом:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
@@ -1744,7 +1745,12 @@ ApplicationWindow {
                     text: tagEditorDialog.editAlbum
                     color: Theme.textPrimary
                     Layout.fillWidth: true
-                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagAlbumInput.activeFocus ? Theme.accent : Theme.borderLight }
+                    background: Rectangle {
+                        color: Theme.pillFill
+                        radius: Theme.radiusSmall
+                        border.width: tagAlbumInput.activeFocus ? 1 : 0
+                        border.color: Theme.accent
+                    }
                 }
 
                 Text { text: qsTr("Год:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
@@ -1755,7 +1761,12 @@ ApplicationWindow {
                     text: tagEditorDialog.editYear
                     color: Theme.textPrimary
                     Layout.preferredWidth: 100
-                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagYearInput.activeFocus ? Theme.accent : Theme.borderLight }
+                    background: Rectangle {
+                        color: Theme.pillFill
+                        radius: Theme.radiusSmall
+                        border.width: tagYearInput.activeFocus ? 1 : 0
+                        border.color: Theme.accent
+                    }
                 }
 
                 Text { text: qsTr("Жанр:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
@@ -1764,7 +1775,12 @@ ApplicationWindow {
                     text: tagEditorDialog.editGenre
                     color: Theme.textPrimary
                     Layout.fillWidth: true
-                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagGenreInput.activeFocus ? Theme.accent : Theme.borderLight }
+                    background: Rectangle {
+                        color: Theme.pillFill
+                        radius: Theme.radiusSmall
+                        border.width: tagGenreInput.activeFocus ? 1 : 0
+                        border.color: Theme.accent
+                    }
                 }
 
                 Text { text: qsTr("Номер трека:"); color: Theme.textSecondary; font.pixelSize: Theme.fontCaption }
@@ -1775,7 +1791,12 @@ ApplicationWindow {
                     text: tagEditorDialog.editTrackNumber
                     color: Theme.textPrimary
                     Layout.preferredWidth: 100
-                    background: Rectangle { color: Theme.surfaceVariant; radius: 4; border.color: tagTrackNumInput.activeFocus ? Theme.accent : Theme.borderLight }
+                    background: Rectangle {
+                        color: Theme.pillFill
+                        radius: Theme.radiusSmall
+                        border.width: tagTrackNumInput.activeFocus ? 1 : 0
+                        border.color: Theme.accent
+                    }
                 }
             }
         }
@@ -2401,6 +2422,15 @@ ApplicationWindow {
                     }
                 }
 
+                // Быстрое A/B-сравнение (EQ / Bypass)
+                ExpressiveButton {
+                    variant: eqManager.enabled ? "tonal" : "outlined"
+                    text: eqManager.enabled ? qsTr("A/B: EQ") : qsTr("A/B: Bypass")
+                    tooltipText: qsTr("Мгновенное переключение между обработкой EQ и чистым сигналом")
+                    implicitHeight: 30
+                    onClicked: eqManager.enabled = !eqManager.enabled
+                }
+
                 // Переключатель ВКЛ / ВЫКЛ
                 ExpressiveSwitch {
                     id: eqSwitch
@@ -2426,17 +2456,97 @@ ApplicationWindow {
 
             // Быстрые пресеты звучания
             ColumnLayout {
+                id: presetsSection
                 Layout.fillWidth: true
                 spacing: 8
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
+                property bool showSaveInput: false
                 Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
 
-                Text {
-                    text: qsTr("Пресеты звучания:")
-                    font.pixelSize: Theme.fontCaption
-                    font.bold: true
-                    color: Theme.textSecondary
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Text {
+                        text: qsTr("Пресеты звучания:")
+                        font.pixelSize: Theme.fontCaption
+                        font.bold: true
+                        color: Theme.textSecondary
+                        Layout.fillWidth: true
+                    }
+
+                    ExpressiveButton {
+                        variant: "tonal"
+                        iconName: "save"
+                        text: qsTr("Сохранить свой")
+                        implicitHeight: 28
+                        visible: !presetsSection.showSaveInput
+                        onClicked: {
+                            presetsSection.showSaveInput = true;
+                            customPresetField.text = "";
+                            customPresetField.forceActiveFocus();
+                        }
+                    }
+                }
+
+                // Встроенная строка сохранения пользовательского пресета (без лишних рамок)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    visible: presetsSection.showSaveInput
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 34
+                        radius: Theme.radiusPill
+                        color: Theme.pillFill
+
+                        TextInput {
+                            id: customPresetField
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            verticalAlignment: Text.AlignVCenter
+                            color: Theme.textPrimary
+                            font.pixelSize: Theme.fontCaption
+                            clip: true
+                            selectByMouse: true
+                            onAccepted: {
+                                if (eqManager.saveCustomPreset(text)) {
+                                    presetsSection.showSaveInput = false;
+                                }
+                            }
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                text: qsTr("Название нового пресета...")
+                                color: Theme.textTertiary
+                                font.pixelSize: Theme.fontCaption
+                                visible: !customPresetField.text && !customPresetField.activeFocus
+                            }
+                        }
+                    }
+
+                    ExpressiveButton {
+                        variant: "filled"
+                        text: qsTr("Сохранить")
+                        implicitHeight: 32
+                        enabled: customPresetField.text.trim().length > 0
+                        onClicked: {
+                            if (eqManager.saveCustomPreset(customPresetField.text)) {
+                                presetsSection.showSaveInput = false;
+                            }
+                        }
+                    }
+
+                    ExpressiveButton {
+                        variant: "outlined"
+                        text: qsTr("Отмена")
+                        implicitHeight: 32
+                        onClicked: presetsSection.showSaveInput = false
+                    }
                 }
 
                 Flow {
@@ -2448,14 +2558,15 @@ ApplicationWindow {
 
                         delegate: Rectangle {
                             id: presetChip
-                            width: chipText.implicitWidth + 18
+                            readonly property bool isCustom: eqManager.isCustomPreset(modelData)
+                            readonly property bool isSelected: eqManager.currentPreset === modelData
+                            width: chipRow.implicitWidth + 20
                             height: 28
                             radius: 14
-                            color: eqManager.currentPreset === modelData
+                            color: isSelected
                                 ? Theme.accent
-                                : (chipMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceVariant)
-                            border.color: eqManager.currentPreset === modelData ? Theme.accent : Theme.borderLight
-                            border.width: 1
+                                : (chipMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill)
+                            border.width: 0
 
                             scale: chipMouse.pressed ? 0.95 : (chipMouse.containsMouse ? 1.02 : 1.0)
                             Behavior on scale { NumberAnimation { duration: Theme.duration(100) } }
@@ -2469,20 +2580,42 @@ ApplicationWindow {
                                 onClicked: eqManager.setPreset(modelData)
                             }
 
-                            Text {
-                                id: chipText
+                            RowLayout {
+                                id: chipRow
                                 anchors.centerIn: parent
-                                text: modelData
-                                font.pixelSize: 11
-                                font.bold: eqManager.currentPreset === modelData
-                                color: eqManager.currentPreset === modelData ? Theme.textOnAccent : Theme.textPrimary
+                                spacing: 4
+
+                                Text {
+                                    text: modelData
+                                    font.pixelSize: 11
+                                    font.bold: presetChip.isSelected
+                                    color: presetChip.isSelected ? Theme.textOnAccent : Theme.textPrimary
+                                }
+
+                                Text {
+                                    visible: presetChip.isCustom
+                                    text: "×"
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    color: presetChip.isSelected ? Theme.textOnAccent : Theme.textSecondary
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        anchors.margins: -3
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: (mouse) => {
+                                            mouse.accepted = true;
+                                            eqManager.deleteCustomPreset(modelData);
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Полосы частот эквалайзера (10 октавных полос ISO, Гц)
+            // Полосы частот эквалайзера (10 октавных полос ISO, Гц) + живая кривая АЧХ
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 190
@@ -2492,6 +2625,70 @@ ApplicationWindow {
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
                 Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
+
+                Canvas {
+                    id: eqCurveCanvas
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    anchors.topMargin: 26
+                    anchors.bottomMargin: 42
+                    opacity: eqManager.enabled ? 0.85 : 0.25
+
+                    Connections {
+                        target: eqManager
+                        function onBandGainsChanged() { eqCurveCanvas.requestPaint(); }
+                        function onEnabledChanged() { eqCurveCanvas.requestPaint(); }
+                    }
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+                    Component.onCompleted: requestPaint()
+
+                    onPaint: {
+                        var ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        var gains = eqManager.bandGains;
+                        if (!gains || gains.length < 2 || width <= 0 || height <= 0) return;
+
+                        var n = gains.length;
+                        var pts = [];
+                        for (var i = 0; i < n; ++i) {
+                            var px = (i + 0.5) * width / n;
+                            var g = Math.max(-12.0, Math.min(12.0, Number(gains[i])));
+                            var py = ((12.0 - g) / 24.0) * height;
+                            pts.push({ x: px, y: py });
+                        }
+
+                        // Нулевая линия
+                        ctx.strokeStyle = Qt.rgba(Theme.textTertiary.r, Theme.textTertiary.g, Theme.textTertiary.b, 0.25);
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(0, height * 0.5);
+                        ctx.lineTo(width, height * 0.5);
+                        ctx.stroke();
+
+                        // Плавная кривая АЧХ
+                        ctx.beginPath();
+                        ctx.moveTo(pts[0].x, pts[0].y);
+                        for (var j = 0; j < n - 1; ++j) {
+                            var xc = (pts[j].x + pts[j + 1].x) * 0.5;
+                            var yc = (pts[j].y + pts[j + 1].y) * 0.5;
+                            ctx.quadraticCurveTo(pts[j].x, pts[j].y, xc, yc);
+                        }
+                        ctx.lineTo(pts[n - 1].x, pts[n - 1].y);
+
+                        ctx.strokeStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.72);
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+
+                        // Мягкая заливка под кривой к нулевой линии
+                        ctx.lineTo(pts[n - 1].x, height * 0.5);
+                        ctx.lineTo(pts[0].x, height * 0.5);
+                        ctx.closePath();
+                        ctx.fillStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14);
+                        ctx.fill();
+                    }
+                }
 
                 RowLayout {
                     anchors.fill: parent

@@ -101,7 +101,7 @@ QString EqualizerManager::currentPreset() const
 
 QStringList EqualizerManager::presets() const
 {
-    return {
+    QStringList list = {
         QStringLiteral("Обычный (Flat)"),
         QStringLiteral("Рок (Rock)"),
         QStringLiteral("Поп (Pop)"),
@@ -115,6 +115,70 @@ QStringList EqualizerManager::presets() const
         QStringLiteral("B&W Px7 S2e (Вокал и детали)"),
         QStringLiteral("B&W Px7 S2e (Тёплый / Вечерний)")
     };
+    for (auto it = m_customPresets.constBegin(); it != m_customPresets.constEnd(); ++it) {
+        if (!list.contains(it.key())) {
+            list.append(it.key());
+        }
+    }
+    return list;
+}
+
+bool EqualizerManager::isCustomPreset(const QString &name) const
+{
+    return m_customPresets.contains(name.trimmed());
+}
+
+bool EqualizerManager::saveCustomPreset(const QString &name)
+{
+    const QString clean = name.trimmed();
+    if (clean.isEmpty() || clean == QStringLiteral("Пользовательский")) {
+        return false;
+    }
+
+    QList<double> gains;
+    gains.reserve(m_bandList.size());
+    for (const auto &b : m_bandList) {
+        gains.append(b.gain);
+    }
+
+    m_customPresets.insert(clean, gains);
+    m_currentPreset = clean;
+
+    QSettings settings;
+    settings.beginGroup(QStringLiteral("EqualizerCustomPresets"));
+    QVariantList varList;
+    for (double g : gains) {
+        varList.append(g);
+    }
+    settings.setValue(clean, varList);
+    settings.endGroup();
+
+    scheduleSaveSettings();
+    emit presetsChanged();
+    emit presetChanged();
+    return true;
+}
+
+bool EqualizerManager::deleteCustomPreset(const QString &name)
+{
+    const QString clean = name.trimmed();
+    if (!m_customPresets.contains(clean)) {
+        return false;
+    }
+
+    m_customPresets.remove(clean);
+    QSettings settings;
+    settings.beginGroup(QStringLiteral("EqualizerCustomPresets"));
+    settings.remove(clean);
+    settings.endGroup();
+
+    if (m_currentPreset == clean) {
+        m_currentPreset = QStringLiteral("Пользовательский");
+        emit presetChanged();
+    }
+    scheduleSaveSettings();
+    emit presetsChanged();
+    return true;
 }
 
 void EqualizerManager::setPreset(const QString &presetName)
@@ -132,7 +196,9 @@ void EqualizerManager::setPreset(const QString &presetName)
         return;
     }
 
-    const QList<double> gains = presetGainsForName(presetName);
+    const QList<double> gains = m_customPresets.contains(presetName)
+        ? m_customPresets.value(presetName)
+        : presetGainsForName(presetName);
     for (int i = 0; i < m_bandList.size() && i < gains.size(); ++i) {
         m_bandList[i].gain = gains[i];
     }
@@ -343,6 +409,23 @@ void EqualizerManager::loadSettings()
         }
     }
     settings.endGroup();
+
+    // Загрузка пользовательских пресетов
+    m_customPresets.clear();
+    settings.beginGroup(QStringLiteral("EqualizerCustomPresets"));
+    const QStringList customKeys = settings.childKeys();
+    for (const QString &key : customKeys) {
+        const QVariantList vals = settings.value(key).toList();
+        if (vals.size() == m_bandList.size()) {
+            QList<double> gains;
+            gains.reserve(m_bandList.size());
+            for (const QVariant &v : vals) {
+                gains.append(std::clamp(v.toDouble(), -12.0, 12.0));
+            }
+            m_customPresets.insert(key, gains);
+        }
+    }
+    settings.endGroup();
 }
 
 void EqualizerManager::saveSettings()
@@ -407,6 +490,23 @@ void EqualizerManager::saveDeviceProfile(const QString &deviceId)
     QVariantList gains;
     for (const auto &b : m_bandList) gains.append(b.gain);
     settings.setValue(QStringLiteral("gains"), gains);
+    settings.endGroup();
+
+    // Загрузка пользовательских пресетов
+    m_customPresets.clear();
+    settings.beginGroup(QStringLiteral("EqualizerCustomPresets"));
+    const QStringList customKeys = settings.childKeys();
+    for (const QString &key : customKeys) {
+        const QVariantList vals = settings.value(key).toList();
+        if (vals.size() == m_bandList.size()) {
+            QList<double> gains;
+            gains.reserve(m_bandList.size());
+            for (const QVariant &v : vals) {
+                gains.append(std::clamp(v.toDouble(), -12.0, 12.0));
+            }
+            m_customPresets.insert(key, gains);
+        }
+    }
     settings.endGroup();
 }
 
