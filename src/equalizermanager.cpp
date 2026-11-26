@@ -58,6 +58,19 @@ QList<double> EqualizerManager::presetGainsForName(const QString &presetName)
     if (presetName == QStringLiteral("Электронная (Electronic)")) {
         return { 5.5, 4.5, 2.5, 0.0, -1.5, 0.0, 1.5, 3.5, 4.5, 5.0 };
     }
+    // Профили под акустику Bowers & Wilkins Px7 S2e (компенсация мид-баса 62-250 Гц и раскрытие середины/воздуха)
+    if (presetName == QStringLiteral("B&W Px7 S2e (Нейтральный / Harman)")) {
+        return { 1.5, -2.0, -3.5, -2.5, 0.5, 1.5, 2.0, 2.5, -1.0, 1.5 };
+    }
+    if (presetName == QStringLiteral("B&W Px7 S2e (Чистый бас / Punch)")) {
+        return { 3.5, 1.0, -2.5, -2.0, 0.0, 1.0, 1.5, 2.0, 0.0, 1.5 };
+    }
+    if (presetName == QStringLiteral("B&W Px7 S2e (Вокал и детали)")) {
+        return { 0.5, -1.5, -3.0, -2.0, 1.0, 2.5, 3.0, 2.5, 0.0, 1.5 };
+    }
+    if (presetName == QStringLiteral("B&W Px7 S2e (Тёплый / Вечерний)")) {
+        return { 2.0, 0.5, -1.5, 0.0, 0.5, 1.0, 0.5, -1.0, -2.5, -1.0 };
+    }
     return {};
 }
 
@@ -92,7 +105,11 @@ QStringList EqualizerManager::presets() const
         QStringLiteral("Классика (Classical)"),
         QStringLiteral("Усиление басов (Bass Boost)"),
         QStringLiteral("Вокал (Vocal)"),
-        QStringLiteral("Электронная (Electronic)")
+        QStringLiteral("Электронная (Electronic)"),
+        QStringLiteral("B&W Px7 S2e (Нейтральный / Harman)"),
+        QStringLiteral("B&W Px7 S2e (Чистый бас / Punch)"),
+        QStringLiteral("B&W Px7 S2e (Вокал и детали)"),
+        QStringLiteral("B&W Px7 S2e (Тёплый / Вечерний)")
     };
 }
 

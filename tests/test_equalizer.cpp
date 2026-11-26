@@ -216,6 +216,21 @@ private slots:
         for (const QVariant &v : mgr.gainsList()) {
             QCOMPARE(v.toDouble(), 0.0);
         }
+
+        // Проверка пресетов для Bowers & Wilkins Px7 S2e
+        const QStringList bwPresets = {
+            QStringLiteral("B&W Px7 S2e (Нейтральный / Harman)"),
+            QStringLiteral("B&W Px7 S2e (Чистый бас / Punch)"),
+            QStringLiteral("B&W Px7 S2e (Вокал и детали)"),
+            QStringLiteral("B&W Px7 S2e (Тёплый / Вечерний)")
+        };
+        for (const QString &name : bwPresets) {
+            QVERIFY(mgr.presets().contains(name));
+            mgr.setPreset(name);
+            QCOMPARE(mgr.currentPreset(), name);
+            QCOMPARE(mgr.gainsList().size(), 10);
+        }
+        mgr.resetToFlat();
     }
 };
 
