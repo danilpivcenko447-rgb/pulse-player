@@ -919,6 +919,7 @@ Item {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: Math.min(640, Math.max(300, Math.round(parent.width * 0.44)))
+                    clip: true
                     visible: root.width >= 680
 
                     ColumnLayout {
@@ -1273,6 +1274,20 @@ Item {
                     }
                 }
 
+                // Маска плавного затухания текста сверху и снизу (исключает резкий обрез строк по краю)
+                Rectangle {
+                    id: npLyricsFadeMask
+                    anchors.fill: npLyricsListView
+                    visible: false
+                    layer.enabled: true
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "transparent" }
+                        GradientStop { position: 0.08; color: "#FFFFFFFF" }
+                        GradientStop { position: 0.86; color: "#FFFFFFFF" }
+                        GradientStop { position: 1.0; color: "transparent" }
+                    }
+                }
+
                 // Синхронизированный караоке-текст (LRC)
                 ListView {
                     id: npLyricsListView
@@ -1284,6 +1299,11 @@ Item {
                     anchors.rightMargin: anchors.leftMargin
                     visible: root.showLyrics && !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.hasLyrics && root.lyricsManager.isSynced && !root.lyricsManager.isInstrumental)
                     clip: true
+                    layer.enabled: visible && width > 0 && height > 0
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: npLyricsFadeMask
+                    }
                     model: root.lyricsManager ? root.lyricsManager.lines : []
                     spacing: (root.lyricsManager && root.lyricsManager.isTranslated) ? 36 : 22
                     boundsBehavior: Flickable.StopAtBounds
