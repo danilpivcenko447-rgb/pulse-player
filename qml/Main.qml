@@ -1654,7 +1654,7 @@ ApplicationWindow {
     }
 
     // Диалог редактирования тегов через TagLib
-    Dialog {
+    Popup {
         id: tagEditorDialog
         property string filePath: ""
         property string editTitle: ""
@@ -1664,11 +1664,12 @@ ApplicationWindow {
         property string editGenre: ""
         property string editTrackNumber: ""
 
-        title: qsTr("Редактирование аудиотегов")
         anchors.centerIn: parent
         modal: true
+        dim: true
         width: 440
-        standardButtons: Dialog.Save | Dialog.Cancel
+        padding: 22
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
         enter: Transition {
             ParallelAnimation {
@@ -1683,19 +1684,46 @@ ApplicationWindow {
             }
         }
         Overlay.modal: Rectangle {
-            color: Qt.rgba(0, 0, 0, 0.55)
+            color: Qt.rgba(0, 0, 0, 0.58)
             Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
-        background: Rectangle {
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.90)
-            border.color: Theme.glassEdge
-            border.width: 1
+        background: GlassSurface {
             radius: Theme.radiusCard
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
-            spacing: 10
+            spacing: 14
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Icon {
+                    name: "edit"
+                    size: 20
+                    color: Theme.accent
+                }
+
+                Text {
+                    text: qsTr("Редактирование аудиотегов")
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Theme.fontHeader
+                    font.bold: true
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                }
+
+                IconButton {
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    iconSize: 18
+                    iconName: "close"
+                    onClicked: tagEditorDialog.close()
+                }
+            }
 
             Text {
                 text: qsTr("Файл: %1").arg(tagEditorDialog.filePath.split("/").pop().split("\\").pop())
@@ -1799,24 +1827,42 @@ ApplicationWindow {
                     }
                 }
             }
-        }
 
-        onAccepted: {
-            var y = parseInt(tagYearInput.text) || 0;
-            var num = parseInt(tagTrackNumInput.text) || 0;
-            var ok = player.updateTrackTags(
-                tagEditorDialog.filePath,
-                tagTitleInput.text,
-                tagArtistInput.text,
-                tagAlbumInput.text,
-                y,
-                tagGenreInput.text,
-                num
-            );
-            if (ok) {
-                showToast(qsTr("Теги сохранены в аудиофайл"));
-            } else {
-                showToast(qsTr("Не удалось записать теги. Проверьте доступ к файлу и его формат."));
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+                Layout.topMargin: 6
+
+                ExpressiveButton {
+                    variant: "tonal"
+                    text: qsTr("Отмена")
+                    onClicked: tagEditorDialog.close()
+                }
+
+                ExpressiveButton {
+                    variant: "filled"
+                    iconName: "check"
+                    text: qsTr("Сохранить")
+                    onClicked: {
+                        var y = parseInt(tagYearInput.text) || 0;
+                        var num = parseInt(tagTrackNumInput.text) || 0;
+                        var ok = player.updateTrackTags(
+                            tagEditorDialog.filePath,
+                            tagTitleInput.text,
+                            tagArtistInput.text,
+                            tagAlbumInput.text,
+                            y,
+                            tagGenreInput.text,
+                            num
+                        );
+                        if (ok) {
+                            showToast(qsTr("Теги сохранены в аудиофайл"));
+                        } else {
+                            showToast(qsTr("Не удалось записать теги. Проверьте доступ к файлу и его формат."));
+                        }
+                        tagEditorDialog.close();
+                    }
+                }
             }
         }
     }
