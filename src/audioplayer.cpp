@@ -1278,7 +1278,11 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 QString rawArtist = QString::fromStdWString(tag->artist().toWString()).trimmed();
                 static const QRegularExpression splitRegex(QStringLiteral(R"(\s*(?:feat\.?|ft\.?|featuring)\s+|\s*[/;&]\s*|\s+&\s+)"), QRegularExpression::CaseInsensitiveOption);
                 const QStringList parts = rawArtist.split(splitRegex, Qt::SkipEmptyParts);
-                if (!parts.isEmpty()) {
+                // Если у трека несколько исполнителей и в базе есть albumArtist (например, A$AP Rocky для фита),
+                // приоритет отдаём основному автору альбома, чтобы не терять его за списком гостей.
+                if (parts.size() > 1 && !dbTrack.albumArtist.trimmed().isEmpty()) {
+                    m_artist = dbTrack.albumArtist.trimmed();
+                } else if (!parts.isEmpty()) {
                     m_artist = parts.first().trimmed();
                 } else {
                     m_artist = rawArtist;

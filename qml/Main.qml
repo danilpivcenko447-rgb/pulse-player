@@ -1671,6 +1671,13 @@ ApplicationWindow {
         padding: 22
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
+        onOpened: {
+            tagTitleInput.cursorPosition = 0;
+            tagArtistInput.cursorPosition = 0;
+            tagAlbumInput.cursorPosition = 0;
+            tagGenreInput.cursorPosition = 0;
+        }
+
         enter: Transition {
             ParallelAnimation {
                 NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.duration(200); easing.type: Easing.OutCubic }
