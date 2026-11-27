@@ -231,6 +231,151 @@ Item {
                 root.openAlbumRequested(albumContextMenu.targetAlbum.id, albumContextMenu.targetAlbum);
             }
         }
+
+        MenuSeparator {
+            contentItem: Rectangle {
+                implicitHeight: 1
+                color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+            }
+        }
+
+        MenuItem {
+            text: qsTr("Удалить альбом...")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/delete.svg"
+            onTriggered: {
+                if (!albumContextMenu.targetAlbum) return;
+                deleteArtistAlbumDialog.albumToDelete = albumContextMenu.targetAlbum;
+                deleteArtistAlbumDiskSwitch.checked = false;
+                deleteArtistAlbumDialog.open();
+            }
+        }
+    }
+
+    // Диалог подтверждения удаления альбома со страницы артиста
+    Popup {
+        id: deleteArtistAlbumDialog
+        anchors.centerIn: parent
+        modal: true
+        dim: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        property var albumToDelete: null
+
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(0, 0, 0, 0.60)
+            Behavior on opacity { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+        }
+
+        background: GlassSurface {
+            implicitWidth: 420
+            radius: Theme.radiusCard
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 16
+
+            RowLayout {
+                spacing: 12
+                Layout.fillWidth: true
+
+                Icon {
+                    name: "delete"
+                    size: 26
+                    color: Theme.error
+                }
+
+                Text {
+                    text: qsTr("Удалить альбом?")
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Theme.fontHeader
+                    font.bold: true
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                }
+            }
+
+            Text {
+                text: deleteArtistAlbumDialog.albumToDelete
+                    ? qsTr("Вы действительно хотите удалить альбом «%1»?\nТреков: %2")
+                        .arg(deleteArtistAlbumDialog.albumToDelete.title)
+                        .arg(deleteArtistAlbumDialog.albumToDelete.trackCount || 0)
+                    : ""
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontBody
+                color: Theme.textSecondary
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                ExpressiveSwitch {
+                    id: deleteArtistAlbumDiskSwitch
+                    checked: false
+                }
+
+                Text {
+                    text: qsTr("Также удалить аудиофайлы с диска (в Корзину)")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontBody
+                    color: Theme.textPrimary
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: deleteArtistAlbumDiskSwitch.checked = !deleteArtistAlbumDiskSwitch.checked
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                spacing: 10
+                Layout.topMargin: 8
+
+                ExpressiveButton {
+                    variant: "tonal"
+                    text: qsTr("Отмена")
+                    onClicked: deleteArtistAlbumDialog.close()
+                }
+
+                ExpressiveButton {
+                    variant: "filled"
+                    text: qsTr("Удалить")
+                    onClicked: {
+                        var alb = deleteArtistAlbumDialog.albumToDelete;
+                        if (!alb) {
+                            deleteArtistAlbumDialog.close();
+                            return;
+                        }
+                        if (root.player && root.player.hasTrack) {
+                            var curPath = root.player.currentFilePath;
+                            var tracks = artistAlbumModel.getTracksForAlbum(alb.id);
+                            for (var i = 0; i < tracks.length; ++i) {
+                                if (tracks[i].filePath === curPath) {
+                                    root.player.stop();
+                                    break;
+                                }
+                            }
+                        }
+                        var ok = artistAlbumModel.deleteAlbum(alb.id, deleteArtistAlbumDiskSwitch.checked);
+                        if (ok) {
+                            root.showToastRequested(qsTr("Альбом «%1» удалён").arg(alb.title));
+                            if (artistTrackModel) artistTrackModel.reload();
+                        } else {
+                            root.showToastRequested(qsTr("Не удалось удалить альбом «%1»").arg(alb.title));
+                        }
+                        deleteArtistAlbumDialog.close();
+                    }
+                }
+            }
+        }
     }
 
     // 2А: Список исполнителей

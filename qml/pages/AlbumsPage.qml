@@ -540,6 +540,19 @@ Item {
                             }
                         }
 
+                        ExpressiveButton {
+                            variant: "tonal"
+                            iconName: "delete"
+                            text: qsTr("Удалить альбом")
+                            tooltipText: qsTr("Удалить альбом из медиатеки или с диска")
+                            enabled: root.selectedAlbumData !== null
+                            onClicked: {
+                                deleteAlbumConfirmDialog.albumToDelete = root.selectedAlbumData;
+                                deleteFromDiskSwitch.checked = false;
+                                deleteAlbumConfirmDialog.open();
+                            }
+                        }
+
                         // Кнопка меню действий с альбомом
                         IconButton {
                             id: albumHeaderMenuBtn
