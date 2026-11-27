@@ -11,10 +11,12 @@ Item {
     required property var trackModel
     required property var trackContextMenu
     property var albumModel: null
+    property bool isScanning: false
 
     signal requestPlayDaily()
     signal addFolder()
     signal openFiles()
+    signal rescanRequested()
     signal clearSearch()
     signal openAlbumRequested(int albumId, var albumData)
     signal smartFilterChangedByUser(string filter)
@@ -121,18 +123,13 @@ Item {
                 onClicked: root.clearSearch()
             }
             ExpressiveButton {
-                text: qsTr("Открыть файлы")
-                iconName: "audio_file"
-                tooltipText: qsTr("Выбрать один или несколько аудиофайлов (Ctrl / Shift)")
+                variant: "tonal"
+                iconName: "refresh"
+                text: root.isScanning ? qsTr("Сканирование...") : qsTr("Пересканировать")
+                tooltipText: qsTr("Пересканировать добавленные папки с музыкой")
                 visible: trackModel.filterText.length === 0
-                onClicked: root.openFiles()
-            }
-            ExpressiveButton {
-                text: qsTr("Добавить папку")
-                iconName: "create_new_folder"
-                tooltipText: qsTr("Выбрать папку с музыкой для добавления в библиотеку")
-                visible: trackModel.filterText.length === 0
-                onClicked: root.addFolder()
+                enabled: !root.isScanning
+                onClicked: root.rescanRequested()
             }
             ExpressiveButton {
                 variant: "filled"

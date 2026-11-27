@@ -11,10 +11,12 @@ Item {
     required property var albumModel
     required property var albumTrackModel
     required property var trackContextMenu
+    property bool isScanning: false
 
     signal showToastRequested(string message)
     signal openAlbumRequested(int albumId, var albumData)
     signal backRequested()
+    signal rescanRequested()
 
     property int selectedAlbumId: -1
     property var selectedAlbumData: null
@@ -341,6 +343,15 @@ Item {
                 return albumModel.filterText.length > 0
                     ? qsTr("Найдено: %1").arg(Theme.albums(albumModel.count))
                     : Theme.albums(albumModel.count) + qsTr(" в коллекции");
+            }
+
+            ExpressiveButton {
+                variant: "tonal"
+                iconName: "refresh"
+                text: root.isScanning ? qsTr("Сканирование...") : qsTr("Пересканировать")
+                tooltipText: qsTr("Пересканировать добавленные папки с музыкой")
+                enabled: !root.isScanning
+                onClicked: root.rescanRequested()
             }
 
             ExpressiveButton {

@@ -3697,9 +3697,11 @@ ApplicationWindow {
                         trackModel: trackModel
                         albumModel: albumModel
                         trackContextMenu: trackContextMenu
+                        isScanning: scanner.isScanning
                         onClearSearch: searchInput.text = ""
                         onAddFolder: folderDialog.open()
                         onOpenFiles: fileDialog.open()
+                        onRescanRequested: scanner.rescanAll()
                         onOpenAlbumRequested: (albumId, albumData) => {
                             root.openAlbum(albumId, albumData, 0);
                         }
@@ -3776,6 +3778,8 @@ ApplicationWindow {
                         albumModel: albumModel
                         albumTrackModel: albumTrackModel
                         trackContextMenu: trackContextMenu
+                        isScanning: scanner.isScanning
+                        onRescanRequested: scanner.rescanAll()
                         onShowToastRequested: (msg) => root.showToast(msg)
                         onOpenAlbumRequested: (albumId, albumData) => root.openAlbum(albumId, albumData, -1)
                         onBackRequested: {
