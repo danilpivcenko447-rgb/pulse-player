@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import MusicPlayer
 
-// Единая стеклянная панель вкладок поверх GlassPanel (эталон из NowPlayingView)
+// Единая стеклянная панель вкладок поверх GlassPanel с эффектом жидкого растяжения капсулы (BitChord)
 GlassPanel {
     id: root
 
@@ -17,7 +17,12 @@ GlassPanel {
     implicitHeight: 56
     cornerRadius: height / 2
 
-    // Полупрозрачная акцентная капсула под активной вкладкой
+    // Отслеживаем цель для расчёта мгновенного растяжения при перелёте капсулы
+    property real targetCapsuleX: activeCapsule.visible
+        ? Math.round(16 + root.activeIndex * activeCapsule.tabWidth + (activeCapsule.tabWidth - activeCapsule.width) / 2)
+        : -100
+
+    // Полупрозрачная акцентная капсула под активной вкладкой (с «жидким» растяжением как в BitChord GlassSelectionPill)
     Rectangle {
         id: activeCapsule
         y: 7
@@ -34,9 +39,20 @@ GlassPanel {
         width: Math.min(Math.round(tabWidth - 6), root.maxCapsuleWidth)
         visible: root.activeIndex >= 0 && root.activeIndex < tabRepeater.count
 
-        x: visible
-           ? Math.round(16 + root.activeIndex * tabWidth + (tabWidth - width) / 2)
-           : -100
+        x: root.targetCapsuleX
+
+        readonly property real lag: activeCapsule.tabWidth > 0
+            ? Math.min(1.0, Math.abs(root.targetCapsuleX - x) / activeCapsule.tabWidth)
+            : 0.0
+
+        transformOrigin: Item.Center
+        scale: 1.0
+        transform: Scale {
+            origin.x: activeCapsule.width * 0.5
+            origin.y: activeCapsule.height * 0.5
+            xScale: 1.0 + activeCapsule.lag * Theme.glassTabStretch
+            yScale: 1.0 - activeCapsule.lag * Theme.glassTabStretch * Theme.glassTabSquash
+        }
 
         Behavior on x {
             NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic }
@@ -67,7 +83,7 @@ GlassPanel {
                 readonly property bool isHovered: tabMouse.containsMouse
                 readonly property color activeTextColor: (modelData && modelData.accentColor)
                                                          ? modelData.accentColor
-                                                         : "#FFFFFF"
+                                                         : Theme.glassTextPrimary
 
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData ? modelData.name : ""
@@ -95,8 +111,8 @@ GlassPanel {
                         size: 19
                         color: {
                             if (tabItem.isActive) return tabItem.activeTextColor;
-                            if (tabItem.isHovered) return "#FFFFFF";
-                            return Qt.rgba(1, 1, 1, 0.65);
+                            if (tabItem.isHovered) return Theme.glassTextPrimary;
+                            return Theme.glassTextMuted;
                         }
                         Behavior on color { ColorAnimation { duration: Theme.animFast } }
                     }
@@ -113,8 +129,8 @@ GlassPanel {
                         maximumLineCount: 1
                         color: {
                             if (tabItem.isActive) return tabItem.activeTextColor;
-                            if (tabItem.isHovered) return "#FFFFFF";
-                            return Qt.rgba(1, 1, 1, 0.65);
+                            if (tabItem.isHovered) return Theme.glassTextPrimary;
+                            return Theme.glassTextMuted;
                         }
                         Behavior on color { ColorAnimation { duration: Theme.animFast } }
                     }

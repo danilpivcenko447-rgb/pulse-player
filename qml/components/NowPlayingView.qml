@@ -269,11 +269,10 @@ Item {
         width: Math.min(480, root.width - 40)
         padding: 20
 
-        background: Rectangle {
-            radius: Theme.radiusLarge
-            color: Theme.surfaceContainer
-            border.width: 1
-            border.color: Theme.glassBorderColor
+        background: GlassSurface {
+            radius: Theme.radiusCard
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
@@ -284,7 +283,7 @@ Item {
                 spacing: 10
 
                 Icon {
-                    name: "graphic_eq"
+                    name: "equalizer"
                     size: 22
                     color: Theme.primary
                 }
@@ -745,7 +744,7 @@ Item {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 iconName: "arrow_back"
-                variant: "tonal"
+                variant: "glass"
                 tooltipText: qsTr("Свернуть (Esc / Ctrl+L)")
                 Accessible.name: qsTr("Свернуть экран Сейчас играет")
                 onClicked: root.closeRequested()
@@ -772,7 +771,7 @@ Item {
                 IconButton {
                     id: headerSaveLyricsBtn
                     iconName: "save"
-                    variant: "tonal"
+                    variant: "glass"
                     visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.hasLyrics)
                     tooltipText: qsTr("Сохранить текст в теги аудиофайла")
                     onClicked: {
@@ -789,7 +788,7 @@ Item {
                 IconButton {
                     id: headerWhisperBtn
                     iconName: "auto_awesome"
-                    variant: (root.whisperGenerator && root.whisperGenerator.isGenerating) ? "filled" : "tonal"
+                    variant: (root.whisperGenerator && root.whisperGenerator.isGenerating) ? "filled" : "glass"
                     visible: !!root.whisperGenerator
                     tooltipText: (root.whisperGenerator && root.whisperGenerator.isGenerating)
                         ? qsTr("Генерация текста... (%1%)").arg(Math.round(root.whisperGenerator.progress * 100))
@@ -806,7 +805,7 @@ Item {
                 IconButton {
                     id: headerSyncTuneBtn
                     iconName: "tune"
-                    variant: headerOffsetPopup.opened ? "filled" : ((root.lyricsManager && root.lyricsManager.offsetMs !== 0) ? "filled" : "tonal")
+                    variant: headerOffsetPopup.opened ? "filled" : ((root.lyricsManager && root.lyricsManager.offsetMs !== 0) ? "filled" : "glass")
                     visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.isSynced)
                     tooltipText: qsTr("Сдвиг синхронизации караоке")
                     onClicked: {
@@ -829,14 +828,15 @@ Item {
                 }
 
                 // Кнопка «...» в правом верхнем углу (доступна во всех режимах)
-                // Liquid Glass капсула «Инструментальный трек»
-                Rectangle {
+                // Liquid Glass капсула «Инструментальный трек» (общий GlassPanel)
+                GlassPanel {
                     id: headerInstBadge
+                    backdrop: npBackdrop
                     visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.isInstrumental)
                     height: 30
-                    radius: 15
-                    color: Qt.tint(Theme.isDark ? Qt.rgba(20/255, 22/255, 28/255, 0.62) : Qt.rgba(255, 255, 255, 0.65), Theme.alpha(Theme.accent, 0.14))
-                    border.width: 0
+                    cornerRadius: height / 2
+                    elevationShadow: false
+                    refraction: false
                     implicitWidth: headerInstBadgeRow.implicitWidth + 24
                     Layout.alignment: Qt.AlignVCenter
                     Layout.preferredHeight: 30
@@ -887,7 +887,7 @@ Item {
                 IconButton {
                     id: headerMoreBtn
                     iconName: "more_horiz"
-                    variant: "tonal"
+                    variant: "glass"
                     tooltipText: qsTr("Действия с треком")
                     onClicked: {
                         root.openActionsMenu(headerMoreBtn);

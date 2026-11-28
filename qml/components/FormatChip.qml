@@ -56,15 +56,11 @@ Rectangle {
     implicitWidth: chipRow.implicitWidth + (compact ? 16 : 24)
     radius: Theme.radiusPill
 
-    // Подложка: нейтральное матовое стекло Liquid Glass (без окрашивания в цвет обложки)
-    color: chipMouse.containsMouse
-        ? Qt.rgba(255, 255, 255, 0.16)
-        : Qt.rgba(255, 255, 255, 0.08)
+    // Подложка: единое матовое стекло из токенов Theme (адаптируется под светлую и тёмную тему)
+    color: chipMouse.containsMouse ? Theme.glassCapsuleFill : Theme.glassTint
 
     border.width: 1
-    border.color: chipMouse.containsMouse
-        ? Qt.rgba(255, 255, 255, 0.28)
-        : Qt.rgba(255, 255, 255, 0.14)
+    border.color: chipMouse.containsMouse ? Theme.glassHighlight : Theme.glassEdge
 
     scale: chipMouse.pressed ? 0.95 : (chipMouse.containsMouse ? 1.03 : 1.0)
     Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
@@ -83,7 +79,7 @@ Rectangle {
             width: (name === "lossless" || name === "dolby_atmos") ? (root.compact ? 18 : 23) : (root.compact ? 12 : 14)
             height: (name === "lossless" || name === "dolby_atmos") ? (root.compact ? 10 : 13) : (root.compact ? 12 : 14)
             size: root.compact ? 12 : 14
-            color: "#FFFFFF"
+            color: Theme.glassTextPrimary
         }
 
         Text {
@@ -93,7 +89,7 @@ Rectangle {
             font.pixelSize: root.compact ? 10 : Theme.fontCaption
             font.bold: true
             font.letterSpacing: root.compact ? 0.3 : 0
-            color: chipMouse.containsMouse ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.88)
+            color: chipMouse.containsMouse ? Theme.glassTextPrimary : Theme.glassTextMuted
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }

@@ -9,6 +9,7 @@ QtObject {
     property bool dynamicColors: PaletteExtractor.dynamicColors
     onDynamicColorsChanged: { if (PaletteExtractor.dynamicColors !== dynamicColors) PaletteExtractor.dynamicColors = dynamicColors; }
     property Item backdropItem: null
+    property Item pageBackdropItem: null
     readonly property bool liquidGlass: AppearanceSettings.visualStyle === "liquid"
     readonly property bool minimal: AppearanceSettings.visualStyle === "minimal"
     readonly property bool animationsEnabled: AppearanceSettings.animationsEnabled
@@ -129,15 +130,52 @@ QtObject {
     readonly property color buttonFilledText: Qt.color("#111114")
     readonly property color spotifyGreen: Qt.color("#1DB954")
 
-    // ================== ЕДИНЫЕ ПАРАМЕТРЫ ЖИДКОГО СТЕКЛА (ЭТАЛОН LIQUID GLASS) ==================
+    // ================== ЕДИНЫЕ ПАРАМЕТРЫ ЖИДКОГО СТЕКЛА (BITCHORD LIQUID GLASS) ==================
     property bool hasActiveTrack: false
-    readonly property int glassBlur: 48
-    readonly property real glassBlurAmount: 1.0
-    readonly property real glassSaturation: 0.60
-    readonly property real glassBrightness: -0.04
-    readonly property color glassTint: hasActiveTrack ? alpha(primary, 0.08) : Qt.rgba(1, 1, 1, 0.06)
-    readonly property color glassEdge: hasActiveTrack ? alpha(primary, 0.34) : Qt.rgba(1, 1, 1, 0.24)
-    readonly property color glassHighlight: hasActiveTrack ? alpha(primary, 0.22) : Qt.rgba(1, 1, 1, 0.20)
-    readonly property color glassCapsuleFill: hasActiveTrack ? alpha(primary, 0.22) : Qt.rgba(1, 1, 1, 0.16)
-    readonly property color glassCapsuleBorder: hasActiveTrack ? alpha(primary, 0.50) : Qt.rgba(1, 1, 1, 0.32)
+    readonly property real glassResolutionScale: 0.33
+    readonly property int glassBlur: 36
+    readonly property real glassBlurAmount: 0.85
+    readonly property real glassSaturation: 0.50
+    readonly property real glassBrightness: 0.0
+    readonly property bool glassRefraction: true
+    readonly property real glassRefractionHeight: 20.0
+    readonly property real glassRefractionAmount: 16.0
+    readonly property real glassChromaticAberration: 0.85
+    readonly property real glassHighlightStrength: 1.0
+    readonly property real glassShadowBlur: 1.0
+    readonly property real glassShadowOffsetY: 5.0
+    readonly property real glassShadowOpacity: isDark ? 0.55 : 0.22
+    readonly property color glassShadowColor: Qt.rgba(0, 0, 0, isDark ? 0.35 : 0.16)
+    readonly property color glassTint: {
+        const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.98, 0.98, 0.98, 1);
+        const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.28 : 0.18) : base;
+        return alpha(tinted, isDark ? 0.09 : 0.40);
+    }
+    readonly property color glassEdge: {
+        const base = Qt.rgba(1, 1, 1, 1);
+        const tinted = hasActiveTrack ? mix(base, primary, 0.32) : base;
+        return alpha(tinted, isDark ? 0.20 : 0.28);
+    }
+    readonly property color glassHighlight: {
+        const base = Qt.rgba(1, 1, 1, 1);
+        const tinted = hasActiveTrack ? mix(base, primary, 0.24) : base;
+        return alpha(tinted, isDark ? 0.42 : 0.55);
+    }
+    readonly property color glassCapsuleFill: {
+        const base = Qt.rgba(1, 1, 1, 1);
+        const tinted = hasActiveTrack ? mix(base, primary, 0.32) : base;
+        return alpha(tinted, isDark ? 0.15 : 0.50);
+    }
+    readonly property color glassCapsuleBorder: {
+        const base = Qt.rgba(1, 1, 1, 1);
+        const tinted = hasActiveTrack ? mix(base, primary, 0.36) : base;
+        return alpha(tinted, isDark ? 0.30 : 0.65);
+    }
+    readonly property color glassTextPrimary: isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.06, 0.06, 0.08, 1)
+    readonly property color glassTextMuted: alpha(glassTextPrimary, 0.65)
+    readonly property real glassTabStretch: 0.16
+    readonly property real glassTabSquash: 0.50
+    readonly property color glassFallbackTint: hasActiveTrack
+        ? alpha(mix(surfaceContainerHighest, primary, isDark ? 0.16 : 0.12), AppearanceSettings.glassOpacity)
+        : alpha(surfaceContainerHighest, AppearanceSettings.glassOpacity)
 }

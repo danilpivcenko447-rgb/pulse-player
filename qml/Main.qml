@@ -2421,11 +2421,10 @@ ApplicationWindow {
             Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
-        background: Rectangle {
+        background: GlassSurface {
             radius: Theme.radiusCard
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.90)
-            border.color: Theme.glassEdge
-            border.width: 1
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
@@ -3098,6 +3097,7 @@ ApplicationWindow {
         id: pageContent
         anchors.fill: parent
         visible: !root.isMiniPlayer
+        Component.onCompleted: Theme.pageBackdropItem = pageContent
 
         AmbientBackdrop {
             id: appBackdrop
@@ -3163,12 +3163,15 @@ ApplicationWindow {
 
             // Кнопки навигации назад и вперёд по истории
             Row {
-                spacing: 4
+                spacing: 6
                 Layout.alignment: Qt.AlignVCenter
 
                 IconButton {
                     iconName: "arrow_back"
                     iconSize: 18
+                    variant: "glass"
+                    implicitWidth: 36
+                    implicitHeight: 36
                     tooltipText: qsTr("Назад (Боковая кнопка мыши / Alt+←)")
                     enabled: root.canGoBack
                     opacity: enabled ? 1.0 : 0.35
@@ -3178,6 +3181,9 @@ ApplicationWindow {
                 IconButton {
                     iconName: "arrow_forward"
                     iconSize: 18
+                    variant: "glass"
+                    implicitWidth: 36
+                    implicitHeight: 36
                     tooltipText: qsTr("Вперёд (Боковая кнопка мыши / Alt+→)")
                     enabled: root.canGoForward
                     opacity: enabled ? 1.0 : 0.35
@@ -3190,17 +3196,17 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
 
-            // Поле живого поиска по библиотеке (по центру) в стиле Frosted Glass
-            Rectangle {
+            // Поле живого поиска по библиотеке (по центру) на базе единого GlassPanel
+            GlassPanel {
                 Layout.preferredWidth: 440
                 Layout.maximumWidth: 520
                 implicitHeight: 38
-                radius: Theme.radiusPill
-                color: Theme.pillFill
-                border.color: searchInput.activeFocus ? Theme.primary : Theme.glassBorderColor
-                border.width: 1
-
-                Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                height: 38
+                backdrop: appBackdrop
+                cornerRadius: height / 2
+                elevationShadow: false
+                live: Theme.ambientMotion
+                edgeColor: searchInput.activeFocus ? Theme.primary : Theme.glassEdge
 
                 RowLayout {
                     anchors.fill: parent
@@ -3212,14 +3218,14 @@ ApplicationWindow {
                         name: "search"
                         implicitWidth: 16
                         implicitHeight: 16
-                        iconColor: Theme.textTertiary
+                        iconColor: Theme.glassTextMuted
                     }
 
                     TextInput {
                         id: searchInput
                         Accessible.name: qsTr("Поиск по музыкальной библиотеке")
                         Layout.fillWidth: true
-                        color: Theme.textPrimary
+                        color: Theme.glassTextPrimary
                         font.pixelSize: Theme.fontBody
                         clip: true
                         selectByMouse: true
@@ -3227,7 +3233,7 @@ ApplicationWindow {
                         Text {
                             anchors.fill: parent
                             text: qsTr("Поиск треков, альбомов, артистов...")
-                            color: Theme.textTertiary
+                            color: Theme.glassTextMuted
                             font.pixelSize: Theme.fontBody
                             visible: !searchInput.text && !searchInput.activeFocus
                             verticalAlignment: Text.AlignVCenter
@@ -4192,7 +4198,7 @@ ApplicationWindow {
                             font.family: Theme.fontDisplay
                             font.pixelSize: 14
                             font.bold: true
-                            color: "#FFFFFF"
+                            color: Theme.glassTextPrimary
                             elide: Text.ElideRight
                             maximumLineCount: 1
                             Layout.fillWidth: true
@@ -4207,7 +4213,7 @@ ApplicationWindow {
                                 text: (player && player.hasTrack) ? (player.artist || qsTr("Неизвестный исполнитель")) : qsTr("Выберите трек")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12
-                                color: Qt.rgba(1, 1, 1, 0.70)
+                                color: Theme.glassTextMuted
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                                 Layout.fillWidth: true
@@ -4260,7 +4266,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             name: miniLikeButton.isFavorite ? "favorite" : "favorite_border"
                             size: 18
-                            color: miniLikeButton.isFavorite ? (miniLikeButton.isSpotifyTrack ? Theme.spotifyGreen : "#FFFFFF") : Qt.rgba(1, 1, 1, 0.70)
+                            color: miniLikeButton.isFavorite ? (miniLikeButton.isSpotifyTrack ? Theme.spotifyGreen : Theme.glassTextPrimary) : Theme.glassTextMuted
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
@@ -4293,7 +4299,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             name: "skip_previous"
                             size: 20
-                            color: "#FFFFFF"
+                            color: Theme.glassTextPrimary
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
@@ -4320,7 +4326,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             name: (player && player.isPlaying) ? "pause" : "play_arrow"
                             size: 22
-                            color: "#FFFFFF"
+                            color: Theme.glassTextPrimary
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
@@ -4347,7 +4353,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             name: "skip_next"
                             size: 20
-                            color: "#FFFFFF"
+                            color: Theme.glassTextPrimary
                         }
                     }
                     scale: pressed ? 0.90 : (hovered ? 1.08 : 1.0)
@@ -4441,7 +4447,7 @@ ApplicationWindow {
                 anchors.centerIn: parent
                 name: "search"
                 size: 24
-                color: searchMouse.containsMouse ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.85)
+                color: searchMouse.containsMouse ? Theme.glassTextPrimary : Theme.alpha(Theme.glassTextPrimary, 0.85)
                 Behavior on color { ColorAnimation { duration: Theme.animFast } }
             }
         }

@@ -8,7 +8,7 @@ Button {
     property string iconName: ""
     property int iconSize: 20
     property string tooltipText: ""
-    property string variant: "standard" // "standard", "filled", "tonal", "circle", "outlined"
+    property string variant: "standard" // "standard", "filled", "tonal", "circle", "outlined", "glass"
     property color customColor: "transparent"
     property color iconColor: "transparent"
     property real cornerRadius: width / 2
@@ -61,18 +61,20 @@ Button {
     readonly property color resolvedIconColor: {
         if (control.iconColor !== "transparent" && control.iconColor.a > 0) return control.iconColor;
         if (!control.enabled) return Theme.textTertiary;
-        if (control.variant === "filled") return "#111114";
-        if (control.checked && control.variant === "circle") return "#FFFFFF";
-        if (control.checked) return "#FFFFFF";
-        if (control.variant === "circle") return control.hovered ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.85);
-        if (control.hovered) return "#FFFFFF";
-        return Qt.rgba(255, 255, 255, 0.70);
+        if (control.variant === "filled") return Theme.buttonFilledText;
+        if (control.checked && (control.variant === "circle" || control.variant === "glass")) return Theme.glassTextPrimary;
+        if (control.checked) return Theme.glassTextPrimary;
+        if (control.variant === "circle" || control.variant === "glass") {
+            return control.hovered ? Theme.glassTextPrimary : Theme.alpha(Theme.glassTextPrimary, 0.85);
+        }
+        if (control.hovered) return Theme.textPrimary;
+        return Theme.textSecondary;
     }
 
     background: Item {
         id: bgItem
 
-        // Тело прозрачной стеклянной кнопки (без окрашивания в цвет обложки и без белых полос)
+        // Тело стеклянной/тональной кнопки на токенах Theme
         Rectangle {
             id: glassDisk
             anchors.fill: parent
@@ -87,50 +89,61 @@ Button {
                 }
                 if (control.variant === "filled") {
                     return control.pressed
-                        ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
-                        : (control.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF");
+                        ? Theme.buttonFilledPressed
+                        : (control.hovered ? Theme.buttonFilledHover : Theme.buttonFilledBg);
+                }
+                if (control.variant === "glass") {
+                    return control.pressed
+                        ? Theme.pillFillPressed
+                        : (control.hovered ? Theme.pillFillHover : Theme.glassTint);
                 }
                 if (control.variant === "circle") {
                     if (control.checked) {
-                        // Активное состояние: светлое полупрозрачное стекло, НЕ цвет обложки
-                        return control.pressed
-                            ? Qt.rgba(255, 255, 255, 0.16)
-                            : (control.hovered ? Qt.rgba(255, 255, 255, 0.28) : Qt.rgba(255, 255, 255, 0.20));
+                        return control.pressed ? Theme.pillFillPressed : (control.hovered ? Theme.pillFillHover : Theme.pillFillActive);
                     }
-                    // Выключенное состояние: прозрачное темное стекло
-                    return control.pressed
-                        ? Qt.rgba(255, 255, 255, 0.05)
-                        : (control.hovered ? Qt.rgba(255, 255, 255, 0.15) : Qt.rgba(255, 255, 255, 0.08));
+                    return control.pressed ? Theme.pillFillPressed : (control.hovered ? Theme.pillFillHover : Theme.pillFill);
                 }
                 if (control.variant === "tonal") {
-                    return control.pressed
-                        ? Qt.rgba(255, 255, 255, 0.05)
-                        : (control.hovered ? Qt.rgba(255, 255, 255, 0.14) : Qt.rgba(255, 255, 255, 0.08));
+                    return control.pressed ? Theme.pillFillPressed : (control.hovered ? Theme.pillFillHover : Theme.pillFill);
                 }
                 if (control.variant === "outlined") {
-                    return control.hovered ? Qt.rgba(255, 255, 255, 0.10) : "transparent";
+                    return control.hovered ? Theme.pillFill : "transparent";
                 }
                 // standard
-                return control.hovered ? Qt.rgba(255, 255, 255, 0.10) : control.customColor;
+                return control.hovered ? Theme.pillFill : control.customColor;
             }
 
-            // Тонкий деликатный контур (подсвечивается акцентом Theme.primary только при клавиатурном фокусе Tab)
-            border.width: control.visualFocus ? 2 : ((control.variant === "circle" || control.variant === "tonal" || control.variant === "outlined") ? 1 : 0)
+            // Тонкий деликатный контур (подсвечивается акцентом Theme.primary при фокусе Tab)
+            border.width: control.visualFocus ? 2 : ((control.variant === "glass" || control.variant === "circle" || control.variant === "tonal" || control.variant === "outlined") ? 1 : 0)
             border.color: {
                 if (control.visualFocus) return Theme.primary;
                 if (!control.enabled) return "transparent";
+                if (control.variant === "glass") return control.hovered ? Theme.glassHighlight : Theme.glassEdge;
                 if (control.variant === "circle") {
-                    return control.checked
-                        ? Qt.rgba(255, 255, 255, control.hovered ? 0.45 : 0.30)
-                        : Qt.rgba(255, 255, 255, control.hovered ? 0.22 : 0.12);
+                    return control.checked ? Theme.glassCapsuleBorder : Theme.glassEdge;
                 }
-                if (control.variant === "tonal") return Qt.rgba(255, 255, 255, control.hovered ? 0.20 : 0.10);
-                if (control.variant === "outlined") return control.hovered ? "#FFFFFF" : Qt.rgba(255, 255, 255, 0.20);
+                if (control.variant === "tonal") return control.hovered ? Theme.glassHighlight : Theme.glassBorderColor;
+                if (control.variant === "outlined") return control.hovered ? Theme.textPrimary : Theme.glassBorderColor;
                 return "transparent";
             }
 
             Behavior on color { ColorAnimation { duration: Theme.animFast } }
             Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
+        }
+
+        // Верхний спекулярный блик для варианта "glass" (в стиле BitChord light rim)
+        Rectangle {
+            visible: control.variant === "glass" && control.enabled && width > control.cornerRadius
+            x: control.cornerRadius * 0.45
+            y: 1
+            width: Math.max(0, bgItem.width - control.cornerRadius * 0.9)
+            height: bgItem.height * 0.42
+            radius: control.cornerRadius * 0.75
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.glassHighlight }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+            opacity: 0.5
         }
     }
 }

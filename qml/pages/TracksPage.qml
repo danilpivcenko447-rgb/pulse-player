@@ -168,7 +168,7 @@ Item {
 
                 Chip {
                     text: qsTr("Lossless / Hi-Res")
-                    iconName: "high_quality"
+                    iconName: "lossless"
                     checked: trackModel.smartFilter === "lossless"
                     onClicked: root.selectSmartFilter("lossless")
                 }

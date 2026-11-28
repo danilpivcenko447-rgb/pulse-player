@@ -25,19 +25,12 @@ Menu {
         }
     }
 
-    // Аутентичный Liquid Glass стиль приложения с темной защитной подложкой против двоения текста
+    // Единый Liquid Glass стиль приложения на базе GlassPanel (через GlassSurface)
     background: GlassSurface {
         implicitWidth: root.implicitWidth
-        radius: 18
+        radius: Theme.radiusMedium
         surfaceColor: Theme.surfaceContainerHighest
         elevationShadow: true
-
-        Rectangle {
-            anchors.fill: parent
-            z: -1
-            radius: parent.radius
-            color: Theme.isDark ? Qt.rgba(14/255, 14/255, 20/255, 0.84) : Qt.rgba(255, 255, 255, 0.88)
-        }
     }
 
     delegate: MenuItem {

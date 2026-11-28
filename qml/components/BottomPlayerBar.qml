@@ -35,8 +35,6 @@ GlassSurface {
     elevationShadow: false
     dynamicTint: "transparent"
     surfaceColor: Theme.surfaceContainerLow
-    border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.10)
-    border.width: 1
     clip: true
 
     function getCoverGlobalRect(targetItem) {

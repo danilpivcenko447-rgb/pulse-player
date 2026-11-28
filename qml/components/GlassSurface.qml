@@ -1,94 +1,33 @@
 import QtQuick
 import MusicPlayer
 
-// Стеклянная поверхность в аутентичном стиле Liquid Glass / Frosted Glass
-// Гарантирует идеальное скругление углов, спекулярный световой градиент и тонкое отражение акцента обложки
-Rectangle {
+// Обёртка над единым компонентом GlassPanel для меню, диалогов, тостов и карточек (без дублирования стекла)
+Item {
     id: root
     property color surfaceColor: Theme.surfaceContainer
     property bool glassEnabled: Theme.liquidGlass
     property bool elevationShadow: false
     property color dynamicTint: "transparent"
+    property real radius: Theme.radiusCard
+    property bool refraction: elevationShadow
+    property bool live: true
 
-    radius: Theme.radiusCard
-    clip: true
-
-    color: {
-        if (!glassEnabled) return surfaceColor;
-        const opacity = AppearanceSettings.glassOpacity;
-        if (Theme.isDark) {
-            // В тёмной теме подложка стекла глубокая тёмная с тонким акцентным дыханием текущего альбома
-            const darkBase = Theme.glassDarkBase;
-            const activeTint = (dynamicTint !== "transparent" && dynamicTint.a > 0)
-                ? dynamicTint
-                : (Theme.primary && Theme.primary.a > 0 ? Theme.primary : surfaceColor);
-            const tinted = Theme.mix(darkBase, activeTint, 0.08);
-            return Theme.alpha(tinted, opacity);
+    GlassPanel {
+        anchors.fill: parent
+        cornerRadius: root.radius
+        glassEnabled: root.glassEnabled
+        elevationShadow: root.elevationShadow
+        refraction: root.refraction
+        live: root.live
+        tint: {
+            const baseTint = root.elevationShadow
+                ? Theme.alpha(Theme.isDark ? Qt.rgba(0.06, 0.06, 0.09, 1) : Qt.rgba(0.98, 0.98, 0.99, 1), Theme.isDark ? 0.56 : 0.68)
+                : Theme.glassTint;
+            if (root.dynamicTint !== "transparent" && root.dynamicTint.a > 0) {
+                return Theme.alpha(Theme.mix(Qt.rgba(baseTint.r, baseTint.g, baseTint.b, 1), root.dynamicTint, 0.25), baseTint.a);
+            }
+            return baseTint;
         }
-        if (dynamicTint !== "transparent" && dynamicTint.a > 0) {
-            const blended = Theme.mix(surfaceColor, dynamicTint, 0.14);
-            return Theme.alpha(blended, opacity);
-        }
-        return Theme.alpha(surfaceColor, opacity);
-    }
-
-    border.width: 1
-    border.color: Theme.glassBorderColor
-
-    Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-    Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-
-    // Мягкая внешняя тень глубины при elevationShadow: true (для всплывающих меню, тостов и панелей)
-    Rectangle {
-        anchors.fill: parent
-        anchors.topMargin: 2
-        anchors.bottomMargin: 0
-        anchors.leftMargin: 0
-        anchors.rightMargin: 0
-        radius: root.radius
-        color: Theme.isDark ? Qt.rgba(0, 0, 0, 0.35) : Qt.rgba(0, 0, 0, 0.10)
-        z: -1
-        visible: root.elevationShadow
-    }
-
-    // Внутренний аккуратный световой контур стекла (Glass bevel / rim reflection)
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 1
-        radius: Math.max(0, root.radius - 1)
-        color: "transparent"
-        border.width: 1
-        border.color: Theme.glassBevelColor
-        visible: root.glassEnabled
-        z: 0
-    }
-
-    // Тонкий внутренний оттенок акцента темы (Subtle ambient light glow)
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 1
-        radius: Math.max(0, root.radius - 1)
-        color: "transparent"
-        border.width: 1
-        border.color: Theme.alpha(Theme.primary, Theme.isDark ? 0.08 : 0.12)
-        visible: root.glassEnabled && Theme.liquidGlass
-        z: 1
-    }
-
-    // Мягкий спекулярный градиент отражения сверху вниз (Glass reflection sheen)
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: 1
-        radius: Math.max(0, root.radius - 1)
-        color: "transparent"
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.09) : Qt.rgba(255, 255, 255, 0.28) }
-            GradientStop { position: 0.12; color: Theme.isDark ? Qt.rgba(255, 255, 255, 0.02) : Qt.rgba(255, 255, 255, 0.08) }
-            GradientStop { position: 0.35; color: "transparent" }
-            GradientStop { position: 0.90; color: "transparent" }
-            GradientStop { position: 1.0; color: Theme.isDark ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(0, 0, 0, 0.03) }
-        }
-        visible: root.glassEnabled
-        z: 2
+        fallbackTint: root.glassEnabled ? Theme.glassFallbackTint : root.surfaceColor
     }
 }

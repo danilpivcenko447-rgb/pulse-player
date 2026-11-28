@@ -11,8 +11,8 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-# Поиск необходимых компонентов Qt 6 (включая Multimedia для звука, Sql для БД и Network для онлайн-текстов)
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Multimedia SpatialAudio Sql Network)
+# Поиск необходимых компонентов Qt 6 (включая Multimedia для звука, Sql для БД, Network для онлайн-текстов и ShaderTools для GLSL)
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Multimedia SpatialAudio Sql Network ShaderTools)
 
 # Подавление предупреждения о структуре подпапок QML в Qt 6.8+
 if(COMMAND qt_policy)
@@ -325,6 +325,12 @@ qt_add_qml_module(MusicPlayer
         resources/icons/volume_mute.svg
         resources/icons/volume_off.svg
         resources/icons/volume_up.svg
+)
+
+# Компиляция GLSL фрагментного шейдера жидкого стекла в .qsb через qsb (Qt Shader Tools)
+qt6_add_shaders(MusicPlayer "liquid_glass_shaders"
+    PREFIX "/qt/qml/MusicPlayer"
+    FILES shaders/liquid_glass.frag
 )
 
 # Линковка зависимостей Qt и TagLib

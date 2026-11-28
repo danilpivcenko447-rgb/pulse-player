@@ -9,6 +9,13 @@ Item {
     property var player: null
     readonly property bool isMinimized: !!(player && player.windowMinimized)
 
+    // 0. Непрозрачная подложка окна (исключает прозрачные участки при захвате ShaderEffectSource для стекла)
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.background
+        z: -3
+    }
+
     // 1. Базовый многослойный градиент в цветах текущей обложки (без кругов и шаров)
     Rectangle {
         anchors.fill: parent
