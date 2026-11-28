@@ -20,7 +20,7 @@ GlassPanel {
     implicitWidth: Math.max(120, pillRow.implicitWidth + horizontalPadding * 2)
     cornerRadius: height / 2
     elevationShadow: false
-    refraction: false
+    refraction: Theme.glassRefraction
 
     readonly property int resolvedIndex: {
         if (root.currentIndex >= 0 && root.currentIndex < root.model.length) {
@@ -85,7 +85,7 @@ GlassPanel {
             NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic }
         }
 
-        // Скользящая капсула активного фильтра / вкладки
+        // Скользящая капсула активного фильтра / вкладки (в едином стиле с GlassTabBar)
         Rectangle {
             id: slidingCapsule
             y: 4
@@ -93,7 +93,8 @@ GlassPanel {
             radius: height / 2
             visible: root.pillReady && root.resolvedIndex >= 0
             color: Theme.glassCapsuleFill
-            border.width: 0
+            border.color: Theme.glassCapsuleBorder
+            border.width: 1
 
             x: root.targetPillX
             width: root.targetPillWidth

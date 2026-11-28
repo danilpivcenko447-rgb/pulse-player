@@ -84,6 +84,7 @@ Control {
 
     background: Rectangle {
         radius: Theme.radiusSmall
+        clip: true
         color: {
             if (Theme.liquidGlass) {
                 return control.checked
@@ -94,8 +95,20 @@ Control {
                 ? Theme.pillFillActive
                 : (chipMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill);
         }
-        border.width: 0
-        border.color: "transparent"
+        border.width: Theme.liquidGlass ? 1 : 0
+        border.color: Theme.liquidGlass
+            ? (control.checked ? Theme.glassCapsuleBorder : Theme.glassEdge)
+            : "transparent"
+
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            visible: Theme.liquidGlass
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, 0.18) }
+                GradientStop { position: 0.5; color: "transparent" }
+            }
+        }
 
         Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
     }

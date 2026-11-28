@@ -187,6 +187,24 @@ QtObject {
         const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.18 : 0.12) : base;
         return alpha(tinted, isDark ? 0.07 : 0.36);
     }
+    // Акцентное жидкое стекло для основных кнопок ("filled") в стиле меню и панели плеера
+    readonly property color glassFilledBg: {
+        const base = hasActiveTrack ? mix(primary, isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.96, 0.96, 0.98, 1), isDark ? 0.14 : 0.06) : primary;
+        return alpha(base, isDark ? 0.48 : 0.80);
+    }
+    readonly property color glassFilledHover: {
+        const base = hasActiveTrack ? mix(primary, Qt.rgba(1, 1, 1, 1), isDark ? 0.22 : 0.10) : mix(primary, Qt.rgba(1, 1, 1, 1), 0.12);
+        return alpha(base, isDark ? 0.62 : 0.90);
+    }
+    readonly property color glassFilledPressed: {
+        const base = hasActiveTrack ? mix(primary, Qt.rgba(0, 0, 0, 1), 0.08) : mix(primary, Qt.rgba(0, 0, 0, 1), 0.10);
+        return alpha(base, isDark ? 0.38 : 0.72);
+    }
+    readonly property color glassFilledBorder: {
+        const base = mix(primary, Qt.rgba(1, 1, 1, 1), isDark ? 0.48 : 0.32);
+        return alpha(base, isDark ? 0.46 : 0.56);
+    }
+    readonly property color glassFilledText: contrastText(mix(surface, Qt.rgba(glassFilledBg.r, glassFilledBg.g, glassFilledBg.b, 1), glassFilledBg.a))
     readonly property color glassCardFill: {
         const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(1, 1, 1, 1);
         const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.22 : 0.14) : base;

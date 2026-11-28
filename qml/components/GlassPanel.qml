@@ -43,16 +43,20 @@ Item {
         return false;
     }
 
-    // Исключаем рекурсивный захват, если панель сама находится внутри выбранного backdrop
+    // Исключаем рекурсивный захват и захват из другого Window (например всплывающих Popup/Toast),
+    // иначе ShaderEffectSource выдаёт предупреждение и не рисует фон
     readonly property Item effectiveBackdrop: {
         if (!root.glassEnabled) return null;
+        var candidate = null;
         if (root.backdrop && root.backdrop !== root && !root.isAncestorOf(root.backdrop, root)) {
-            return root.backdrop;
+            candidate = root.backdrop;
+        } else if (Theme.backdropItem && Theme.backdropItem !== root && !root.isAncestorOf(Theme.backdropItem, root)) {
+            candidate = Theme.backdropItem;
         }
-        if (Theme.backdropItem && Theme.backdropItem !== root && !root.isAncestorOf(Theme.backdropItem, root)) {
-            return Theme.backdropItem;
+        if (!candidate || !root.Window.window || !candidate.Window.window || root.Window.window !== candidate.Window.window) {
+            return null;
         }
-        return null;
+        return candidate;
     }
 
     readonly property bool useCapture: root.glassEnabled && root.visible && root.width > 0 && root.height > 0 && root.effectiveBackdrop !== null
@@ -262,19 +266,19 @@ Item {
         border.color: root.edgeColor
     }
 
-    // 6. Верхний блик поверхности для безшейдерного запасного режима
+    // 6. Деликатный верхний блик поверхности для безшейдерного запасного режима (без молочной засветки)
     Rectangle {
         visible: !root.useRefractionShader && root.glassEnabled && root.width > root.cornerRadius
-        x: root.cornerRadius * 0.5
+        x: Math.max(2, root.cornerRadius * 0.4)
         y: 1
-        width: Math.max(0, root.width - root.cornerRadius)
-        height: root.height * 0.45
-        radius: root.cornerRadius * 0.8
+        width: Math.max(0, root.width - Math.max(4, root.cornerRadius * 0.8))
+        height: Math.min(18, root.height * 0.36)
+        radius: root.cornerRadius * 0.75
         gradient: Gradient {
             GradientStop { position: 0.0; color: root.highlightColor }
             GradientStop { position: 1.0; color: "transparent" }
         }
-        opacity: 0.55
+        opacity: 0.14
     }
 
     // 7. Контент панели

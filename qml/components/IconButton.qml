@@ -61,7 +61,7 @@ Button {
     readonly property color resolvedIconColor: {
         if (control.iconColor !== "transparent" && control.iconColor.a > 0) return control.iconColor;
         if (!control.enabled) return Theme.textTertiary;
-        if (control.variant === "filled") return Theme.buttonFilledText;
+        if (control.variant === "filled") return Theme.liquidGlass ? Theme.glassFilledText : Theme.buttonFilledText;
         if (control.checked && (control.variant === "circle" || control.variant === "glass")) return Theme.glassTextPrimary;
         if (control.checked) return Theme.glassTextPrimary;
         if (control.variant === "circle" || control.variant === "glass") {
@@ -74,11 +74,29 @@ Button {
     background: Item {
         id: bgItem
 
+        // Настоящий GlassPanel для одиночных стеклянных кнопок (верхняя навигация, шапка NowPlaying и т.д.)
+        GlassPanel {
+            id: trueGlassDisk
+            anchors.fill: parent
+            visible: Theme.liquidGlass && control.variant === "glass" && control.enabled
+            cornerRadius: control.cornerRadius
+            elevationShadow: false
+            live: Theme.ambientMotion
+            tint: control.pressed
+                ? Theme.glassButtonPressed
+                : (control.hovered ? Theme.glassButtonHover : Theme.glassTint)
+            edgeColor: control.visualFocus
+                ? Theme.primary
+                : (control.hovered ? Theme.alpha(Theme.glassHighlight, 0.78) : Theme.glassEdge)
+        }
+
         // Тело стеклянной/тональной кнопки на токенах Theme
         Rectangle {
             id: glassDisk
             anchors.fill: parent
             radius: control.cornerRadius
+            visible: !(Theme.liquidGlass && control.variant === "glass" && control.enabled)
+            clip: true
 
             color: {
                 if (!control.enabled) return "transparent";
@@ -88,6 +106,11 @@ Button {
                         : (control.hovered ? Qt.lighter(control.customColor, 1.15) : control.customColor);
                 }
                 if (control.variant === "filled") {
+                    if (Theme.liquidGlass) {
+                        return control.pressed
+                            ? Theme.glassFilledPressed
+                            : (control.hovered ? Theme.glassFilledHover : Theme.glassFilledBg);
+                    }
                     return control.pressed
                         ? Theme.buttonFilledPressed
                         : (control.hovered ? Theme.buttonFilledHover : Theme.buttonFilledBg);
@@ -115,9 +138,29 @@ Button {
                 return control.hovered ? (Theme.liquidGlass ? Theme.glassButtonTint : Theme.pillFill) : control.customColor;
             }
 
-            // Контур только при клавиатурном фокусе Tab (без лишней белой обводки на кнопках)
-            border.width: control.visualFocus ? 2 : 0
-            border.color: control.visualFocus ? Theme.primary : "transparent"
+            border.width: {
+                if (control.visualFocus) return 2;
+                if (Theme.liquidGlass && control.enabled && control.variant !== "standard") return 1;
+                return 0;
+            }
+            border.color: {
+                if (control.visualFocus) return Theme.primary;
+                if (!Theme.liquidGlass || control.variant === "standard") return "transparent";
+                if (control.variant === "filled") return Theme.glassFilledBorder;
+                if (control.checked) return Theme.glassCapsuleBorder;
+                return control.hovered ? Theme.alpha(Theme.glassHighlight, 0.70) : Theme.glassEdge;
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: glassDisk.radius
+                visible: Theme.liquidGlass && control.enabled && control.variant !== "standard"
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, control.variant === "filled" ? 0.28 : 0.22) }
+                    GradientStop { position: 0.45; color: Theme.alpha(Theme.glassHighlight, 0.02) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
 
             Behavior on color { ColorAnimation { duration: Theme.animFast } }
             Behavior on border.color { ColorAnimation { duration: Theme.animFast } }

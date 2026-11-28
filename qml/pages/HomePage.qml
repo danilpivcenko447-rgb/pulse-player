@@ -605,19 +605,33 @@ ScrollView {
                         }
                     }
 
-                    // Кнопка Play/Pause (круг с контрастной иконкой)
+                    // Кнопка Play/Pause в едином стиле Liquid Glass
                     Rectangle {
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: 44
                         implicitHeight: 44
                         radius: 22
-                        color: Theme.buttonFilledBg
+                        clip: true
+                        color: Theme.liquidGlass ? Theme.glassFilledBg : Theme.buttonFilledBg
+                        border.width: Theme.liquidGlass ? 1 : 0
+                        border.color: Theme.liquidGlass ? Theme.glassFilledBorder : "transparent"
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: parent.radius
+                            visible: Theme.liquidGlass
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, 0.28) }
+                                GradientStop { position: 0.45; color: Theme.alpha(Theme.glassHighlight, 0.02) }
+                                GradientStop { position: 1.0; color: "transparent" }
+                            }
+                        }
 
                         Icon {
                             anchors.centerIn: parent
                             name: (player && player.isPlaying) ? "pause" : "play_arrow"
                             size: 22
-                            color: Theme.buttonFilledText
+                            color: Theme.liquidGlass ? Theme.glassFilledText : Theme.buttonFilledText
                         }
                     }
                 }
