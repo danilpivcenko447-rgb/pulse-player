@@ -40,6 +40,7 @@ QtObject {
         if ((pA.smartFilter || "all") !== (pB.smartFilter || "all")) return false;
         if ((pA.statsPeriod !== undefined ? pA.statsPeriod : -1) !== (pB.statsPeriod !== undefined ? pB.statsPeriod : -1)) return false;
         if ((pA.statsTopTab !== undefined ? pA.statsTopTab : -1) !== (pB.statsTopTab !== undefined ? pB.statsTopTab : -1)) return false;
+        if (!!pA.nowPlaying !== !!pB.nowPlaying) return false;
 
         return true;
     }

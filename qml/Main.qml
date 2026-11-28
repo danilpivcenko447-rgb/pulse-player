@@ -134,14 +134,37 @@ ApplicationWindow {
         onActivated: root.toggleMiniPlayer()
     }
 
+    function openNowPlaying() {
+        if (typeof nowPlayingOverlay !== "undefined" && nowPlayingOverlay) {
+            nowPlayingOverlay.showLyrics = true;
+        }
+        if (!navigationHistory.isRestoring && (!navigationHistory.current || navigationHistory.current.page !== "now_playing")) {
+            var baseParams = (navigationHistory.current && navigationHistory.current.params)
+                ? Object.assign({}, navigationHistory.current.params)
+                : { section: root.currentSection };
+            baseParams.nowPlaying = true;
+            navigationHistory.navigate("now_playing", baseParams, root.getCurrentScrollY());
+        }
+        root.nowPlayingOpen = true;
+    }
+
+    function closeNowPlaying() {
+        if (!navigationHistory.isRestoring && navigationHistory.current && navigationHistory.current.page === "now_playing" && navigationHistory.canGoBack) {
+            navigationHistory.back(root.getCurrentScrollY());
+            return;
+        }
+        root.nowPlayingOpen = false;
+    }
+
     function toggleNowPlaying() {
         if (root.focusTrackKaraokeMode) {
             root.focusTrackKaraokeMode = false;
             root.currentSection = savedSectionBeforeFocus !== undefined ? savedSectionBeforeFocus : 0;
         }
-        root.nowPlayingOpen = !root.nowPlayingOpen;
         if (root.nowPlayingOpen) {
-            nowPlayingOverlay.showLyrics = true;
+            root.closeNowPlaying();
+        } else {
+            root.openNowPlaying();
         }
     }
 
@@ -360,7 +383,7 @@ ApplicationWindow {
             return true;
         }
         if (root.nowPlayingOpen) {
-            root.nowPlayingOpen = false;
+            root.closeNowPlaying();
             return true;
         }
         if (root.focusTrackKaraokeMode) {
@@ -406,10 +429,23 @@ ApplicationWindow {
         if (!st) return;
         var params = st.params || {};
 
+        if (st.page === "now_playing") {
+            if (typeof nowPlayingOverlay !== "undefined" && nowPlayingOverlay) {
+                nowPlayingOverlay.showLyrics = true;
+            }
+            root.nowPlayingOpen = true;
+            return;
+        }
+
+        if (root.nowPlayingOpen) {
+            root.nowPlayingOpen = false;
+        }
+
         if (searchInput && searchInput.text !== (params.searchText || "")) {
             searchInput.text = params.searchText || "";
         }
 
+        const prevSection = root.currentSection;
         if (params.section !== undefined && root.currentSection !== params.section) {
             root.currentSection = params.section;
         }
@@ -417,7 +453,9 @@ ApplicationWindow {
         if (albumsPage) {
             if (st.page === "album_detail" && params.albumId > 0) {
                 albumsPage.openAlbumById(params.albumId, params.albumData, params.returnSection, params.returnArtistId, params.returnArtistData);
-            } else if (albumsPage.selectedAlbumId !== -1) {
+            } else if (prevSection === 1 && root.currentSection === 1 && albumsPage.selectedAlbumId !== -1) {
+                // Сбрасываем выбор сразу только внутри уже активной вкладки Альбомы;
+                // при уходе на другую вкладку сброс произойдёт в onOpacityChanged после затухания, чтобы сетка не проскакивала поверх.
                 albumsPage.resetSelectionDirect();
             }
         }
@@ -429,7 +467,7 @@ ApplicationWindow {
                 } else {
                     artistsPage.openArtistById(params.artistId, params.artistData, params.artistTab);
                 }
-            } else if (artistsPage.selectedArtistId !== -1) {
+            } else if (prevSection === 2 && root.currentSection === 2 && artistsPage.selectedArtistId !== -1) {
                 artistsPage.resetSelectionDirect();
             }
         }
@@ -437,7 +475,7 @@ ApplicationWindow {
         if (typeof playlistsPage !== "undefined" && playlistsPage) {
             if (st.page === "playlist_detail" && params.playlistId > 0) {
                 playlistsPage.openPlaylist(params.playlistId, params.playlistData);
-            } else if (playlistsPage.selectedPlaylistId !== -1) {
+            } else if (prevSection === 10 && root.currentSection === 10 && playlistsPage.selectedPlaylistId !== -1) {
                 playlistsPage.resetSelectionDirect();
             }
         }
@@ -519,13 +557,6 @@ ApplicationWindow {
 
         navigationHistory.navigate(page, params, prevScroll);
         root.currentSection = sec;
-        if (sec === 1 && albumsPage && albumsPage.selectedAlbumId !== -1) {
-            albumsPage.resetSelectionDirect();
-        } else if (sec === 2 && artistsPage && artistsPage.selectedArtistId !== -1) {
-            artistsPage.resetSelectionDirect();
-        } else if (sec === 10 && typeof playlistsPage !== "undefined" && playlistsPage && playlistsPage.selectedPlaylistId !== -1) {
-            playlistsPage.resetSelectionDirect();
-        }
     }
 
     function openAlbum(albumId, albumData, returnSection, returnArtistId, returnArtistData) {
@@ -1362,14 +1393,13 @@ ApplicationWindow {
         MenuItem {
             text: qsTr("Сейчас играет · Текст песни")
             icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/lyrics.svg"
-            onTriggered: {
+                    onTriggered: {
                 if (!trackContextMenu.targetTrack) return;
                 var tr = trackContextMenu.targetTrack;
                 if (tr.filePath) {
                     player.playTrack(tr.filePath);
                 }
-                root.nowPlayingOpen = true;
-                nowPlayingOverlay.showLyrics = true;
+                root.openNowPlaying();
             }
         }
 
@@ -1546,15 +1576,14 @@ ApplicationWindow {
             }
         }
         Overlay.modal: Rectangle {
-            color: Qt.rgba(0, 0, 0, 0.55)
+            color: Qt.rgba(0, 0, 0, 0.34)
             Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
-        background: Rectangle {
-            color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.96)
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
-            radius: Theme.radiusLarge
+        background: GlassSurface {
+            radius: Theme.radiusCard
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
@@ -1878,11 +1907,12 @@ ApplicationWindow {
     Dialog {
         id: addToPlaylistDialog
         property var trackToAdd: null
-        title: qsTr("Добавить в плейлист")
+        header: Item {}
+        footer: Item {}
         anchors.centerIn: parent
         modal: true
-        width: 360
-        standardButtons: Dialog.Close
+        width: 380
+        padding: 22
 
         enter: Transition {
             ParallelAnimation {
@@ -1897,28 +1927,38 @@ ApplicationWindow {
             }
         }
         Overlay.modal: Rectangle {
-            color: Qt.rgba(0, 0, 0, 0.55)
+            color: Qt.rgba(0, 0, 0, 0.34)
             Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
-        background: Rectangle {
-            color: Theme.isDark ? "#202024" : Theme.surface
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
-            radius: Theme.radiusLarge
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                radius: Theme.radiusLarge - 1
-                color: "transparent"
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(255, 255, 255, 0.35)
-                border.width: 1
-            }
+        background: GlassSurface {
+            radius: Theme.radiusCard
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
             spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: qsTr("Добавить в плейлист")
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Theme.fontHeader
+                    font.bold: true
+                    color: Theme.glassTextPrimary
+                    Layout.fillWidth: true
+                }
+                IconButton {
+                    iconName: "close"
+                    iconSize: 16
+                    variant: "glass"
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    onClicked: addToPlaylistDialog.close()
+                }
+            }
 
             Text {
                 text: addToPlaylistDialog.trackToAdd ? (addToPlaylistDialog.trackToAdd.title || "") : ""
@@ -2022,15 +2062,16 @@ ApplicationWindow {
         }
     }
 
-    // Диалог детальных свойств аудиофайла
+    // Диалог детальных свойств аудиофайла (единый стиль Liquid Glass без стандартной серой шапки)
     Dialog {
         id: propertiesDialog
         property var trackData: null
-        title: qsTr("Свойства аудиофайла")
+        header: Item {}
+        footer: Item {}
         anchors.centerIn: parent
         modal: true
         width: Math.min(580, root.width - 32)
-        padding: 20
+        padding: 22
 
         enter: Transition {
             ParallelAnimation {
@@ -2045,28 +2086,41 @@ ApplicationWindow {
             }
         }
         Overlay.modal: Rectangle {
-            color: Qt.rgba(0, 0, 0, 0.65)
+            color: Qt.rgba(0, 0, 0, 0.34)
             Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
-        background: Rectangle {
-            color: Theme.isDark ? "#202024" : Theme.surface
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
-            radius: Theme.radiusLarge
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                radius: Theme.radiusLarge - 1
-                color: "transparent"
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(255, 255, 255, 0.35)
-                border.width: 1
-            }
+        background: GlassSurface {
+            radius: Theme.radiusCard
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
             spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Text {
+                    text: qsTr("Свойства аудиофайла")
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: Theme.fontHeader
+                    font.bold: true
+                    color: Theme.glassTextPrimary
+                    Layout.fillWidth: true
+                }
+
+                IconButton {
+                    iconName: "close"
+                    iconSize: 16
+                    variant: "glass"
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    onClicked: propertiesDialog.close()
+                }
+            }
 
             RowLayout {
                 spacing: 12
@@ -2076,9 +2130,7 @@ ApplicationWindow {
                     width: 50
                     height: 50
                     radius: Theme.radiusMedium
-                    color: Theme.surfaceVariant
-                    border.color: Theme.borderLight
-                    border.width: 1
+                    color: Theme.glassCardFill
 
                     Text {
                         anchors.centerIn: parent
@@ -2220,26 +2272,16 @@ ApplicationWindow {
             }
         }
         Overlay.modal: Rectangle {
-            color: Qt.rgba(0, 0, 0, 0.55)
+            color: Qt.rgba(0, 0, 0, 0.34)
             Behavior on opacity { NumberAnimation { duration: Theme.duration(200) } }
         }
 
-        background: Rectangle {
+        background: GlassSurface {
             implicitWidth: 380
             implicitHeight: 160
             radius: Theme.radiusCard
-            color: Theme.isDark ? "#202024" : Theme.surface
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-            border.width: 1
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                radius: Theme.radiusCard - 1
-                color: "transparent"
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(255, 255, 255, 0.35)
-                border.width: 1
-            }
+            surfaceColor: Theme.surfaceContainerHighest
+            elevationShadow: true
         }
 
         contentItem: ColumnLayout {
@@ -3754,6 +3796,7 @@ ApplicationWindow {
                         playlistManager: playlistManager
                         trackModel: trackModel
                         statsManager: statsManager
+                        z: root.currentSection === 9 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 9 ? 1.0 : 0.0
                         enabled: root.currentSection === 9
@@ -3787,6 +3830,7 @@ ApplicationWindow {
                                 }, root.getCurrentScrollY());
                             }
                         }
+                        z: root.currentSection === 0 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 0 ? 1.0 : 0.0
                         enabled: root.currentSection === 0
@@ -3799,6 +3843,7 @@ ApplicationWindow {
                         player: player
                         favoriteTrackModel: favoriteTrackModel
                         trackContextMenu: trackContextMenu
+                        z: root.currentSection === 8 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 8 ? 1.0 : 0.0
                         enabled: root.currentSection === 8
@@ -3813,6 +3858,7 @@ ApplicationWindow {
                         trackContextMenu: trackContextMenu
                         exportPlaylistDialog: exportPlaylistDialog
                         importPlaylistDialog: importPlaylistDialog
+                        z: root.currentSection === 7 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 7 ? 1.0 : 0.0
                         enabled: root.currentSection === 7
@@ -3834,6 +3880,7 @@ ApplicationWindow {
                                 playlistsPage.resetSelectionDirect();
                             }
                         }
+                        z: root.currentSection === 10 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 10 ? 1.0 : 0.0
                         enabled: root.currentSection === 10
@@ -3861,6 +3908,7 @@ ApplicationWindow {
                                 albumsPage.resetSelectionDirect();
                             }
                         }
+                        z: root.currentSection === 1 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 1 ? 1.0 : 0.0
                         enabled: root.currentSection === 1
@@ -3908,6 +3956,7 @@ ApplicationWindow {
                             }
                         }
                         onShowToastRequested: (msg) => root.showToast(msg)
+                        z: root.currentSection === 2 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 2 ? 1.0 : 0.0
                         enabled: root.currentSection === 2
@@ -3924,6 +3973,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         folderModel: folderModel
                         folderDialog: folderDialog
+                        z: root.currentSection === 3 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 3 ? 1.0 : 0.0
                         enabled: root.currentSection === 3
@@ -3941,6 +3991,7 @@ ApplicationWindow {
                         onExitFocusMode: root.toggleFocusTrackKaraoke()
                         onToggleFocusRequested: root.toggleFocusTrackKaraoke()
                         onShowToastRequested: (msg) => root.showToast(msg)
+                        z: root.currentSection === 4 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 4 ? 1.0 : 0.0
                         enabled: root.currentSection === 4
@@ -3953,10 +4004,11 @@ ApplicationWindow {
                         player: player
                         statsManager: statsManager
                         clearStatsConfirmDialog: clearStatsConfirmDialog
+                        z: root.currentSection === 5 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 5 ? 1.0 : 0.0
                         enabled: root.currentSection === 5
-                        Behavior on opacity { NumberAnimation { duration: Theme.duration(250); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                         onOpenArtist: (id, data) => root.openArtist(id, data)
                         onOpenWrappedRequested: root.openPulseWrapped()
                         onPeriodChangedByUser: (period) => {
@@ -4005,6 +4057,7 @@ ApplicationWindow {
                             }
                         }
                         onOpenSpotifyRequested: root.goToSection(11)
+                        z: root.currentSection === 6 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 6 ? 1.0 : 0.0
                         enabled: root.currentSection === 6
@@ -4026,9 +4079,9 @@ ApplicationWindow {
                             }
                         }
                         onOpenNowPlayingRequested: {
-                            root.nowPlayingOpen = true;
-                            nowPlayingOverlay.showLyrics = true;
+                            root.openNowPlaying();
                         }
+                        z: root.currentSection === 11 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 11 ? 1.0 : 0.0
                         enabled: root.currentSection === 11
@@ -4062,10 +4115,9 @@ ApplicationWindow {
             onToggleQueueDrawer: root.toggleQueueDrawer()
             onOpenLyrics: {
                 if (root.nowPlayingOpen && nowPlayingOverlay && nowPlayingOverlay.showLyrics) {
-                    root.nowPlayingOpen = false;
+                    root.closeNowPlaying();
                 } else {
-                    if (nowPlayingOverlay) nowPlayingOverlay.showLyrics = true;
-                    root.nowPlayingOpen = true;
+                    root.openNowPlaying();
                 }
             }
             onExitFocusMode: root.toggleFocusTrackKaraoke()
@@ -4891,7 +4943,7 @@ ApplicationWindow {
         isOpen: root.nowPlayingOpen
         queueOpen: root.queueDrawerOpen
         onShowToastRequested: (msg) => root.showToast(msg)
-        onCloseRequested: root.nowPlayingOpen = false
+        onCloseRequested: root.closeNowPlaying()
         onOpenLyricsRequested: {
             nowPlayingOverlay.showLyrics = true;
         }

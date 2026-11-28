@@ -53,16 +53,20 @@ Item {
         }
     }
 
-    // Выдвигающаяся панель «Очередь» на базе единого компонента GlassPanel (без непрозрачного перекрытия)
+    // Выдвигающаяся парящая панель «Очередь» на базе единого компонента GlassPanel
+    // Отступы 14 px со всех сторон исключают залом края UV у нижней границы экрана и поддерживают плавающий Liquid Glass вид
     GlassPanel {
         id: drawerPanel
         clip: true
-        width: Math.min(460, parent.width * 0.70)
+        width: Math.min(460, Math.max(280, parent.width - 28))
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
+        anchors.topMargin: 14
+        anchors.bottomMargin: 14
+        anchors.rightMargin: 14
         backdrop: Theme.pageBackdropItem
-        cornerRadius: Theme.radiusLarge
+        cornerRadius: Theme.radiusCard
         refraction: true
         elevationShadow: true
         live: root.isOpen
@@ -70,7 +74,7 @@ Item {
 
         transform: Translate {
             id: drawerTranslate
-            x: root.isOpen ? 0 : drawerPanel.width
+            x: root.isOpen ? 0 : (drawerPanel.width + 20)
             Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
 
@@ -196,7 +200,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 1
-                color: Theme.outlineVariant
+                color: Theme.glassEdge
             }
 
             // ================== СПИСОК ТРЕКОВ ==================
@@ -223,9 +227,9 @@ Item {
                     color: {
                         const isCurrentPlaying = (modelData.filePath === player.currentFilePath);
                         if (isCurrentPlaying || index === player.queueIndex) {
-                            return Theme.primaryContainer;
+                            return Theme.alpha(Theme.primary, Theme.isDark ? 0.28 : 0.22);
                         }
-                        return queueItemMouse.containsMouse ? Theme.surfaceContainerHigh : "transparent";
+                        return queueItemMouse.containsMouse ? Theme.glassButtonHover : "transparent";
                     }
 
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -281,22 +285,23 @@ Item {
                             implicitWidth: 36
                             implicitHeight: 36
                             radius: Theme.radiusSmall
-                            color: Theme.surfaceContainerHighest
+                            color: Theme.glassCardFill
 
                             RoundedImage {
+                                id: queueThumb
                                 anchors.fill: parent
                                 radius: Theme.radiusSmall
                                 source: modelData.coverUri ? modelData.coverUri : ""
                                 fillMode: Image.PreserveAspectCrop
-                                visible: !!modelData.coverUri
+                                visible: hasValidImage
                             }
 
                             Icon {
                                 anchors.centerIn: parent
                                 name: "music_note"
                                 size: 18
-                                color: Theme.textSecondary
-                                visible: !modelData.coverUri
+                                color: Theme.glassTextMuted
+                                visible: !queueThumb.hasValidImage
                             }
                         }
 

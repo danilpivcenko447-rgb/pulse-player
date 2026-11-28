@@ -987,18 +987,78 @@ Item {
                 spacing: 20
                 boundsBehavior: Flickable.StopAtBounds
 
-                highlightRangeMode: (lyricsListView.moving || lyricsListView.flicking) ? ListView.NoHighlightRange : ListView.StrictlyEnforceRange
-                preferredHighlightBegin: Math.round(lyricsListView.height * 0.42)
-                preferredHighlightEnd: Math.round(lyricsListView.height * 0.42)
-                highlightMoveDuration: 550
+                highlightRangeMode: ListView.NoHighlightRange
                 highlight: Item { visible: false }
                 currentIndex: lyricsManager.currentLineIndex
+
+                property bool userScrolling: false
+
+                NumberAnimation {
+                    id: lpScrollAnim
+                    target: lyricsListView
+                    property: "contentY"
+                    duration: Theme.duration(440)
+                    easing.type: Easing.OutCubic
+                }
+
+                Timer {
+                    id: lpUserScrollCooldown
+                    interval: 2200
+                    repeat: false
+                    onTriggered: {
+                        lyricsListView.userScrolling = false;
+                        lyricsListView.scrollToActiveLine(true);
+                    }
+                }
+
+                WheelHandler {
+                    onWheel: {
+                        lpScrollAnim.stop();
+                        lyricsListView.userScrolling = true;
+                        lpUserScrollCooldown.restart();
+                    }
+                }
+
+                onMovementStarted: {
+                    lpScrollAnim.stop();
+                    userScrolling = true;
+                    lpUserScrollCooldown.restart();
+                }
+
+                function scrollToActiveLine(animate) {
+                    if (!visible || !lyricsManager) return;
+                    const idx = lyricsManager.currentLineIndex;
+                    if (idx < 0 || count <= idx || height <= 0) return;
+
+                    const anchorY = Math.round(height * 0.40);
+                    if (!currentItem || Math.abs(currentItem.y - (contentY + anchorY)) > height * 1.4) {
+                        lpScrollAnim.stop();
+                        positionViewAtIndex(idx, ListView.Center);
+                        if (animate) {
+                            Qt.callLater(function() { lyricsListView.scrollToActiveLine(true); });
+                            return;
+                        }
+                    }
+                    if (!currentItem) return;
+                    const maxY = Math.max(0, contentHeight - height);
+                    const targetY = Math.max(0, Math.min(maxY, currentItem.y - anchorY));
+                    if (Math.abs(contentY - targetY) < 2) return;
+                    if (animate) {
+                        lpScrollAnim.stop();
+                        lpScrollAnim.from = contentY;
+                        lpScrollAnim.to = targetY;
+                        lpScrollAnim.restart();
+                    } else {
+                        lpScrollAnim.stop();
+                        contentY = targetY;
+                    }
+                }
 
                 ScrollBar.vertical: ScrollBar { active: lyricsListView.moving || hovered }
 
                 header: Item {
                     width: lyricsListView.width
-                    height: Math.max(40, Math.round(lyricsListView.height * 0.42))
+                    height: Math.max(40, Math.round(lyricsListView.height * 0.40))
                 }
 
                 footer: Item {
@@ -1006,13 +1066,24 @@ Item {
                     height: Math.max(40, Math.round(lyricsListView.height * 0.48))
                 }
 
+                onVisibleChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
+                onCountChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
+                onHeightChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
+
                 Connections {
                     target: lyricsManager
+                    function onLyricsChanged() {
+                        lyricsListView.userScrolling = false;
+                        Qt.callLater(function() { lyricsListView.scrollToActiveLine(false); });
+                    }
+                    function onTranslationChanged() {
+                        Qt.callLater(function() {
+                            if (!lyricsListView.userScrolling) lyricsListView.scrollToActiveLine(true);
+                        });
+                    }
                     function onCurrentLineIndexChanged() {
-                        if (lyricsManager.currentLineIndex >= 0 && lyricsListView.count > lyricsManager.currentLineIndex) {
-                            if (!lyricsListView.moving && !lyricsListView.flicking) {
-                                lyricsListView.currentIndex = lyricsManager.currentLineIndex;
-                            }
+                        if (!lyricsListView.userScrolling) {
+                            Qt.callLater(function() { lyricsListView.scrollToActiveLine(true); });
                         }
                     }
                 }
@@ -1122,8 +1193,10 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (modelData.time !== undefined && player) {
+                                lpUserScrollCooldown.stop();
+                                lyricsListView.userScrolling = false;
                                 player.setPosition(modelData.time);
-                                lyricsListView.currentIndex = index;
+                                Qt.callLater(() => lyricsListView.scrollToActiveLine(true));
                             }
                         }
                     }

@@ -3673,8 +3673,8 @@ bool LyricsManager::setCustomLyricsText(const QString &rawText)
 }
 
 namespace {
-// Нормализует разговорные англоязычные сокращения и сленг на копии текста перед отправкой
-// в переводчик, чтобы повысить связность и точность перевода песенного текста
+// Нормализует разговорные англоязычные сокращения и песенный сленг на копии текста
+// перед отправкой в переводчик, чтобы повысить связность и естественность перевода.
 QString preprocessLineForTranslation(const QString &input)
 {
     QString s = input.trimmed();
@@ -3687,38 +3687,73 @@ QString preprocessLineForTranslation(const QString &input)
         const char *rep;
     };
     static const QList<ReplRule> rules = {
-        { QRegularExpression(QStringLiteral("\\b'cause\\b"), QRegularExpression::CaseInsensitiveOption), "because" },
-        { QRegularExpression(QStringLiteral("\\bcuz\\b"), QRegularExpression::CaseInsensitiveOption), "because" },
+        // Контекстная замена ain't (до общих сокращений)
+        { QRegularExpression(QStringLiteral("\\bI\\s+ain['’]t\\s+got\\b"), QRegularExpression::CaseInsensitiveOption), "I do not have" },
+        { QRegularExpression(QStringLiteral("\\bain['’]t\\s+got\\b"), QRegularExpression::CaseInsensitiveOption), "do not have" },
+        { QRegularExpression(QStringLiteral("\\bain['’]t\\s+no\\b"), QRegularExpression::CaseInsensitiveOption), "there is no" },
+        { QRegularExpression(QStringLiteral("\\bI\\s+ain['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "I am not" },
+        { QRegularExpression(QStringLiteral("\\b(you|we|they)\\s+ain['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "\\1 are not" },
+        { QRegularExpression(QStringLiteral("\\bain['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "is not" },
+
+        // Песенные и разговорные сленговые конструкции
+        { QRegularExpression(QStringLiteral("\\b('cause|cuz)\\b"), QRegularExpression::CaseInsensitiveOption), "because" },
         { QRegularExpression(QStringLiteral("\\btryna\\b"), QRegularExpression::CaseInsensitiveOption), "trying to" },
         { QRegularExpression(QStringLiteral("\\bfinna\\b"), QRegularExpression::CaseInsensitiveOption), "going to" },
+        { QRegularExpression(QStringLiteral("\\bboutta\\b"), QRegularExpression::CaseInsensitiveOption), "about to" },
+        { QRegularExpression(QStringLiteral("(?:^|\\s)['’]bout\\b"), QRegularExpression::CaseInsensitiveOption), " about" },
         { QRegularExpression(QStringLiteral("\\bgonna\\b"), QRegularExpression::CaseInsensitiveOption), "going to" },
+        { QRegularExpression(QStringLiteral("\\bgon['’](?=\\s|$)"), QRegularExpression::CaseInsensitiveOption), "going to" },
         { QRegularExpression(QStringLiteral("\\bwanna\\b"), QRegularExpression::CaseInsensitiveOption), "want to" },
         { QRegularExpression(QStringLiteral("\\bgotta\\b"), QRegularExpression::CaseInsensitiveOption), "got to" },
-        { QRegularExpression(QStringLiteral("\\bimma\\b"), QRegularExpression::CaseInsensitiveOption), "I am going to" },
-        { QRegularExpression(QStringLiteral("\\bain't\\b"), QRegularExpression::CaseInsensitiveOption), "is not" },
-        { QRegularExpression(QStringLiteral("\\by'all\\b"), QRegularExpression::CaseInsensitiveOption), "you all" },
+        { QRegularExpression(QStringLiteral("\\b(imma|i['’]?mma)\\b"), QRegularExpression::CaseInsensitiveOption), "I am going to" },
+        { QRegularExpression(QStringLiteral("\\by['’]?all\\b"), QRegularExpression::CaseInsensitiveOption), "you all" },
         { QRegularExpression(QStringLiteral("\\boutta\\b"), QRegularExpression::CaseInsensitiveOption), "out of" },
         { QRegularExpression(QStringLiteral("\\bkinda\\b"), QRegularExpression::CaseInsensitiveOption), "kind of" },
         { QRegularExpression(QStringLiteral("\\bsorta\\b"), QRegularExpression::CaseInsensitiveOption), "sort of" },
+        { QRegularExpression(QStringLiteral("\\bshoulda\\b"), QRegularExpression::CaseInsensitiveOption), "should have" },
+        { QRegularExpression(QStringLiteral("\\bcoulda\\b"), QRegularExpression::CaseInsensitiveOption), "could have" },
+        { QRegularExpression(QStringLiteral("\\bwoulda\\b"), QRegularExpression::CaseInsensitiveOption), "would have" },
+        { QRegularExpression(QStringLiteral("\\bmusta\\b"), QRegularExpression::CaseInsensitiveOption), "must have" },
+        { QRegularExpression(QStringLiteral("\\boughta\\b"), QRegularExpression::CaseInsensitiveOption), "ought to" },
         { QRegularExpression(QStringLiteral("\\blemme\\b"), QRegularExpression::CaseInsensitiveOption), "let me" },
         { QRegularExpression(QStringLiteral("\\bgimme\\b"), QRegularExpression::CaseInsensitiveOption), "give me" },
-        { QRegularExpression(QStringLiteral("\\b'til\\b"), QRegularExpression::CaseInsensitiveOption), "until" },
-        { QRegularExpression(QStringLiteral("\\bnothin'"), QRegularExpression::CaseInsensitiveOption), "nothing" },
-        { QRegularExpression(QStringLiteral("\\bsomethin'"), QRegularExpression::CaseInsensitiveOption), "something" },
-        { QRegularExpression(QStringLiteral("\\bfuckin'"), QRegularExpression::CaseInsensitiveOption), "fucking" },
-        { QRegularExpression(QStringLiteral("\\blivin'"), QRegularExpression::CaseInsensitiveOption), "living" },
-        { QRegularExpression(QStringLiteral("\\bdoin'"), QRegularExpression::CaseInsensitiveOption), "doing" },
-        { QRegularExpression(QStringLiteral("\\bgoin'"), QRegularExpression::CaseInsensitiveOption), "going" },
-        { QRegularExpression(QStringLiteral("\\bcomin'"), QRegularExpression::CaseInsensitiveOption), "coming" }
+        { QRegularExpression(QStringLiteral("\\bprolly\\b"), QRegularExpression::CaseInsensitiveOption), "probably" },
+        { QRegularExpression(QStringLiteral("\\b['’]til\\b"), QRegularExpression::CaseInsensitiveOption), "until" },
+        { QRegularExpression(QStringLiteral("\\b['’]fore\\b"), QRegularExpression::CaseInsensitiveOption), "before" },
+        { QRegularExpression(QStringLiteral("\\b['’]em\\b"), QRegularExpression::CaseInsensitiveOption), "them" },
+        { QRegularExpression(QStringLiteral("\\blil['’]?\\b"), QRegularExpression::CaseInsensitiveOption), "little" },
+        { QRegularExpression(QStringLiteral("\\bol['’]\\b"), QRegularExpression::CaseInsensitiveOption), "old" },
+        { QRegularExpression(QStringLiteral("\\bthru\\b"), QRegularExpression::CaseInsensitiveOption), "through" },
+        { QRegularExpression(QStringLiteral("\\btho\\b"), QRegularExpression::CaseInsensitiveOption), "though" },
+
+        // Укороченные причастия на -in' (tryin' -> trying, smokin' -> smoking, nothin' -> nothing)
+        { QRegularExpression(QStringLiteral("\\b([A-Za-z]+)yin['’](?=\\s|$|[,.!?])"), QRegularExpression::CaseInsensitiveOption), "\\1ying" },
+        { QRegularExpression(QStringLiteral("\\b([A-Za-z]{2,})in['’](?=\\s|$|[,.!?])"), QRegularExpression::CaseInsensitiveOption), "\\1ing" },
+
+        // Стандартные английские сокращения (улучшают синтаксис при построчном переводе)
+        { QRegularExpression(QStringLiteral("\\bdon['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "do not" },
+        { QRegularExpression(QStringLiteral("\\bdoesn['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "does not" },
+        { QRegularExpression(QStringLiteral("\\bdidn['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "did not" },
+        { QRegularExpression(QStringLiteral("\\bcan['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "cannot" },
+        { QRegularExpression(QStringLiteral("\\bwon['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "will not" },
+        { QRegularExpression(QStringLiteral("\\bwouldn['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "would not" },
+        { QRegularExpression(QStringLiteral("\\bcouldn['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "could not" },
+        { QRegularExpression(QStringLiteral("\\bshouldn['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "should not" },
+        { QRegularExpression(QStringLiteral("\\bhaven['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "have not" },
+        { QRegularExpression(QStringLiteral("\\bhasn['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "has not" },
+        { QRegularExpression(QStringLiteral("\\bisn['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "is not" },
+        { QRegularExpression(QStringLiteral("\\baren['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "are not" },
+        { QRegularExpression(QStringLiteral("\\bwasn['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "was not" },
+        { QRegularExpression(QStringLiteral("\\bweren['’]t\\b"), QRegularExpression::CaseInsensitiveOption), "were not" }
     };
 
     for (const auto &rule : rules) {
         s.replace(rule.re, QString::fromLatin1(rule.rep));
     }
-    return s;
+    return s.simplified();
 }
 
-// Аккуратная постобработка переведённой строки: первая буква заглавная, убираем лишние пробелы перед знаками препинания
+// Аккуратная постобработка переведённой строки: типографика, капитализация и чистка пробелов
 QString postprocessTranslatedLine(QString s)
 {
     s = s.trimmed();
@@ -3726,6 +3761,10 @@ QString postprocessTranslatedLine(QString s)
         return s;
     }
     s.replace(QRegularExpression(QStringLiteral("\\s+([,.;!?])")), QStringLiteral("\\1"));
+    s.replace(QRegularExpression(QStringLiteral("\\s+-\\s+")), QStringLiteral(" — "));
+    s.replace(QRegularExpression(QStringLiteral("\\(\\s+")), QStringLiteral("("));
+    s.replace(QRegularExpression(QStringLiteral("\\s+\\)")), QStringLiteral(")"));
+    s.replace(QRegularExpression(QStringLiteral("\\s{2,}")), QStringLiteral(" "));
     if (s.at(0).isLetter() && s.at(0).isLower()) {
         s[0] = s.at(0).toUpper();
     }
@@ -3910,14 +3949,41 @@ void LyricsManager::sendTranslationChunk(const QList<QPair<QList<int>, QString>>
                     for (int idx = 0; idx < lineIndices.size(); ++idx) {
                         const int lineIdx = lineIndices[idx];
                         if (lineIdx >= 0 && lineIdx < self->m_parsedLines.size()) {
-                            const QString cleaned = postprocessTranslatedLine(aligned[idx]);
+                            QString cleaned = postprocessTranslatedLine(aligned[idx]);
                             if (!cleaned.isEmpty()) {
                                 self->m_parsedLines[lineIdx].translation = cleaned;
+                                // Копируем перевод на повторяющиеся строки (припев / одинаковые фразы), чтобы они совпадали 1:1
+                                const QString normOrig = preprocessLineForTranslation(self->m_parsedLines[lineIdx].text.trimmed());
+                                for (int dup = 0; dup < self->m_parsedLines.size(); ++dup) {
+                                    if (dup != lineIdx && self->m_parsedLines[dup].translation.isEmpty()
+                                        && preprocessLineForTranslation(self->m_parsedLines[dup].text.trimmed()) == normOrig) {
+                                        self->m_parsedLines[dup].translation = cleaned;
+                                    }
+                                }
                             }
                         }
                     }
 
-                    self->sendTranslationChunk(chunks, chunkIndex + 1, bypassProxy, gen, curPath);
+                    // Если переводчик склеил две соседние строки и одна осталась пустой,
+                    // допереводим пропущенные строки одиночными запросами (максимум по 1 строке в чанке)
+                    QList<QPair<QList<int>, QString>> nextChunks = chunks;
+                    if (lineIndices.size() > 1) {
+                        QList<QPair<QList<int>, QString>> recovery;
+                        for (int idx = 0; idx < lineIndices.size(); ++idx) {
+                            const int lineIdx = lineIndices[idx];
+                            if (lineIdx >= 0 && lineIdx < self->m_parsedLines.size() && self->m_parsedLines[lineIdx].translation.isEmpty()) {
+                                const QString prep = preprocessLineForTranslation(self->m_parsedLines[lineIdx].text.trimmed());
+                                if (!prep.isEmpty()) {
+                                    recovery.append(qMakePair(QList<int>{lineIdx}, prep));
+                                }
+                            }
+                        }
+                        for (int r = recovery.size() - 1; r >= 0; --r) {
+                            nextChunks.insert(chunkIndex + 1, recovery[r]);
+                        }
+                    }
+
+                    self->sendTranslationChunk(nextChunks, chunkIndex + 1, bypassProxy, gen, curPath);
                     return;
                 }
             }

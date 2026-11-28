@@ -1308,13 +1308,74 @@ Item {
                     spacing: (root.lyricsManager && root.lyricsManager.isTranslated) ? 36 : 22
                     boundsBehavior: Flickable.StopAtBounds
 
-                    highlightRangeMode: (npLyricsListView.moving || npLyricsListView.flicking) ? ListView.NoHighlightRange : ListView.StrictlyEnforceRange
-                    preferredHighlightBegin: Math.round(npLyricsListView.height * 0.38)
-                    preferredHighlightEnd: Math.round(npLyricsListView.height * 0.38)
-                    highlightMoveDuration: 460
-                    highlightMoveVelocity: -1
+                    // Отключаем StrictlyEnforceRange, чтобы ListView не замирал на строках разной высоты;
+                    // плавная прокрутка вверх к текущей строке идёт через smoothLyricsScroll + WheelHandler.
+                    highlightRangeMode: ListView.NoHighlightRange
                     highlight: Item { visible: false }
                     currentIndex: root.lyricsManager ? root.lyricsManager.currentLineIndex : -1
+
+                    property bool userScrolling: false
+
+                    NumberAnimation {
+                        id: npLyricsScrollAnim
+                        target: npLyricsListView
+                        property: "contentY"
+                        duration: Theme.duration(440)
+                        easing.type: Easing.OutCubic
+                    }
+
+                    Timer {
+                        id: npUserScrollCooldown
+                        interval: 2200
+                        repeat: false
+                        onTriggered: {
+                            npLyricsListView.userScrolling = false;
+                            npLyricsListView.scrollToActiveLine(true);
+                        }
+                    }
+
+                    WheelHandler {
+                        onWheel: {
+                            npLyricsScrollAnim.stop();
+                            npLyricsListView.userScrolling = true;
+                            npUserScrollCooldown.restart();
+                        }
+                    }
+
+                    onMovementStarted: {
+                        npLyricsScrollAnim.stop();
+                        userScrolling = true;
+                        npUserScrollCooldown.restart();
+                    }
+
+                    function scrollToActiveLine(animate) {
+                        if (!visible || !root.lyricsManager) return;
+                        const idx = root.lyricsManager.currentLineIndex;
+                        if (idx < 0 || count <= idx || height <= 0) return;
+
+                        const anchorY = Math.round(height * 0.38);
+                        if (!currentItem || Math.abs(currentItem.y - (contentY + anchorY)) > height * 1.4) {
+                            npLyricsScrollAnim.stop();
+                            positionViewAtIndex(idx, ListView.Center);
+                            if (animate) {
+                                Qt.callLater(function() { npLyricsListView.scrollToActiveLine(true); });
+                                return;
+                            }
+                        }
+                        if (!currentItem) return;
+                        const maxY = Math.max(0, contentHeight - height);
+                        const targetY = Math.max(0, Math.min(maxY, currentItem.y - anchorY));
+                        if (Math.abs(contentY - targetY) < 2) return;
+                        if (animate) {
+                            npLyricsScrollAnim.stop();
+                            npLyricsScrollAnim.from = contentY;
+                            npLyricsScrollAnim.to = targetY;
+                            npLyricsScrollAnim.restart();
+                        } else {
+                            npLyricsScrollAnim.stop();
+                            contentY = targetY;
+                        }
+                    }
 
                     ScrollBar.vertical: ScrollBar { active: npLyricsListView.moving || hovered }
 
@@ -1327,23 +1388,24 @@ Item {
                         height: Math.max(40, Math.round(npLyricsListView.height * 0.44))
                     }
 
+                    onVisibleChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
+                    onCountChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
+                    onHeightChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
+
                     Connections {
                         target: root.lyricsManager
                         function onLyricsChanged() {
-                            if (root.lyricsManager && root.lyricsManager.currentLineIndex >= 0) {
-                                Qt.callLater(function() {
-                                    if (npLyricsListView.count > root.lyricsManager.currentLineIndex) {
-                                        npLyricsListView.positionViewAtIndex(root.lyricsManager.currentLineIndex, ListView.Center);
-                                    }
-                                });
-                            }
+                            npLyricsListView.userScrolling = false;
+                            Qt.callLater(function() { npLyricsListView.scrollToActiveLine(false); });
+                        }
+                        function onTranslationChanged() {
+                            Qt.callLater(function() {
+                                if (!npLyricsListView.userScrolling) npLyricsListView.scrollToActiveLine(true);
+                            });
                         }
                         function onCurrentLineIndexChanged() {
-                            if (root.lyricsManager && root.lyricsManager.currentLineIndex >= 0 && npLyricsListView.count > root.lyricsManager.currentLineIndex) {
-                                if (!npLyricsListView.moving && !npLyricsListView.flicking) {
-                                    // Не вызываем positionViewAtIndex, чтобы StrictlyEnforceRange + highlightMoveDuration плавно прокручивали список
-                                    npLyricsListView.currentIndex = root.lyricsManager.currentLineIndex;
-                                }
+                            if (!npLyricsListView.userScrolling) {
+                                Qt.callLater(function() { npLyricsListView.scrollToActiveLine(true); });
                             }
                         }
                     }
@@ -1523,12 +1585,12 @@ Item {
                                     width: parent.width
                                     text: (modelData && modelData.translation) ? modelData.translation : ""
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 14
+                                    font.pixelSize: 15
                                     font.bold: false
-                                    color: Qt.rgba(255, 255, 255, 0.40)
+                                    color: Qt.rgba(255, 255, 255, 0.58)
                                     wrapMode: Text.WordWrap
-                }
-            }
+                                }
+                            }
 
                             // Индикатор инструментального проигрыша (прыгающие ноты волной в паузах песни)
                             InstrumentalBreakIndicator {
@@ -1550,9 +1612,10 @@ Item {
                             onClicked: {
                                 if (modelData.time !== undefined && root.player) {
                                     root.player.setPosition(modelData.time);
-                                    npLyricsListView.currentIndex = index;
-                }
-            }
+                                    npLyricsListView.userScrolling = false;
+                                    Qt.callLater(function() { npLyricsListView.scrollToActiveLine(true); });
+                                }
+                            }
                         }
                     }
                 }
