@@ -58,38 +58,106 @@ Item {
     readonly property bool useCapture: root.glassEnabled && root.visible && root.width > 0 && root.height > 0 && root.effectiveBackdrop !== null
     readonly property bool useRefractionShader: root.useCapture && root.refraction
 
-    // Реактивное отслеживание геометрии предков и размеров окна/backdrop гарантирует,
-    // что при уменьшении окна (когда сдвигается родительский контейнер) sourceRect не устареет и не уйдёт в чёрную область.
-    readonly property rect clampedSourceRect: {
+    // Прямоугольник захвата с явным пересчётом через syncSourceRect() + polishSyncTimer:
+    // надёжно отслеживает отложенное C++-позиционирование Qt Quick Popup/Dialog (QQuickPopupPositioner),
+    // анимации scale (enter/exit) и сдвиг родительских контейнеров при ресайзе окна.
+    property rect resolvedSourceRect: Qt.rect(0, 0, 1, 1)
+
+    function syncSourceRect() {
         if (!root.useCapture || !root.effectiveBackdrop) {
-            return Qt.rect(0, 0, 1, 1);
+            return;
         }
-        var _track = root.x + root.y + root.width + root.height
-                   + root.effectiveBackdrop.x + root.effectiveBackdrop.y
-                   + root.effectiveBackdrop.width + root.effectiveBackdrop.height;
-        if (root.parent) {
-            _track += root.parent.x + root.parent.y + root.parent.width + root.parent.height;
-            if (root.parent.parent) {
-                _track += root.parent.parent.x + root.parent.parent.y
-                        + root.parent.parent.width + root.parent.parent.height;
-                if (root.parent.parent.parent) {
-                    _track += root.parent.parent.parent.x + root.parent.parent.parent.y
-                            + root.parent.parent.parent.width + root.parent.parent.parent.height;
-                }
-            }
-        }
-        void(_track);
         const bw = root.effectiveBackdrop.width;
         const bh = root.effectiveBackdrop.height;
         if (bw <= 1 || bh <= 1) {
-            return Qt.rect(0, 0, 1, 1);
+            return;
         }
-        const p = root.mapToItem(root.effectiveBackdrop, 0, 0);
-        const sx = Math.max(0, Math.min(bw - 1, p.x));
-        const sy = Math.max(0, Math.min(bh - 1, p.y));
-        const sw = Math.max(1, Math.min(bw - sx, root.width - Math.max(0, -p.x)));
-        const sh = Math.max(1, Math.min(bh - sy, root.height - Math.max(0, -p.y)));
-        return Qt.rect(sx, sy, sw, sh);
+        const tl = root.mapToItem(root.effectiveBackdrop, 0, 0);
+        const br = root.mapToItem(root.effectiveBackdrop, root.width, root.height);
+        const rawW = Math.max(1, br.x - tl.x);
+        const rawH = Math.max(1, br.y - tl.y);
+        const sx = Math.max(0, Math.min(bw - 1, tl.x));
+        const sy = Math.max(0, Math.min(bh - 1, tl.y));
+        const sw = Math.max(1, Math.min(bw - sx, rawW - Math.max(0, -tl.x)));
+        const sh = Math.max(1, Math.min(bh - sy, rawH - Math.max(0, -tl.y)));
+        const nextRect = Qt.rect(sx, sy, sw, sh);
+        if (Math.abs(resolvedSourceRect.x - nextRect.x) > 0.25
+                || Math.abs(resolvedSourceRect.y - nextRect.y) > 0.25
+                || Math.abs(resolvedSourceRect.width - nextRect.width) > 0.25
+                || Math.abs(resolvedSourceRect.height - nextRect.height) > 0.25) {
+            resolvedSourceRect = nextRect;
+            snapshot.scheduleUpdate();
+        }
+    }
+
+    function kickPolishSync() {
+        syncSourceRect();
+        Qt.callLater(syncSourceRect);
+        polishSyncTimer.remaining = 20;
+        if (!polishSyncTimer.running) {
+            polishSyncTimer.restart();
+        }
+    }
+
+    Timer {
+        id: polishSyncTimer
+        interval: 16
+        repeat: true
+        property int remaining: 0
+        onTriggered: {
+            root.syncSourceRect();
+            if (--remaining <= 0) {
+                stop();
+            }
+        }
+    }
+
+    onXChanged: syncSourceRect()
+    onYChanged: syncSourceRect()
+    onWidthChanged: kickPolishSync()
+    onHeightChanged: kickPolishSync()
+    onVisibleChanged: if (visible) kickPolishSync()
+    onUseCaptureChanged: if (useCapture) kickPolishSync()
+    onEffectiveBackdropChanged: kickPolishSync()
+    Component.onCompleted: kickPolishSync()
+
+    Connections {
+        target: root.parent
+        ignoreUnknownSignals: true
+        function onXChanged() { root.syncSourceRect(); }
+        function onYChanged() { root.syncSourceRect(); }
+        function onWidthChanged() { root.syncSourceRect(); }
+        function onHeightChanged() { root.syncSourceRect(); }
+        function onScaleChanged() { root.syncSourceRect(); }
+    }
+
+    Connections {
+        target: root.parent ? root.parent.parent : null
+        ignoreUnknownSignals: true
+        function onXChanged() { root.syncSourceRect(); }
+        function onYChanged() { root.syncSourceRect(); }
+        function onWidthChanged() { root.syncSourceRect(); }
+        function onHeightChanged() { root.syncSourceRect(); }
+        function onScaleChanged() { root.syncSourceRect(); }
+        function onVisibleChanged() { root.kickPolishSync(); }
+    }
+
+    Connections {
+        target: (root.parent && root.parent.parent) ? root.parent.parent.parent : null
+        ignoreUnknownSignals: true
+        function onXChanged() { root.syncSourceRect(); }
+        function onYChanged() { root.syncSourceRect(); }
+        function onWidthChanged() { root.syncSourceRect(); }
+        function onHeightChanged() { root.syncSourceRect(); }
+    }
+
+    Connections {
+        target: root.effectiveBackdrop
+        ignoreUnknownSignals: true
+        function onWidthChanged() { root.kickPolishSync(); }
+        function onHeightChanged() { root.kickPolishSync(); }
+        function onXChanged() { root.syncSourceRect(); }
+        function onYChanged() { root.syncSourceRect(); }
     }
 
     // 1. Захват области под панелью с понижением разрешения (BitChord: 0.33x для высокой производительности)
@@ -97,7 +165,7 @@ Item {
         id: snapshot
         anchors.fill: parent
         sourceItem: root.effectiveBackdrop
-        sourceRect: root.clampedSourceRect
+        sourceRect: root.resolvedSourceRect
         visible: false
         live: root.useCapture && root.live
         recursive: false
@@ -105,13 +173,6 @@ Item {
             Math.max(48, Math.round(root.width * root.resolutionScale)),
             Math.max(24, Math.round(root.height * root.resolutionScale))
         )
-    }
-
-    // Принудительно пересчитываем sourceRect при открытии/появлении внутри Overlay (Popup/Menu/Toast)
-    Connections {
-        target: root.effectiveBackdrop
-        function onWidthChanged() { snapshot.scheduleUpdate(); }
-        function onHeightChanged() { snapshot.scheduleUpdate(); }
     }
 
     // 2. Внешняя тень через отдельный SDF-шейдер: рисуется ТОЛЬКО снаружи контура, никогда не создаёт белый/чёрный прямоугольник под стеклом
