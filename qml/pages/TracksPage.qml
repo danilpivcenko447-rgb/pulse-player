@@ -183,7 +183,7 @@ Item {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            // Полупрозрачный стеклянный фон в едином стиле с кнопками и панелью фильтров
+            // Нейтральный полупрозрачный стеклянный фон без белой окантовки
             background: Rectangle {
                 implicitHeight: 40
                 radius: height / 2
@@ -191,24 +191,20 @@ Item {
                 color: Theme.liquidGlass
                     ? (sortComboBox.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)
                     : Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
-                border.width: Theme.liquidGlass ? 1 : 0
-                border.color: Theme.liquidGlass
-                    ? ((sortComboBox.hovered || sortComboBox.popup.visible) ? Theme.alpha(Theme.glassHighlight, 0.72) : Theme.glassEdge)
-                    : "transparent"
+                border.width: 0
+                border.color: "transparent"
 
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
                     visible: Theme.liquidGlass
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, 0.22) }
-                        GradientStop { position: 0.45; color: Theme.alpha(Theme.glassHighlight, 0.02) }
-                        GradientStop { position: 1.0; color: "transparent" }
+                        GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.09 : 0.20) }
+                        GradientStop { position: 0.55; color: "transparent" }
                     }
                 }
 
                 Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-                Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             }
 
             contentItem: Text {

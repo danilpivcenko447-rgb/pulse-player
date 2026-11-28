@@ -28,13 +28,10 @@ Rectangle {
             : (interactive && hovered ? Theme.cardFillHover : Theme.cardFill);
     }
 
-    border.width: Theme.liquidGlass ? 1 : 0
-    border.color: Theme.liquidGlass
-        ? (interactive && hovered ? Theme.alpha(Theme.glassHighlight, 0.65) : Theme.glassCardBorder)
-        : "transparent"
+    border.width: 0
+    border.color: "transparent"
 
     Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
-    Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
 
     HoverHandler {
         id: cardHover

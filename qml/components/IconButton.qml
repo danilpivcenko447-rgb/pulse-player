@@ -84,10 +84,11 @@ Button {
             live: Theme.ambientMotion
             tint: control.pressed
                 ? Theme.glassButtonPressed
-                : (control.hovered ? Theme.glassButtonHover : Theme.glassTint)
+                : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)
             edgeColor: control.visualFocus
                 ? Theme.primary
-                : (control.hovered ? Theme.alpha(Theme.glassHighlight, 0.78) : Theme.glassEdge)
+                : Qt.rgba(1, 1, 1, Theme.isDark ? (control.hovered ? 0.12 : 0.05) : 0.14)
+            highlightColor: Qt.rgba(1, 1, 1, Theme.isDark ? 0.10 : 0.22)
         }
 
         // Тело стеклянной/тональной кнопки на токенах Theme
@@ -138,27 +139,16 @@ Button {
                 return control.hovered ? (Theme.liquidGlass ? Theme.glassButtonTint : Theme.pillFill) : control.customColor;
             }
 
-            border.width: {
-                if (control.visualFocus) return 2;
-                if (Theme.liquidGlass && control.enabled && control.variant !== "standard") return 1;
-                return 0;
-            }
-            border.color: {
-                if (control.visualFocus) return Theme.primary;
-                if (!Theme.liquidGlass || control.variant === "standard") return "transparent";
-                if (control.variant === "filled") return Theme.glassFilledBorder;
-                if (control.checked) return Theme.glassCapsuleBorder;
-                return control.hovered ? Theme.alpha(Theme.glassHighlight, 0.70) : Theme.glassEdge;
-            }
+            border.width: control.visualFocus ? 2 : 0
+            border.color: control.visualFocus ? Theme.primary : "transparent"
 
             Rectangle {
                 anchors.fill: parent
                 radius: glassDisk.radius
                 visible: Theme.liquidGlass && control.enabled && control.variant !== "standard"
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, control.variant === "filled" ? 0.28 : 0.22) }
-                    GradientStop { position: 0.45; color: Theme.alpha(Theme.glassHighlight, 0.02) }
-                    GradientStop { position: 1.0; color: "transparent" }
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? (control.variant === "filled" ? 0.14 : 0.09) : 0.20) }
+                    GradientStop { position: 0.55; color: "transparent" }
                 }
             }
 

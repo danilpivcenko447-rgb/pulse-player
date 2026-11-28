@@ -605,7 +605,7 @@ ScrollView {
                         }
                     }
 
-                    // Кнопка Play/Pause в едином стиле Liquid Glass
+                    // Кнопка Play/Pause в нейтральном стиле Liquid Glass (без белой рамки и без цвета обложки)
                     Rectangle {
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: 44
@@ -613,17 +613,15 @@ ScrollView {
                         radius: 22
                         clip: true
                         color: Theme.liquidGlass ? Theme.glassFilledBg : Theme.buttonFilledBg
-                        border.width: Theme.liquidGlass ? 1 : 0
-                        border.color: Theme.liquidGlass ? Theme.glassFilledBorder : "transparent"
+                        border.width: 0
 
                         Rectangle {
                             anchors.fill: parent
                             radius: parent.radius
                             visible: Theme.liquidGlass
                             gradient: Gradient {
-                                GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, 0.28) }
-                                GradientStop { position: 0.45; color: Theme.alpha(Theme.glassHighlight, 0.02) }
-                                GradientStop { position: 1.0; color: "transparent" }
+                                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.14 : 0.22) }
+                                GradientStop { position: 0.55; color: "transparent" }
                             }
                         }
 

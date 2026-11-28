@@ -132,27 +132,17 @@ Button {
                 return control.hovered ? (Theme.liquidGlass ? Theme.glassButtonTint : Theme.pillFill) : "transparent";
             }
 
-            border.width: {
-                if (control.visualFocus) return 2;
-                if (Theme.liquidGlass && control.variant !== "text") return 1;
-                return 0;
-            }
-            border.color: {
-                if (control.visualFocus) return Theme.primary;
-                if (!Theme.liquidGlass || control.variant === "text") return "transparent";
-                if (control.variant === "filled") return Theme.glassFilledBorder;
-                return control.hovered ? Theme.alpha(Theme.glassHighlight, 0.72) : Theme.glassEdge;
-            }
+            border.width: control.visualFocus ? 2 : 0
+            border.color: control.visualFocus ? Theme.primary : "transparent"
 
-            // Деликатный стеклянный блик на верхней кромке капсулы (повторяет оптику GlassTabBar)
+            // Деликатный нейтральный стеклянный перелив сверху без белой окантовки
             Rectangle {
                 anchors.fill: parent
                 radius: mainGlassBody.radius
                 visible: Theme.liquidGlass && control.enabled && control.variant !== "text"
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, control.variant === "filled" ? 0.30 : 0.24) }
-                    GradientStop { position: 0.45; color: Theme.alpha(Theme.glassHighlight, 0.03) }
-                    GradientStop { position: 1.0; color: "transparent" }
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? (control.variant === "filled" ? 0.14 : 0.09) : 0.20) }
+                    GradientStop { position: 0.55; color: "transparent" }
                 }
             }
 

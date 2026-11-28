@@ -171,40 +171,15 @@ QtObject {
         const tinted = hasActiveTrack ? mix(base, primary, 0.32) : base;
         return alpha(tinted, isDark ? 0.14 : 0.28);
     }
-    // Производные токены для кнопок, чипов и карточек в стиле Liquid Glass (без тяжёлого FBO на каждом элементе списка)
-    readonly property color glassButtonTint: {
-        const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.98, 0.98, 0.99, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.22 : 0.14) : base;
-        return alpha(tinted, isDark ? 0.10 : 0.48);
-    }
-    readonly property color glassButtonHover: {
-        const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(1, 1, 1, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.26 : 0.18) : base;
-        return alpha(tinted, isDark ? 0.18 : 0.68);
-    }
-    readonly property color glassButtonPressed: {
-        const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.92, 0.92, 0.95, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.18 : 0.12) : base;
-        return alpha(tinted, isDark ? 0.07 : 0.36);
-    }
-    // Акцентное жидкое стекло для основных кнопок ("filled") в стиле меню и панели плеера
-    readonly property color glassFilledBg: {
-        const base = hasActiveTrack ? mix(primary, isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.96, 0.96, 0.98, 1), isDark ? 0.14 : 0.06) : primary;
-        return alpha(base, isDark ? 0.48 : 0.80);
-    }
-    readonly property color glassFilledHover: {
-        const base = hasActiveTrack ? mix(primary, Qt.rgba(1, 1, 1, 1), isDark ? 0.22 : 0.10) : mix(primary, Qt.rgba(1, 1, 1, 1), 0.12);
-        return alpha(base, isDark ? 0.62 : 0.90);
-    }
-    readonly property color glassFilledPressed: {
-        const base = hasActiveTrack ? mix(primary, Qt.rgba(0, 0, 0, 1), 0.08) : mix(primary, Qt.rgba(0, 0, 0, 1), 0.10);
-        return alpha(base, isDark ? 0.38 : 0.72);
-    }
-    readonly property color glassFilledBorder: {
-        const base = mix(primary, Qt.rgba(1, 1, 1, 1), isDark ? 0.48 : 0.32);
-        return alpha(base, isDark ? 0.46 : 0.56);
-    }
-    readonly property color glassFilledText: contrastText(mix(surface, Qt.rgba(glassFilledBg.r, glassFilledBg.g, glassFilledBg.b, 1), glassFilledBg.a))
+    // Нейтральное жидкое стекло для кнопок и чипов (не принимает цвет обложки, без белых окантовок)
+    readonly property color glassButtonTint: isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0.06, 0.07, 0.10, 0.08)
+    readonly property color glassButtonHover: isDark ? Qt.rgba(1, 1, 1, 0.17) : Qt.rgba(0.06, 0.07, 0.10, 0.14)
+    readonly property color glassButtonPressed: isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0.06, 0.07, 0.10, 0.20)
+    readonly property color glassFilledBg: isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0.08, 0.09, 0.12, 0.82)
+    readonly property color glassFilledHover: isDark ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(0.08, 0.09, 0.12, 0.90)
+    readonly property color glassFilledPressed: isDark ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(0.08, 0.09, 0.12, 0.68)
+    readonly property color glassFilledBorder: Qt.rgba(1, 1, 1, 0.0)
+    readonly property color glassFilledText: Qt.rgba(1, 1, 1, 1.0)
     readonly property color glassCardFill: {
         const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(1, 1, 1, 1);
         const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.22 : 0.14) : base;
@@ -219,8 +194,8 @@ QtObject {
         const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.95, 0.95, 0.97, 1);
         return alpha(base, isDark ? 0.16 : 0.68);
     }
-    readonly property color glassCardBorder: alpha(glassEdge, isDark ? 0.85 : 1.0)
-    readonly property color glassCardBevel: alpha(glassHighlight, isDark ? 0.28 : 0.55)
+    readonly property color glassCardBorder: alpha(glassEdge, isDark ? 0.09 : 0.15)
+    readonly property color glassCardBevel: alpha(glassHighlight, isDark ? 0.07 : 0.16)
     readonly property color glassTextPrimary: isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.06, 0.06, 0.08, 1)
     readonly property color glassTextMuted: alpha(glassTextPrimary, 0.65)
     readonly property real glassTabStretch: 0.16

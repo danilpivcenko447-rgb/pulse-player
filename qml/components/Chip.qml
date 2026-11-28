@@ -88,25 +88,23 @@ Control {
         color: {
             if (Theme.liquidGlass) {
                 return control.checked
-                    ? Theme.glassCapsuleFill
+                    ? Theme.glassFilledBg
                     : (chipMouse.containsMouse ? Theme.glassButtonHover : Theme.glassButtonTint);
             }
             return control.checked
                 ? Theme.pillFillActive
                 : (chipMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill);
         }
-        border.width: Theme.liquidGlass ? 1 : 0
-        border.color: Theme.liquidGlass
-            ? (control.checked ? Theme.glassCapsuleBorder : Theme.glassEdge)
-            : "transparent"
+        border.width: 0
+        border.color: "transparent"
 
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
             visible: Theme.liquidGlass
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, 0.18) }
-                GradientStop { position: 0.5; color: "transparent" }
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.09 : 0.18) }
+                GradientStop { position: 0.55; color: "transparent" }
             }
         }
 
