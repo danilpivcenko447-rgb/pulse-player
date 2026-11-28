@@ -26,6 +26,7 @@ Item {
     property var selectedArtistData: null
     property real savedScrollY: 0
     property string artistDetailTab: "albums"
+    readonly property bool showingDetail: root.selectedArtistId !== -1
     onArtistDetailTabChanged: {
         if (root.selectedArtistId !== -1) {
             root.artistTabChangedByUser(root.artistDetailTab);
@@ -151,9 +152,12 @@ Item {
 
     function resetSelectionDirect() {
         selectedArtistId = -1;
-        selectedArtistData = null;
-        artistDetailTab = "albums";
-        if (artistBioManager) artistBioManager.clear();
+        // Если детальный экран уже скрыт, сбрасываем сразу; иначе после окончания затухания
+        if (!artistDetailView || !artistDetailView.visible) {
+            selectedArtistData = null;
+            artistDetailTab = "albums";
+            if (artistBioManager) artistBioManager.clear();
+        }
         Qt.callLater(() => {
             if (artistsGrid && root.savedScrollY > 0) {
                 var maxY = Math.max(0, artistsGrid.contentHeight - artistsGrid.height);
@@ -380,13 +384,18 @@ Item {
 
     // 2А: Список исполнителей
     ColumnLayout {
+        id: artistsGridView
         anchors.fill: parent
         anchors.leftMargin: Theme.pagePadding
         anchors.rightMargin: Theme.pagePadding
         anchors.topMargin: 24
         anchors.bottomMargin: 16
         spacing: 12
-        visible: root.selectedArtistId === -1
+        visible: opacity > 0.01
+        opacity: root.showingDetail ? 0.0 : 1.0
+        enabled: !root.showingDetail
+        z: root.showingDetail ? 1 : 2
+        Behavior on opacity { NumberAnimation { duration: Theme.duration(200); easing.type: Easing.OutCubic } }
 
         SectionHeader {
             Layout.fillWidth: true
@@ -461,13 +470,26 @@ Item {
 
     // 2Б: Детальная страница исполнителя
     ColumnLayout {
+        id: artistDetailView
         anchors.fill: parent
         anchors.leftMargin: Theme.pagePadding
         anchors.rightMargin: Theme.pagePadding
         anchors.topMargin: 24
         anchors.bottomMargin: 16
         spacing: 16
-        visible: root.selectedArtistId !== -1
+        visible: opacity > 0.01
+        opacity: root.showingDetail ? 1.0 : 0.0
+        enabled: root.showingDetail
+        z: root.showingDetail ? 2 : 1
+        Behavior on opacity { NumberAnimation { duration: Theme.duration(200); easing.type: Easing.OutCubic } }
+        // Очищаем данные и биографию после завершения затухания детали, чтобы интерфейс не пустел в полёте
+        onOpacityChanged: {
+            if (opacity <= 0.01 && !root.showingDetail) {
+                root.selectedArtistData = null;
+                root.artistDetailTab = "albums";
+                if (artistBioManager) artistBioManager.clear();
+            }
+        }
 
         ExpressiveButton {
             variant: "text"

@@ -24,6 +24,7 @@ Item {
     property int returnSection: -1
     property int returnArtistId: -1
     property var returnArtistData: null
+    readonly property bool showingDetail: root.selectedAlbumId !== -1
 
     function hasOpenPopup() {
         return albumContextMenu.opened || deleteAlbumConfirmDialog.opened;
@@ -65,10 +66,13 @@ Item {
 
     function resetSelectionDirect() {
         selectedAlbumId = -1;
-        selectedAlbumData = null;
-        returnSection = -1;
-        returnArtistId = -1;
-        returnArtistData = null;
+        // Если детальный экран уже скрыт, сбрасываем данные сразу; иначе дадим им плавно затухнуть
+        if (!albumDetailView || !albumDetailView.visible) {
+            selectedAlbumData = null;
+            returnSection = -1;
+            returnArtistId = -1;
+            returnArtistData = null;
+        }
         Qt.callLater(() => {
             if (albumsGrid && root.savedScrollY > 0) {
                 var maxY = Math.max(0, albumsGrid.contentHeight - albumsGrid.height);
@@ -325,13 +329,18 @@ Item {
 
     // ================== 1А: СЕТКА АЛЬБОМОВ (GRID VIEW) ==================
     ColumnLayout {
+        id: albumsGridView
         anchors.fill: parent
         anchors.leftMargin: Theme.pagePadding
         anchors.rightMargin: Theme.pagePadding
         anchors.topMargin: 24
         anchors.bottomMargin: 16
         spacing: 12
-        visible: root.selectedAlbumId === -1
+        visible: opacity > 0.01
+        opacity: root.showingDetail ? 0.0 : 1.0
+        enabled: !root.showingDetail
+        z: root.showingDetail ? 1 : 2
+        Behavior on opacity { NumberAnimation { duration: Theme.duration(200); easing.type: Easing.OutCubic } }
 
         SectionHeader {
             Layout.fillWidth: true
@@ -430,13 +439,28 @@ Item {
 
     // ================== 1Б: ДЕТАЛЬНЫЙ ПРОСМОТР АЛЬБОМА ==================
     ColumnLayout {
+        id: albumDetailView
         anchors.fill: parent
         anchors.leftMargin: Theme.pagePadding
         anchors.rightMargin: Theme.pagePadding
         anchors.topMargin: 24
         anchors.bottomMargin: 16
         spacing: 16
-        visible: root.selectedAlbumId !== -1
+        visible: opacity > 0.01
+        opacity: root.showingDetail ? 1.0 : 0.0
+        enabled: root.showingDetail
+        z: root.showingDetail ? 2 : 1
+        Behavior on opacity { NumberAnimation { duration: Theme.duration(200); easing.type: Easing.OutCubic } }
+        // Очищаем кешированные данные после затухания детали,
+        // чтобы обложка, название и кнопка «Назад» не пропадали за кадр до окончания анимации
+        onOpacityChanged: {
+            if (opacity <= 0.01 && !root.showingDetail) {
+                root.selectedAlbumData = null;
+                root.returnSection = -1;
+                root.returnArtistId = -1;
+                root.returnArtistData = null;
+            }
+        }
 
         // Кнопка назад
         ExpressiveButton {
