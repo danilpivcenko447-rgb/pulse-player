@@ -3093,11 +3093,26 @@ ApplicationWindow {
     }
 
     // ================== ФОНОВЫЙ КОНТЕНТ (ПОДЛОЖКА ДЛЯ LIQUID GLASS ПАНЕЛЕЙ) ==================
+    // Динамически переключаем pageBackdropItem на активный верхний слой (Now Playing или Pulse Wrapped),
+    // чтобы диалоги (Аудиовыход, Toast, меню) размывали экран перед пользователем, а не скрытые страницы.
+    Binding {
+        target: Theme
+        property: "pageBackdropItem"
+        value: {
+            if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay && pulseWrappedOverlay.isOpen) {
+                return pulseWrappedOverlay;
+            }
+            if (root.nowPlayingOpen && typeof nowPlayingOverlay !== "undefined" && nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.35) {
+                return nowPlayingOverlay;
+            }
+            return pageContent;
+        }
+    }
+
     Item {
         id: pageContent
         anchors.fill: parent
         visible: !root.isMiniPlayer
-        Component.onCompleted: Theme.pageBackdropItem = pageContent
 
         AmbientBackdrop {
             id: appBackdrop
@@ -4103,6 +4118,7 @@ ApplicationWindow {
     GlassPanel {
         id: floatingMiniPlayer
         backdrop: pageContent
+        elevationShadow: false
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: floatingBottomControls.top
         anchors.bottomMargin: 10
@@ -4429,6 +4445,7 @@ ApplicationWindow {
         GlassPanel {
             id: floatingSearchButton
             backdrop: pageContent
+            elevationShadow: false
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             width: 56

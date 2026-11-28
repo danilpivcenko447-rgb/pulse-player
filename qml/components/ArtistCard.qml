@@ -27,16 +27,18 @@ Card {
             Layout.fillWidth: true
             Layout.preferredHeight: width
             radius: Theme.radiusLarge
-            color: Theme.surfaceContainerHighest
+            color: Theme.liquidGlass ? Theme.glassCardFill : Theme.surfaceContainerHighest
+            border.width: 0
             clip: true
 
             RoundedImage {
+                id: artistPhoto
                 radius: Theme.radiusLarge
                 anchors.fill: parent
                 source: root.photoUrl
                 sourceSize: Qt.size(360, 360)
                 fillMode: Image.PreserveAspectCrop
-                visible: root.photoUrl !== ""
+                visible: hasValidImage
                 cache: true
             }
 
@@ -44,8 +46,8 @@ Card {
                 anchors.centerIn: parent
                 name: "person"
                 size: 48
-                color: Theme.textTertiary
-                visible: root.photoUrl === ""
+                color: Theme.glassTextMuted
+                visible: !artistPhoto.hasValidImage
             }
 
             // Кнопка быстрого воспроизведения всех треков исполнителя при ховере

@@ -16,6 +16,7 @@ GlassPanel {
     height: 56
     implicitHeight: 56
     cornerRadius: height / 2
+    elevationShadow: false
 
     // Отслеживаем цель для расчёта мгновенного растяжения при перелёте капсулы
     property real targetCapsuleX: activeCapsule.visible

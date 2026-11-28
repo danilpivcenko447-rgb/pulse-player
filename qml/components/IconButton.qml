@@ -94,56 +94,33 @@ Button {
                 }
                 if (control.variant === "glass") {
                     return control.pressed
-                        ? Theme.pillFillPressed
-                        : (control.hovered ? Theme.pillFillHover : Theme.glassTint);
+                        ? Theme.glassButtonPressed
+                        : (control.hovered ? Theme.glassButtonHover : Theme.glassTint);
                 }
                 if (control.variant === "circle") {
                     if (control.checked) {
-                        return control.pressed ? Theme.pillFillPressed : (control.hovered ? Theme.pillFillHover : Theme.pillFillActive);
+                        return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.glassCapsuleFill);
                     }
-                    return control.pressed ? Theme.pillFillPressed : (control.hovered ? Theme.pillFillHover : Theme.pillFill);
+                    return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint);
                 }
                 if (control.variant === "tonal") {
-                    return control.pressed ? Theme.pillFillPressed : (control.hovered ? Theme.pillFillHover : Theme.pillFill);
+                    return control.pressed
+                        ? (Theme.liquidGlass ? Theme.glassButtonPressed : Theme.pillFillPressed)
+                        : (control.hovered ? (Theme.liquidGlass ? Theme.glassButtonHover : Theme.pillFillHover) : (Theme.liquidGlass ? Theme.glassButtonTint : Theme.pillFill));
                 }
                 if (control.variant === "outlined") {
-                    return control.hovered ? Theme.pillFill : "transparent";
+                    return control.hovered ? (Theme.liquidGlass ? Theme.glassButtonHover : Theme.pillFill) : (Theme.liquidGlass ? Theme.alpha(Theme.glassButtonTint, 0.5) : "transparent");
                 }
                 // standard
-                return control.hovered ? Theme.pillFill : control.customColor;
+                return control.hovered ? (Theme.liquidGlass ? Theme.glassButtonTint : Theme.pillFill) : control.customColor;
             }
 
-            // Тонкий деликатный контур (подсвечивается акцентом Theme.primary при фокусе Tab)
-            border.width: control.visualFocus ? 2 : ((control.variant === "glass" || control.variant === "circle" || control.variant === "tonal" || control.variant === "outlined") ? 1 : 0)
-            border.color: {
-                if (control.visualFocus) return Theme.primary;
-                if (!control.enabled) return "transparent";
-                if (control.variant === "glass") return control.hovered ? Theme.glassHighlight : Theme.glassEdge;
-                if (control.variant === "circle") {
-                    return control.checked ? Theme.glassCapsuleBorder : Theme.glassEdge;
-                }
-                if (control.variant === "tonal") return control.hovered ? Theme.glassHighlight : Theme.glassBorderColor;
-                if (control.variant === "outlined") return control.hovered ? Theme.textPrimary : Theme.glassBorderColor;
-                return "transparent";
-            }
+            // Контур только при клавиатурном фокусе Tab (без лишней белой обводки на кнопках)
+            border.width: control.visualFocus ? 2 : 0
+            border.color: control.visualFocus ? Theme.primary : "transparent"
 
             Behavior on color { ColorAnimation { duration: Theme.animFast } }
             Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
-        }
-
-        // Верхний спекулярный блик для варианта "glass" (в стиле BitChord light rim)
-        Rectangle {
-            visible: control.variant === "glass" && control.enabled && width > control.cornerRadius
-            x: control.cornerRadius * 0.45
-            y: 1
-            width: Math.max(0, bgItem.width - control.cornerRadius * 0.9)
-            height: bgItem.height * 0.42
-            radius: control.cornerRadius * 0.75
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.glassHighlight }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-            opacity: 0.5
         }
     }
 }

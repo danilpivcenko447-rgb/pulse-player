@@ -205,6 +205,7 @@ Item {
 
     // Живой градиентный фон историй (Pulse Liquid Glow)
     Item {
+        id: wrappedGlowBackdrop
         anchors.fill: parent
         opacity: 0.95
 
@@ -250,25 +251,18 @@ Item {
         }
     }
 
-    // ================== КАРТОЧКА ИСТОРИИ (STORY CONTAINER) ==================
-    Rectangle {
+    // ================== КАРТОЧКА ИСТОРИИ (LIQUID GLASS STORY CONTAINER) ==================
+    GlassPanel {
         id: storyCard
+        backdrop: wrappedGlowBackdrop
+        live: root.isOpen
         anchors.centerIn: parent
         width: Math.min(460, parent.width - 32)
         height: Math.min(740, parent.height - 32)
-        radius: 24
-        color: Qt.rgba(14/255, 14/255, 20/255, 0.82)
-        border.color: Qt.rgba(1, 1, 1, 0.16)
-        border.width: 1
+        cornerRadius: 24
+        tint: Theme.alpha(Theme.glassDarkBase, 0.54)
+        elevationShadow: true
         clip: true
-
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: Qt.rgba(0, 0, 0, 0.60)
-            shadowBlur: 0.6
-            shadowVerticalOffset: 12
-        }
 
         // ================== ИНТЕРАКТИВНОЕ НАЖАТИЕ ДЛЯ ПЕРЕЛИСТЫВАНИЯ ==================
         MouseArea {

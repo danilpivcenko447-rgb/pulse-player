@@ -81,9 +81,11 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 background: Rectangle {
                     radius: Theme.radiusMedium
-                    color: presetButton.pressed ? Theme.cardFillPressed : (presetButton.hovered ? Theme.cardFillHover : Theme.cardFill)
-                    border.width: presetButton.activeFocus || (!Theme.dynamicColors && AppearanceSettings.preset === presetButton.modelData.key) ? 2 : 1
-                    border.color: presetButton.activeFocus || (!Theme.dynamicColors && AppearanceSettings.preset === presetButton.modelData.key) ? Theme.primary : Theme.outlineVariant
+                    color: Theme.liquidGlass
+                        ? (presetButton.pressed ? Theme.glassCardPressed : (presetButton.hovered ? Theme.glassCardHover : Theme.glassCardFill))
+                        : (presetButton.pressed ? Theme.cardFillPressed : (presetButton.hovered ? Theme.cardFillHover : Theme.cardFill))
+                    border.width: presetButton.activeFocus || (!Theme.dynamicColors && AppearanceSettings.preset === presetButton.modelData.key) ? 2 : 0
+                    border.color: Theme.primary
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
                 }
                 contentItem: Column {
@@ -132,9 +134,11 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 background: Rectangle {
                     radius: Theme.radiusMedium
-                    color: colorButton.pressed ? Theme.cardFillPressed : (colorButton.hovered ? Theme.cardFillHover : Theme.cardFill)
-                    border.width: 1
-                    border.color: colorButton.activeFocus ? Theme.primary : Theme.outlineVariant
+                    color: Theme.liquidGlass
+                        ? (colorButton.pressed ? Theme.glassCardPressed : (colorButton.hovered ? Theme.glassCardHover : Theme.glassCardFill))
+                        : (colorButton.pressed ? Theme.cardFillPressed : (colorButton.hovered ? Theme.cardFillHover : Theme.cardFill))
+                    border.width: colorButton.activeFocus ? 2 : 0
+                    border.color: Theme.primary
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
                 }
                 contentItem: Row {

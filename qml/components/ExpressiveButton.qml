@@ -80,15 +80,16 @@ Button {
     readonly property color contentColor: {
         if (!control.enabled) return Theme.textTertiary;
         if (control.variant === "filled") return Theme.buttonFilledText;
-        if (control.variant === "tonal") return Theme.textPrimary;
-        if (control.variant === "outlined") return control.hovered ? Theme.textPrimary : Theme.alpha(Theme.textPrimary, 0.85);
-        return (control.hovered ? Theme.textPrimary : Theme.textSecondary);
+        if (control.variant === "tonal" || control.variant === "outlined") {
+            return control.hovered ? Theme.glassTextPrimary : Theme.alpha(Theme.glassTextPrimary, 0.92);
+        }
+        return control.hovered ? Theme.glassTextPrimary : Theme.textSecondary;
     }
 
     background: Item {
         id: bgContainer
 
-        // Прозрачное тело кнопки без обводок и лишних теней
+        // Единая капсула кнопки в стиле Liquid Glass (с кромкой и верхним световым бликом)
         Rectangle {
             id: mainGlassBody
             anchors.fill: parent
@@ -102,17 +103,27 @@ Button {
                         : (control.hovered ? Theme.buttonFilledHover : Theme.buttonFilledBg);
                 }
                 if (control.variant === "tonal") {
+                    if (Theme.liquidGlass) {
+                        return control.pressed
+                            ? Theme.glassButtonPressed
+                            : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint);
+                    }
                     return control.pressed
                         ? Theme.pillFillPressed
                         : (control.hovered ? Theme.pillFillHover : Theme.pillFill);
                 }
                 if (control.variant === "outlined") {
+                    if (Theme.liquidGlass) {
+                        return control.pressed
+                            ? Theme.glassButtonPressed
+                            : (control.hovered ? Theme.glassButtonHover : Theme.alpha(Theme.glassButtonTint, 0.65));
+                    }
                     return control.hovered ? Theme.pillFillHover : Theme.pillFill;
                 }
-                return control.hovered ? Theme.pillFill : "transparent";
+                // "text"
+                return control.hovered ? (Theme.liquidGlass ? Theme.glassButtonTint : Theme.pillFill) : "transparent";
             }
 
-            // Контур только при клавиатурном фокусе Tab
             border.width: control.visualFocus ? 2 : 0
             border.color: control.visualFocus ? Theme.primary : "transparent"
 

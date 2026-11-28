@@ -16,11 +16,11 @@ Popup {
     dim: true
 
     Overlay.modal: Rectangle {
-        color: Qt.rgba(0, 0, 0, 0.45)
+        color: Qt.rgba(0, 0, 0, 0.28)
         Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
     }
 
-    implicitWidth: Math.min(420, (Overlay.overlay ? Overlay.overlay.width - 32 : 420))
+    implicitWidth: Math.min(468, (Overlay.overlay ? Overlay.overlay.width - 32 : 468))
     implicitHeight: Math.min(540, contentCol.implicitHeight + 40)
 
     enter: Transition {
@@ -51,7 +51,7 @@ Popup {
                 implicitWidth: 36
                 implicitHeight: 4
                 radius: 2
-                color: Qt.rgba(1, 1, 1, 0.25)
+                color: Theme.alpha(Theme.glassTextPrimary, 0.25)
             }
 
             // Индикатор WASAPI Exclusive (Бит-в-бит)
@@ -150,12 +150,10 @@ Popup {
                             readonly property bool isHovered: mouseArea.containsMouse
 
                             color: isSelected
-                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.18)
-                                : (isHovered ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.03))
-                            border.color: isSelected
-                                ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.45)
-                                : (isHovered ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
-                            border.width: 1
+                                ? Theme.alpha(Theme.primary, Theme.isDark ? 0.22 : 0.18)
+                                : (isHovered ? Theme.glassButtonHover : Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.05 : 0.04))
+                            border.color: isSelected ? Theme.alpha(Theme.primary, 0.45) : "transparent"
+                            border.width: isSelected ? 1 : 0
 
                             Behavior on color { ColorAnimation { duration: Theme.animFast } }
                             Behavior on border.color { ColorAnimation { duration: Theme.animFast } }
@@ -172,8 +170,9 @@ Popup {
                                     implicitHeight: 38
                                     radius: 19
                                     color: deviceDelegate.isSelected
-                                        ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.28)
-                                        : Qt.rgba(1, 1, 1, 0.08)
+                                        ? Theme.alpha(Theme.primary, 0.28)
+                                        : Theme.glassButtonTint
+                                    border.width: 0
 
                                     Icon {
                                         anchors.centerIn: parent
@@ -236,44 +235,20 @@ Popup {
                 }
             }
 
-            // Кнопка возврата к системному аудиовыходу по умолчанию
-            Rectangle {
+            // Кнопка возврата к системному аудиовыходу по умолчанию (единый стиль кнопок Pulse)
+            ExpressiveButton {
                 Layout.fillWidth: true
                 implicitHeight: 38
-                radius: 12
-                color: defaultMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.03)
-                border.color: Qt.rgba(1, 1, 1, 0.08)
-                border.width: 1
-
-                RowLayout {
-                    anchors.centerIn: parent
-                    spacing: 8
-
-                    Icon {
-                        name: "restart_alt"
-                        size: 15
-                        color: Theme.textSecondary
+                cornerRadius: 12
+                variant: "tonal"
+                iconName: "restart_alt"
+                iconSize: 15
+                text: qsTr("Использовать системное устройство по умолчанию")
+                onClicked: {
+                    if (root.player) {
+                        root.player.selectDefaultAudioDevice();
                     }
-
-                    Text {
-                        text: qsTr("Использовать системное устройство по умолчанию")
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 12
-                        color: Theme.textSecondary
-                    }
-                }
-
-                MouseArea {
-                    id: defaultMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.player) {
-                            root.player.selectDefaultAudioDevice();
-                        }
-                        root.close();
-                    }
+                    root.close();
                 }
             }
         }

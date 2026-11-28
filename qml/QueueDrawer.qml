@@ -53,34 +53,26 @@ Item {
         }
     }
 
-    // Непрозрачная подложка под панелью очереди, исключающая просвечивание кнопок и контента страницы под ней
-    Rectangle {
-        id: drawerBackground
-        width: drawerPanel.width
-        anchors.top: drawerPanel.top
-        anchors.bottom: drawerPanel.bottom
-        anchors.right: drawerPanel.right
-        transform: Translate { x: drawerTranslate.x }
-        radius: drawerPanel.radius
-        color: Theme.surfaceContainer
-    }
-
-    // Основная выдвигающаяся панель справа
-    GlassSurface {
+    // Выдвигающаяся панель «Очередь» на базе единого компонента GlassPanel (без непрозрачного перекрытия)
+    GlassPanel {
         id: drawerPanel
         clip: true
         width: Math.min(460, parent.width * 0.70)
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
+        backdrop: Theme.pageBackdropItem
+        cornerRadius: Theme.radiusLarge
+        refraction: true
+        elevationShadow: true
+        live: root.isOpen
+        tint: Theme.alpha(Theme.isDark ? Qt.rgba(0.06, 0.06, 0.09, 1) : Qt.rgba(0.98, 0.98, 0.99, 1), Theme.isDark ? 0.44 : 0.56)
 
         transform: Translate {
             id: drawerTranslate
             x: root.isOpen ? 0 : drawerPanel.width
             Behavior on x { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
         }
-
-        surfaceColor: Theme.surfaceContainerLow
 
         MouseArea {
             anchors.fill: parent

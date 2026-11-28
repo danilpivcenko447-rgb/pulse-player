@@ -38,17 +38,17 @@ Item {
         z: -2
     }
 
-    // Стеклянная капсула в стиле Liquid Glass
+    // Стеклянная капсула на единых токенах Liquid Glass
     Rectangle {
         id: bgCard
         anchors.fill: parent
         radius: 17
         color: root.hasOffset
-            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24)
-            : Qt.rgba(1, 1, 1, Theme.isDark ? 0.07 : 0.40)
+            ? Theme.alpha(Theme.primary, 0.24)
+            : Theme.glassTint
         border.color: root.hasOffset
-            ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.55)
-            : Qt.rgba(1.0, 1.0, 1.0, Theme.isDark ? 0.16 : 0.35)
+            ? Theme.alpha(Theme.primary, 0.55)
+            : Theme.glassEdge
         border.width: 1
 
         Behavior on color { ColorAnimation { duration: Theme.animFast } }
@@ -61,8 +61,8 @@ Item {
             radius: 16
             color: "transparent"
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.18 : 0.35) }
-                GradientStop { position: 0.35; color: "transparent" }
+                GradientStop { position: 0.0; color: Theme.alpha(Theme.glassHighlight, 0.45) }
+                GradientStop { position: 0.40; color: "transparent" }
             }
         }
 

@@ -84,9 +84,16 @@ Control {
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: control.checked
-            ? Theme.pillFillActive
-            : (chipMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill)
+        color: {
+            if (Theme.liquidGlass) {
+                return control.checked
+                    ? Theme.glassCapsuleFill
+                    : (chipMouse.containsMouse ? Theme.glassButtonHover : Theme.glassButtonTint);
+            }
+            return control.checked
+                ? Theme.pillFillActive
+                : (chipMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill);
+        }
         border.width: 0
         border.color: "transparent"
 

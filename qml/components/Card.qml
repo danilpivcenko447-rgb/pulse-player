@@ -17,9 +17,16 @@ Rectangle {
 
     radius: Theme.cardRadius
     clip: true
-    color: interactive && pressed
-        ? Theme.cardFillPressed
-        : (interactive && hovered ? Theme.cardFillHover : Theme.cardFill)
+    color: {
+        if (Theme.liquidGlass) {
+            if (interactive && pressed) return Theme.glassCardPressed;
+            if (interactive && hovered) return Theme.glassCardHover;
+            return Theme.glassCardFill;
+        }
+        return interactive && pressed
+            ? Theme.cardFillPressed
+            : (interactive && hovered ? Theme.cardFillHover : Theme.cardFill);
+    }
 
     border.width: 0
     border.color: "transparent"

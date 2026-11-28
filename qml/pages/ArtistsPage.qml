@@ -492,23 +492,25 @@ Item {
                     Layout.preferredWidth: 96
                     Layout.preferredHeight: 96
                     radius: Theme.radiusLarge
-                    color: Theme.pillFill
+                    color: Theme.liquidGlass ? Theme.glassCardFill : Theme.pillFill
+                    border.width: 0
+
+                    RoundedImage {
+                        id: artistHeaderImg
+                        anchors.fill: parent
+                        radius: Theme.radiusLarge
+                        source: root.selectedArtistData ? (root.selectedArtistData.coverUri || "") : ""
+                        sourceSize: Qt.size(280, 280)
+                        visible: hasValidImage
+                        fillMode: Image.PreserveAspectCrop
+                    }
 
                     Icon {
                         anchors.centerIn: parent
                         name: "person"
                         size: 48
-                        color: Theme.textTertiary
-                        visible: !root.selectedArtistData || !root.selectedArtistData.coverUri
-                    }
-
-                    RoundedImage {
-                        anchors.fill: parent
-                        radius: Theme.radiusLarge
-                        source: root.selectedArtistData ? (root.selectedArtistData.coverUri || "") : ""
-                        sourceSize: Qt.size(280, 280)
-                        visible: !!(root.selectedArtistData && root.selectedArtistData.coverUri)
-                        fillMode: Image.PreserveAspectCrop
+                        color: Theme.glassTextMuted
+                        visible: !artistHeaderImg.hasValidImage
                     }
                 }
 

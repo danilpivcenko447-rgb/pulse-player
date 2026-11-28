@@ -93,9 +93,9 @@ void main()
     // Слой стеклянной тонировки (tint)
     vec3 glassRgb = mix(bgRgb, tintColor.rgb, tintColor.a);
 
-    // Внутренний мягкий верхний световой блик поверхности
-    float topSheen = smoothstep(0.55, 0.0, qt_TexCoord0.y);
-    glassRgb += highlightColor.rgb * (highlightColor.a * 0.16 * topSheen * highlightStrength);
+    // Деликатный верхний блик поверхности без молочной засветки крупных карточек
+    float topSheen = smoothstep(0.45, 0.0, qt_TexCoord0.y);
+    glassRgb += highlightColor.rgb * (highlightColor.a * 0.065 * topSheen * highlightStrength);
 
     // Тонкая кромка и направленный блик под 45° по периметру
     float rimMask = smoothstep(-2.0, -0.45, sd) * (1.0 - smoothstep(-0.2, 0.6, sd));

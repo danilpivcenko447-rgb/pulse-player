@@ -465,23 +465,25 @@ Item {
                     Layout.preferredWidth: 108
                     Layout.preferredHeight: 108
                     radius: Theme.radiusLarge
-                    color: Theme.pillFill
+                    color: Theme.liquidGlass ? Theme.glassCardFill : Theme.pillFill
+                    border.width: 0
+
+                    RoundedImage {
+                        id: albumHeaderImg
+                        anchors.fill: parent
+                        radius: Theme.radiusLarge
+                        source: root.selectedAlbumData ? (root.selectedAlbumData.coverUri || "") : ""
+                        sourceSize: Qt.size(280, 280)
+                        visible: hasValidImage
+                        fillMode: Image.PreserveAspectCrop
+                    }
 
                     Icon {
                         anchors.centerIn: parent
                         name: "album"
                         size: 48
-                        color: Theme.textTertiary
-                        visible: !root.selectedAlbumData || !root.selectedAlbumData.coverUri
-                    }
-
-                    RoundedImage {
-                        anchors.fill: parent
-                        radius: Theme.radiusLarge
-                        source: root.selectedAlbumData ? (root.selectedAlbumData.coverUri || "") : ""
-                        sourceSize: Qt.size(280, 280)
-                        visible: !!(root.selectedAlbumData && root.selectedAlbumData.coverUri)
-                        fillMode: Image.PreserveAspectCrop
+                        color: Theme.glassTextMuted
+                        visible: !albumHeaderImg.hasValidImage
                     }
                 }
 

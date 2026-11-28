@@ -10,17 +10,21 @@ GlassSurface {
     signal actionClicked()
 
     implicitHeight: 48
-    implicitWidth: Math.min(500, contentRow.implicitWidth + 32)
-    radius: Theme.radiusMedium
+    implicitWidth: Math.min(540, contentRow.implicitWidth + 36)
+    radius: height / 2
     surfaceColor: Theme.surfaceContainerHighest
     elevationShadow: true
 
     opacity: visible ? 1.0 : 0.0
     visible: false
-    y: visible ? 0 : 20
+
+    // Плавный выезд через Translate не конфликтует с anchors.bottom в Main.qml
+    transform: Translate {
+        y: root.visible ? 0 : 14
+        Behavior on y { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
+    }
 
     Behavior on opacity { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
-    Behavior on y { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
 
     Timer {
         id: hideTimer
@@ -47,8 +51,9 @@ GlassSurface {
             text: root.message
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
-            color: Theme.foreground
+            color: Theme.glassTextPrimary
             elide: Text.ElideRight
+            maximumLineCount: 1
         }
 
         ExpressiveButton {
@@ -64,6 +69,7 @@ GlassSurface {
         IconButton {
             iconName: "close"
             iconSize: 16
+            variant: "glass"
             implicitWidth: 32
             implicitHeight: 32
             onClicked: root.visible = false

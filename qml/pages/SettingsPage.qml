@@ -90,29 +90,21 @@ Item {
             subtitle: qsTr("Персонализация, параметры воспроизведения, кэш и управление")
         }
 
-        // ================== ВЕРХНЯЯ ПАНЕЛЬ ВКЛАДОК КАТЕГОРИЙ (Apple/BitChord Style) ==================
-        Flow {
+        // ================== ВЕРХНЯЯ ПАНЕЛЬ ВКЛАДОК КАТЕГОРИЙ (со скользящей капсулой GlassFilterBar) ==================
+        GlassFilterBar {
             Layout.fillWidth: true
-            spacing: 8
-
-            Repeater {
-                model: [
-                    { idx: 0, title: qsTr("Оформление"), icon: "dark_mode" },
-                    { idx: 1, title: qsTr("Звук и плеер"), icon: "equalizer" },
-                    { idx: 2, title: qsTr("Тексты"), icon: "lyrics" },
-                    { idx: 3, title: qsTr("Система и кэш"), icon: "settings" },
-                    { idx: 4, title: qsTr("Интеграции"), icon: "devices" },
-                    { idx: 5, title: qsTr("Горячие клавиши"), icon: "drag_indicator" },
-                    { idx: 6, title: qsTr("Папки"), icon: "folder" }
-                ]
-
-                Chip {
-                    text: modelData.title
-                    iconName: modelData.icon
-                    checked: root.currentCategory === modelData.idx
-                    onClicked: root.currentCategory = modelData.idx
-                }
-            }
+            Layout.maximumWidth: implicitWidth
+            currentIndex: root.currentCategory
+            model: [
+                { key: "0", text: qsTr("Оформление"), icon: "dark_mode" },
+                { key: "1", text: qsTr("Звук и плеер"), icon: "equalizer" },
+                { key: "2", text: qsTr("Тексты"), icon: "lyrics" },
+                { key: "3", text: qsTr("Система и кэш"), icon: "settings" },
+                { key: "4", text: qsTr("Интеграции"), icon: "devices" },
+                { key: "5", text: qsTr("Горячие клавиши"), icon: "drag_indicator" },
+                { key: "6", text: qsTr("Папки"), icon: "folder" }
+            ]
+            onItemSelected: (index) => root.currentCategory = index
         }
 
         // ================== КОНТЕНТ ВЫБРАННОЙ КАТЕГОРИИ ==================
@@ -196,27 +188,15 @@ Item {
                                 }
                             }
 
-                            // Режимы темы
-                            RowLayout {
-                                spacing: 8
-                                Chip {
-                                    text: qsTr("Тёмная")
-                                    iconName: "dark_mode"
-                                    checked: Theme.themeMode === "dark"
-                                    onClicked: Theme.themeMode = "dark"
-                                }
-                                Chip {
-                                    text: qsTr("Светлая")
-                                    iconName: "light_mode"
-                                    checked: Theme.themeMode === "light"
-                                    onClicked: Theme.themeMode = "light"
-                                }
-                                Chip {
-                                    text: qsTr("Системная")
-                                    iconName: "devices"
-                                    checked: Theme.themeMode === "system"
-                                    onClicked: Theme.themeMode = "system"
-                                }
+                            // Режимы темы (скользящая стеклянная капсула)
+                            GlassFilterBar {
+                                currentKey: Theme.themeMode
+                                model: [
+                                    { key: "dark", text: qsTr("Тёмная"), icon: "dark_mode" },
+                                    { key: "light", text: qsTr("Светлая"), icon: "light_mode" },
+                                    { key: "system", text: qsTr("Системная"), icon: "devices" }
+                                ]
+                                onItemSelected: (index, key) => Theme.themeMode = key
                             }
 
                             Rectangle {

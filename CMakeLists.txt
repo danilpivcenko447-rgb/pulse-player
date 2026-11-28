@@ -219,6 +219,7 @@ qt_add_qml_module(MusicPlayer
         qml/components/GlassSurface.qml
         qml/components/GlassPanel.qml
         qml/components/GlassTabBar.qml
+        qml/components/GlassFilterBar.qml
         qml/components/AmbientBackdrop.qml
         qml/components/MeshGradientBackdrop.qml
         qml/components/AppearancePanel.qml
@@ -327,10 +328,12 @@ qt_add_qml_module(MusicPlayer
         resources/icons/volume_up.svg
 )
 
-# Компиляция GLSL фрагментного шейдера жидкого стекла в .qsb через qsb (Qt Shader Tools)
+# Компиляция GLSL фрагментных шейдеров жидкого стекла и тени в .qsb через qsb (Qt Shader Tools)
 qt6_add_shaders(MusicPlayer "liquid_glass_shaders"
     PREFIX "/qt/qml/MusicPlayer"
-    FILES shaders/liquid_glass.frag
+    FILES
+        shaders/liquid_glass.frag
+        shaders/glass_shadow.frag
 )
 
 # Линковка зависимостей Qt и TagLib

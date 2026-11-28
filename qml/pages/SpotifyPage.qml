@@ -447,14 +447,14 @@ Item {
                         anchors.rightMargin: 16
                         spacing: 10
 
-                        // Поле ввода
+                        // Поле ввода (единое стекло без непрозрачной рамки)
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 42
                             radius: Theme.radiusMedium
-                            color: Theme.surfaceContainerHighest
-                            border.width: 1
-                            border.color: searchInput.activeFocus ? "#1DB954" : Theme.outlineVariant
+                            color: Theme.liquidGlass ? Theme.glassButtonTint : Theme.surfaceContainerHighest
+                            border.width: searchInput.activeFocus ? 1 : 0
+                            border.color: searchInput.activeFocus ? Theme.spotifyGreen : "transparent"
 
                             RowLayout {
                                 anchors.fill: parent

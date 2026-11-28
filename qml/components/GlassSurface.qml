@@ -21,7 +21,7 @@ Item {
         live: root.live
         tint: {
             const baseTint = root.elevationShadow
-                ? Theme.alpha(Theme.isDark ? Qt.rgba(0.06, 0.06, 0.09, 1) : Qt.rgba(0.98, 0.98, 0.99, 1), Theme.isDark ? 0.56 : 0.68)
+                ? Theme.alpha(Theme.isDark ? Qt.rgba(0.06, 0.06, 0.09, 1) : Qt.rgba(0.98, 0.98, 0.99, 1), Theme.isDark ? 0.44 : 0.56)
                 : Theme.glassTint;
             if (root.dynamicTint !== "transparent" && root.dynamicTint.a > 0) {
                 return Theme.alpha(Theme.mix(Qt.rgba(baseTint.r, baseTint.g, baseTint.b, 1), root.dynamicTint, 0.25), baseTint.a);

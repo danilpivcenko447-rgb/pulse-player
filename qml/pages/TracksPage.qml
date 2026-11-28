@@ -147,66 +147,26 @@ Item {
             }
         }
 
-        // Панель умных плейлистов и сортировки (скрывается при активном поиске)
+        // Панель умных плейлистов (скользящая капсула GlassFilterBar) и сортировки
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 10
             visible: trackModel.filterText.length === 0
 
-            // Чипы умных плейлистов
-            Flow {
+            GlassFilterBar {
                 Layout.fillWidth: true
-                spacing: 8
-                Layout.alignment: Qt.AlignVCenter
-
-                Chip {
-                    text: qsTr("Все треки")
-                    iconName: "music_note"
-                    checked: trackModel.smartFilter === "all"
-                    onClicked: root.selectSmartFilter("all")
-                }
-
-                Chip {
-                    text: qsTr("Lossless / Hi-Res")
-                    iconName: "lossless"
-                    checked: trackModel.smartFilter === "lossless"
-                    onClicked: root.selectSmartFilter("lossless")
-                }
-
-                Chip {
-                    text: qsTr("Любимые")
-                    iconName: "favorite"
-                    checked: trackModel.smartFilter === "favorites"
-                    onClicked: root.selectSmartFilter("favorites")
-                }
-
-                Chip {
-                    text: qsTr("Забытые хиты")
-                    iconName: "history"
-                    checked: trackModel.smartFilter === "forgotten"
-                    onClicked: root.selectSmartFilter("forgotten")
-                }
-
-                Chip {
-                    text: qsTr("Недавние новинки")
-                    iconName: "auto_awesome"
-                    checked: trackModel.smartFilter === "recent"
-                    onClicked: root.selectSmartFilter("recent")
-                }
-
-                Chip {
-                    text: qsTr("Никогда не играли")
-                    iconName: "explore"
-                    checked: trackModel.smartFilter === "unplayed"
-                    onClicked: root.selectSmartFilter("unplayed")
-                }
-
-                Chip {
-                    text: qsTr("Без обложки")
-                    iconName: "album"
-                    checked: trackModel.smartFilter === "nocover"
-                    onClicked: root.selectSmartFilter("nocover")
-                }
+                Layout.maximumWidth: implicitWidth
+                currentKey: trackModel.smartFilter
+                model: [
+                    { key: "all", text: qsTr("Все треки"), icon: "music_note" },
+                    { key: "lossless", text: qsTr("Lossless / Hi-Res"), icon: "lossless" },
+                    { key: "favorites", text: qsTr("Любимые"), icon: "favorite" },
+                    { key: "forgotten", text: qsTr("Забытые хиты"), icon: "history" },
+                    { key: "recent", text: qsTr("Недавние новинки"), icon: "auto_awesome" },
+                    { key: "unplayed", text: qsTr("Никогда не играли"), icon: "explore" },
+                    { key: "nocover", text: qsTr("Без обложки"), icon: "album" }
+                ]
+                onItemSelected: (index, key) => root.selectSmartFilter(key)
             }
 
             Item { Layout.fillWidth: true }
@@ -223,16 +183,15 @@ Item {
                 cursorShape: Qt.PointingHandCursor
             }
 
-            // Полупрозрачный фон и окантовка как у ExpressiveMenu
+            // Полупрозрачный стеклянный фон без грубой белой рамки и блика
             background: Rectangle {
                 implicitHeight: 40
-                radius: Theme.radiusSmall
-                color: Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
-                border.color: sortComboBox.hovered
-                    ? Theme.alpha(Theme.textPrimary, 0.22)
-                    : Theme.glassBorderColor
-                border.width: 1
-                Behavior on border.color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                radius: height / 2
+                color: Theme.liquidGlass
+                    ? (sortComboBox.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)
+                    : Qt.rgba(Theme.surfaceContainerHighest.r, Theme.surfaceContainerHighest.g, Theme.surfaceContainerHighest.b, 0.92)
+                border.width: 0
+                Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
             }
 
             contentItem: Text {

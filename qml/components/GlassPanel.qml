@@ -58,11 +58,46 @@ Item {
     readonly property bool useCapture: root.glassEnabled && root.visible && root.width > 0 && root.height > 0 && root.effectiveBackdrop !== null
     readonly property bool useRefractionShader: root.useCapture && root.refraction
 
+    // Реактивное отслеживание геометрии предков и размеров окна/backdrop гарантирует,
+    // что при уменьшении окна (когда сдвигается родительский контейнер) sourceRect не устареет и не уйдёт в чёрную область.
+    readonly property rect clampedSourceRect: {
+        if (!root.useCapture || !root.effectiveBackdrop) {
+            return Qt.rect(0, 0, 1, 1);
+        }
+        var _track = root.x + root.y + root.width + root.height
+                   + root.effectiveBackdrop.x + root.effectiveBackdrop.y
+                   + root.effectiveBackdrop.width + root.effectiveBackdrop.height;
+        if (root.parent) {
+            _track += root.parent.x + root.parent.y + root.parent.width + root.parent.height;
+            if (root.parent.parent) {
+                _track += root.parent.parent.x + root.parent.parent.y
+                        + root.parent.parent.width + root.parent.parent.height;
+                if (root.parent.parent.parent) {
+                    _track += root.parent.parent.parent.x + root.parent.parent.parent.y
+                            + root.parent.parent.parent.width + root.parent.parent.parent.height;
+                }
+            }
+        }
+        void(_track);
+        const bw = root.effectiveBackdrop.width;
+        const bh = root.effectiveBackdrop.height;
+        if (bw <= 1 || bh <= 1) {
+            return Qt.rect(0, 0, 1, 1);
+        }
+        const p = root.mapToItem(root.effectiveBackdrop, 0, 0);
+        const sx = Math.max(0, Math.min(bw - 1, p.x));
+        const sy = Math.max(0, Math.min(bh - 1, p.y));
+        const sw = Math.max(1, Math.min(bw - sx, root.width - Math.max(0, -p.x)));
+        const sh = Math.max(1, Math.min(bh - sy, root.height - Math.max(0, -p.y)));
+        return Qt.rect(sx, sy, sw, sh);
+    }
+
     // 1. Захват области под панелью с понижением разрешения (BitChord: 0.33x для высокой производительности)
     ShaderEffectSource {
         id: snapshot
         anchors.fill: parent
         sourceItem: root.effectiveBackdrop
+        sourceRect: root.clampedSourceRect
         visible: false
         live: root.useCapture && root.live
         recursive: false
@@ -72,39 +107,42 @@ Item {
         )
     }
 
-    function updateSourceRect() {
-        if (!root.effectiveBackdrop || !root.visible || root.width <= 0 || root.height <= 0) return;
-        const p = root.mapToItem(root.effectiveBackdrop, 0, 0);
-        snapshot.sourceRect = Qt.rect(p.x, p.y, root.width, root.height);
+    // Принудительно пересчитываем sourceRect при открытии/появлении внутри Overlay (Popup/Menu/Toast)
+    Connections {
+        target: root.effectiveBackdrop
+        function onWidthChanged() { snapshot.scheduleUpdate(); }
+        function onHeightChanged() { snapshot.scheduleUpdate(); }
     }
-    onXChanged: updateSourceRect()
-    onYChanged: updateSourceRect()
-    onWidthChanged: updateSourceRect()
-    onHeightChanged: updateSourceRect()
-    onVisibleChanged: if (visible) Qt.callLater(updateSourceRect)
-    onEffectiveBackdropChanged: Qt.callLater(updateSourceRect)
-    Component.onCompleted: Qt.callLater(updateSourceRect)
 
-    // 2. Маска скруглённой формы (для тени и безшейдерного запасного варианта)
+    // 2. Внешняя тень через отдельный SDF-шейдер: рисуется ТОЛЬКО снаружи контура, никогда не создаёт белый/чёрный прямоугольник под стеклом
+    ShaderEffect {
+        id: glassDropShadow
+        readonly property real shadowPad: 22
+        x: -shadowPad
+        y: -shadowPad
+        width: root.width + shadowPad * 2
+        height: root.height + shadowPad * 2
+        z: -1
+        visible: root.elevationShadow && root.width > 0 && root.height > 0
+
+        property size effectSize: Qt.size(width, height)
+        property size panelSize: Qt.size(root.width, root.height)
+        property real cornerRadius: root.cornerRadius
+        property real shadowSpread: 9.0
+        property real shadowOffsetY: Theme.glassShadowOffsetY
+        property color shadowColor: Theme.alpha(Theme.glassShadowColor, Theme.glassShadowOpacity)
+
+        fragmentShader: "qrc:/qt/qml/MusicPlayer/shaders/glass_shadow.frag.qsb"
+    }
+
+    // 3. Маска скруглённой формы (используется исключительно для безшейдерного режима без прямого рендера)
     Rectangle {
         id: maskShape
         anchors.fill: parent
         radius: root.cornerRadius
+        color: "black"
         visible: false
-        layer.enabled: root.elevationShadow || (root.useCapture && !root.useRefractionShader)
-    }
-
-    // 3. Мягкая внешняя тень под панелью (параметры из Theme)
-    MultiEffect {
-        anchors.fill: parent
-        source: maskShape
-        z: -1
-        visible: root.elevationShadow && root.width > 0 && root.height > 0
-        shadowEnabled: visible
-        shadowColor: Theme.glassShadowColor
-        shadowBlur: Theme.glassShadowBlur
-        shadowVerticalOffset: Theme.glassShadowOffsetY
-        shadowOpacity: Theme.glassShadowOpacity
+        layer.enabled: root.useCapture && !root.useRefractionShader
     }
 
     // 4. Размытие и насыщенность (MultiEffect поверх 0.33x снимка)
@@ -122,7 +160,7 @@ Item {
         maskSource: root.useRefractionShader ? null : maskShape
     }
 
-    // Живой захват выхода MultiEffect для GLSL-шейдера (hideSource: true гарантирует актуальные кадры при прокрутке)
+    // Живой захват выхода MultiEffect для GLSL-шейдера
     ShaderEffectSource {
         id: blurredSnapshot
         anchors.fill: parent
@@ -175,7 +213,7 @@ Item {
             GradientStop { position: 0.0; color: root.highlightColor }
             GradientStop { position: 1.0; color: "transparent" }
         }
-        opacity: 0.6
+        opacity: 0.55
     }
 
     // 7. Контент панели
