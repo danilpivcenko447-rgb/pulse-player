@@ -175,6 +175,12 @@ Item {
                 id: sortComboBox
                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 Layout.preferredWidth: 210
+                Layout.preferredHeight: Theme.buttonHeight
+                implicitHeight: Theme.buttonHeight
+                topInset: 0
+                bottomInset: 0
+                leftInset: 0
+                rightInset: 0
             Accessible.name: qsTr("Сортировка треков")
             model: [qsTr("Порядок библиотеки"), qsTr("По названию"), qsTr("По исполнителю"), qsTr("По альбому"), qsTr("По длительности"), qsTr("Сначала изменённые")]
             onActivated: trackModel.sortMode = ["default", "title", "artist", "album", "duration", "newest"][currentIndex]

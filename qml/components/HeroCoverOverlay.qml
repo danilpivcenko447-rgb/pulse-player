@@ -15,19 +15,20 @@ Item {
     property color accentGlowColor: Theme.primary
 
     z: 30
-    visible: heroRoot.progress > 0.001 && heroRoot.progress < 0.999
-    opacity: heroRoot.progress >= 0.99 ? 0.0 : 1.0
+    visible: heroRoot.progress > 0.001 && heroRoot.progress < 0.998
+    opacity: heroRoot.progress >= 0.995 ? 0.0 : 1.0
 
     readonly property real easeT: heroRoot.progress
-    // Лёгкий фокус-подъём в середине полёта, пока фон растворяется
-    readonly property real midPulse: Math.sin(Math.max(0.0, Math.min(1.0, easeT)) * Math.PI)
+    // sin^2 даёт нулевую скорость в точках t=0 и t=1 — полёт заканчивается абсолютно мягко без рывка
+    readonly property real sinHalf: Math.sin(Math.max(0.0, Math.min(1.0, easeT)) * Math.PI)
+    readonly property real midPulse: sinHalf * sinHalf
     readonly property real heroRadius: heroRoot.startRadius + (heroRoot.endRadius - heroRoot.startRadius) * easeT
 
     x: heroRoot.originRect.x + (heroRoot.targetRect.x - heroRoot.originRect.x) * easeT
     y: heroRoot.originRect.y + (heroRoot.targetRect.y - heroRoot.originRect.y) * easeT
     width: Math.max(20, heroRoot.originRect.width + (heroRoot.targetRect.width - heroRoot.originRect.width) * easeT)
     height: Math.max(20, heroRoot.originRect.height + (heroRoot.targetRect.height - heroRoot.originRect.height) * easeT)
-    scale: 1.0 + 0.08 * midPulse
+    scale: 1.0 + 0.055 * midPulse
 
     // Мягкая тень, усиливающая фокус на обложке во время перехода
     Rectangle {

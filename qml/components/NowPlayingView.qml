@@ -764,6 +764,7 @@ Item {
             RowLayout {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
+                height: 40
                 spacing: 8
 
 
@@ -900,6 +901,8 @@ Item {
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 160
+            clip: true
 
             // ПОСТОЯННЫЙ СПЛИТ-РЕЖИМ (СЛЕВА ОБЛОЖКА И ИНФО, СПРАВА ВИНИЛ ИЛИ КАРАОКЕ)
             // На широких экранах центрируем контейнер и ограничиваем ширину, чтобы сохранять пропорции
@@ -931,8 +934,8 @@ Item {
                     Item {
                         id: npCoverContainer
                         Layout.alignment: Qt.AlignHCenter
-                        readonly property real maxCoverByHeight: Math.max(220, splitLeftColumn.height - 120)
-                        readonly property real maxCoverByWidth: Math.max(220, splitLeftColumn.width - 24)
+                        readonly property real maxCoverByHeight: Math.max(120, splitLeftColumn.height - 108)
+                        readonly property real maxCoverByWidth: Math.max(120, splitLeftColumn.width - 24)
                         readonly property real coverSize: Math.min(580, Math.min(maxCoverByHeight, maxCoverByWidth))
                         readonly property real coverRadius: Math.min(32, Math.max(20, Math.round(coverSize * 0.08)))
                         width: coverSize
@@ -1309,12 +1312,13 @@ Item {
                     boundsBehavior: Flickable.StopAtBounds
 
                     // Отключаем StrictlyEnforceRange, чтобы ListView не замирал на строках разной высоты;
-                    // плавная прокрутка вверх к текущей строке идёт через smoothLyricsScroll + WheelHandler.
+                    // плавная прокрутка вверх и свободный ручной скролл с авто-возвратом через 3.5 сек.
                     highlightRangeMode: ListView.NoHighlightRange
                     highlight: Item { visible: false }
                     currentIndex: root.lyricsManager ? root.lyricsManager.currentLineIndex : -1
 
                     property bool userScrolling: false
+                    property bool programmaticScroll: false
 
                     NumberAnimation {
                         id: npLyricsScrollAnim
@@ -1326,7 +1330,7 @@ Item {
 
                     Timer {
                         id: npUserScrollCooldown
-                        interval: 2200
+                        interval: 3500
                         repeat: false
                         onTriggered: {
                             npLyricsListView.userScrolling = false;
@@ -1334,15 +1338,28 @@ Item {
                         }
                     }
 
-                    WheelHandler {
-                        onWheel: {
+                    // MouseArea с acceptedButtons: Qt.NoButton и wheel.accepted = false не блокирует
+                    // нативный скролл ListView и клики по строкам, но мгновенно прерывает автоскролл при прокрутке колесом
+                    MouseArea {
+                        anchors.fill: parent
+                        z: 5
+                        acceptedButtons: Qt.NoButton
+                        onWheel: (wheel) => {
+                            wheel.accepted = false;
                             npLyricsScrollAnim.stop();
                             npLyricsListView.userScrolling = true;
                             npUserScrollCooldown.restart();
                         }
                     }
 
+                    onContentYChanged: {
+                        if (!visible || npLyricsScrollAnim.running || programmaticScroll) return;
+                        userScrolling = true;
+                        npUserScrollCooldown.restart();
+                    }
+
                     onMovementStarted: {
+                        if (npLyricsScrollAnim.running || programmaticScroll) return;
                         npLyricsScrollAnim.stop();
                         userScrolling = true;
                         npUserScrollCooldown.restart();
@@ -1355,8 +1372,10 @@ Item {
 
                         const anchorY = Math.round(height * 0.38);
                         if (!currentItem || Math.abs(currentItem.y - (contentY + anchorY)) > height * 1.4) {
+                            programmaticScroll = true;
                             npLyricsScrollAnim.stop();
                             positionViewAtIndex(idx, ListView.Center);
+                            programmaticScroll = false;
                             if (animate) {
                                 Qt.callLater(function() { npLyricsListView.scrollToActiveLine(true); });
                                 return;
@@ -1372,8 +1391,10 @@ Item {
                             npLyricsScrollAnim.to = targetY;
                             npLyricsScrollAnim.restart();
                         } else {
+                            programmaticScroll = true;
                             npLyricsScrollAnim.stop();
                             contentY = targetY;
+                            programmaticScroll = false;
                         }
                     }
 
@@ -1390,6 +1411,7 @@ Item {
 
                     onVisibleChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
                     onCountChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
+                    onWidthChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                     onHeightChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
 
                     Connections {
@@ -1656,6 +1678,7 @@ Item {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignHCenter
             Layout.maximumWidth: 540
+            Layout.minimumHeight: implicitHeight
             spacing: 10
 
             // Волнообразный слайдер (WavySlider)

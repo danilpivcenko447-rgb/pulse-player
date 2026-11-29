@@ -36,8 +36,8 @@ Item {
     property real transitionProgress: showingDetail ? 1.0 : 0.0
     Behavior on transitionProgress {
         NumberAnimation {
-            duration: root.showingDetail ? Theme.duration(400) : Theme.duration(340)
-            easing.type: Easing.OutCubic
+            duration: root.showingDetail ? Theme.duration(440) : Theme.duration(380)
+            easing.type: Easing.InOutCubic
         }
     }
 
@@ -80,7 +80,7 @@ Item {
     }
 
     onTransitionProgressChanged: {
-        if (showingDetail && transitionProgress > 0.01 && transitionProgress < 0.35) {
+        if (showingDetail && transitionProgress > 0.005 && transitionProgress < 0.995) {
             updateTargetCoverRect();
         }
         if (transitionProgress <= 0.001 && !showingDetail) {
@@ -430,8 +430,6 @@ Item {
         opacity: Math.max(0.0, Math.min(1.0, 1.0 - root.transitionProgress * 2.6))
         enabled: !root.showingDetail && root.transitionProgress < 0.05
         z: root.showingDetail ? 1 : 2
-        transformOrigin: Item.Center
-        scale: 1.0 - 0.03 * Math.min(1.0, root.transitionProgress * 2.2)
 
         SectionHeader {
             Layout.fillWidth: true
@@ -548,7 +546,8 @@ Item {
         z: root.showingDetail ? 2 : 1
         transform: Translate {
             id: albumDetailTranslate
-            y: (1.0 - root.transitionProgress) * 18
+            // Сдвиг завершается к 80% анимации, чтобы обложка садилась на неподвижную шапку без рывка в конце
+            y: Math.max(0.0, 1.0 - Math.min(1.0, root.transitionProgress / 0.80)) * 16
         }
 
         // Кнопка назад
@@ -582,7 +581,7 @@ Item {
                     radius: Theme.radiusLarge
                     color: Theme.liquidGlass ? Theme.glassCardFill : Theme.pillFill
                     border.width: 0
-                    opacity: root.transitionProgress >= 0.99 ? 1.0 : 0.0
+                    opacity: root.transitionProgress >= 0.995 ? 1.0 : 0.0
                     onXChanged: root.updateTargetCoverRect()
                     onYChanged: root.updateTargetCoverRect()
                     onWidthChanged: root.updateTargetCoverRect()

@@ -23,12 +23,18 @@ Button {
     focusPolicy: Qt.TabFocus
     activeFocusOnTab: true
     implicitHeight: Theme.buttonHeight
-    implicitWidth: Math.max(96, buttonRow.implicitWidth + 36)
+    implicitWidth: Math.max(96, contentRow.implicitWidth + 36)
     padding: 0
     topPadding: 0
     bottomPadding: 0
     leftPadding: 0
     rightPadding: 0
+    topInset: 0
+    bottomInset: 0
+    leftInset: 0
+    rightInset: 0
+    Layout.alignment: Qt.AlignVCenter
+    Layout.preferredHeight: implicitHeight
 
     HoverHandler {
         cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -44,16 +50,18 @@ Button {
     }
 
     contentItem: Item {
+        implicitWidth: Math.max(96, contentRow.implicitWidth + 36)
+        implicitHeight: control.implicitHeight
         clip: true
 
-        RowLayout {
-            id: buttonRow
+        Row {
+            id: contentRow
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, Math.max(0, parent.width - 24))
+            height: Math.max(control.iconSize, btnText.implicitHeight)
             spacing: 8
 
             Icon {
-                Layout.alignment: Qt.AlignVCenter
+                anchors.verticalCenter: parent.verticalCenter
                 name: control.iconName
                 size: control.iconSize
                 visible: control.iconName !== ""
@@ -61,8 +69,12 @@ Button {
             }
 
             Text {
-                Layout.alignment: Qt.AlignVCenter
-                Layout.fillWidth: true
+                id: btnText
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(
+                    implicitWidth,
+                    Math.max(0, control.width - 24 - (control.iconName !== "" ? (control.iconSize + 8) : 0))
+                )
                 text: control.text
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
@@ -90,6 +102,8 @@ Button {
 
     background: Item {
         id: bgContainer
+        implicitWidth: 96
+        implicitHeight: control.implicitHeight
 
         // Единая капсула кнопки в стиле Liquid Glass (с кромкой и верхним световым бликом)
         Rectangle {

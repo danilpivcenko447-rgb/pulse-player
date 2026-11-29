@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import MusicPlayer
 
 Button {
@@ -33,6 +34,7 @@ Button {
     activeFocusOnTab: true
     implicitWidth: 40
     implicitHeight: 40
+    Layout.alignment: Qt.AlignVCenter
 
     opacity: control.enabled ? 1.0 : 0.45
     scale: !control.enabled ? 1.0 : (pressed ? 0.93 : (hovered ? 1.05 : 1.0))
@@ -48,8 +50,15 @@ Button {
     bottomPadding: 0
     leftPadding: 0
     rightPadding: 0
+    topInset: 0
+    bottomInset: 0
+    leftInset: 0
+    rightInset: 0
 
     contentItem: Item {
+        implicitWidth: control.implicitWidth
+        implicitHeight: control.implicitHeight
+
         Icon {
             anchors.centerIn: parent
             name: control.iconName
@@ -73,6 +82,8 @@ Button {
 
     background: Item {
         id: bgItem
+        implicitWidth: control.implicitWidth
+        implicitHeight: control.implicitHeight
 
         // Настоящий GlassPanel для одиночных стеклянных кнопок (верхняя навигация, шапка NowPlaying и т.д.)
         GlassPanel {

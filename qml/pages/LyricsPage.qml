@@ -992,6 +992,7 @@ Item {
                 currentIndex: lyricsManager.currentLineIndex
 
                 property bool userScrolling: false
+                property bool programmaticScroll: false
 
                 NumberAnimation {
                     id: lpScrollAnim
@@ -1003,7 +1004,7 @@ Item {
 
                 Timer {
                     id: lpUserScrollCooldown
-                    interval: 2200
+                    interval: 3500
                     repeat: false
                     onTriggered: {
                         lyricsListView.userScrolling = false;
@@ -1011,15 +1012,26 @@ Item {
                     }
                 }
 
-                WheelHandler {
-                    onWheel: {
+                MouseArea {
+                    anchors.fill: parent
+                    z: 5
+                    acceptedButtons: Qt.NoButton
+                    onWheel: (wheel) => {
+                        wheel.accepted = false;
                         lpScrollAnim.stop();
                         lyricsListView.userScrolling = true;
                         lpUserScrollCooldown.restart();
                     }
                 }
 
+                onContentYChanged: {
+                    if (!visible || lpScrollAnim.running || programmaticScroll) return;
+                    userScrolling = true;
+                    lpUserScrollCooldown.restart();
+                }
+
                 onMovementStarted: {
+                    if (lpScrollAnim.running || programmaticScroll) return;
                     lpScrollAnim.stop();
                     userScrolling = true;
                     lpUserScrollCooldown.restart();
@@ -1032,8 +1044,10 @@ Item {
 
                     const anchorY = Math.round(height * 0.40);
                     if (!currentItem || Math.abs(currentItem.y - (contentY + anchorY)) > height * 1.4) {
+                        programmaticScroll = true;
                         lpScrollAnim.stop();
                         positionViewAtIndex(idx, ListView.Center);
+                        programmaticScroll = false;
                         if (animate) {
                             Qt.callLater(function() { lyricsListView.scrollToActiveLine(true); });
                             return;
@@ -1049,8 +1063,10 @@ Item {
                         lpScrollAnim.to = targetY;
                         lpScrollAnim.restart();
                     } else {
+                        programmaticScroll = true;
                         lpScrollAnim.stop();
                         contentY = targetY;
+                        programmaticScroll = false;
                     }
                 }
 
@@ -1068,6 +1084,7 @@ Item {
 
                 onVisibleChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
                 onCountChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
+                onWidthChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                 onHeightChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
 
                 Connections {
