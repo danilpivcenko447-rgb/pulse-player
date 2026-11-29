@@ -580,11 +580,16 @@ Item {
         // Шапка альбома
         Card {
             Layout.fillWidth: true
-            implicitHeight: 140
+            // Высота по содержимому с симметричными отступами 16px сверху и снизу
+            implicitHeight: Math.max(144, albumHeaderRow.implicitHeight + 32)
+            Layout.preferredHeight: implicitHeight
             level: "high"
 
             RowLayout {
-                anchors.fill: parent
+                id: albumHeaderRow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
                 anchors.margins: 16
                 spacing: 18
 
@@ -592,6 +597,7 @@ Item {
                     id: albumHeaderCoverBox
                     Layout.preferredWidth: 108
                     Layout.preferredHeight: 108
+                    Layout.alignment: Qt.AlignVCenter
                     radius: Theme.radiusLarge
                     color: Theme.liquidGlass ? Theme.glassCardFill : Theme.pillFill
                     border.width: 0

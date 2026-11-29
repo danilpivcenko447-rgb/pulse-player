@@ -3103,7 +3103,7 @@ ApplicationWindow {
 
                         ExpressiveButton {
                             variant: "tonal"
-                            iconName: "upload_file"
+                            iconName: "upload"
                             text: eqManager.hasAutoEq
                                   ? qsTr("AutoEQ: %1 (%2)").arg(eqManager.autoEqName).arg(eqManager.autoEqBandCount)
                                   : qsTr("Импорт AutoEQ (.txt)")

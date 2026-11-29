@@ -729,7 +729,8 @@ Item {
             // Hero-карточка плейлиста
             Card {
                 Layout.fillWidth: true
-                implicitHeight: playlistHeroCol.implicitHeight + 28
+                // Точный запас 32px под anchors.margins: 16 сверху и снизу
+                implicitHeight: playlistHeroCol.implicitHeight + 32
                 level: "high"
 
                 ColumnLayout {
