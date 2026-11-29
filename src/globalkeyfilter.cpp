@@ -25,7 +25,8 @@ GlobalKeyFilter::~GlobalKeyFilter()
 void GlobalKeyFilter::triggerBack()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (now - m_lastBackTime < 150) return;
+    // Короткий антидребезг 45мс отсекает дубль WM_XBUTTONDOWN+APPCOMMAND, но не глотает быстрые двойные нажатия
+    if (now - m_lastBackTime < 45) return;
     m_lastBackTime = now;
     qInfo() << "GlobalKeyFilter: triggerBack()";
     emit navigateBackRequested();
@@ -34,7 +35,7 @@ void GlobalKeyFilter::triggerBack()
 void GlobalKeyFilter::triggerForward()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (now - m_lastForwardTime < 150) return;
+    if (now - m_lastForwardTime < 45) return;
     m_lastForwardTime = now;
     qInfo() << "GlobalKeyFilter: triggerForward()";
     emit navigateForwardRequested();

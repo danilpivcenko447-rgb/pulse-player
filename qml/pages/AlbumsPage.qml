@@ -33,10 +33,12 @@ Item {
     property rect originCoverRect: Qt.rect(Math.max(40, width * 0.5 - 88), Math.max(80, height * 0.42 - 88), 176, 176)
     property rect targetCoverRect: getEstimatedTargetRect()
 
+    property bool animateTransition: true
     property real transitionProgress: showingDetail ? 1.0 : 0.0
     Behavior on transitionProgress {
+        enabled: root.animateTransition
         NumberAnimation {
-            duration: root.showingDetail ? Theme.duration(440) : Theme.duration(380)
+            duration: root.showingDetail ? Theme.duration(400) : Theme.duration(340)
             easing.type: Easing.InOutCubic
         }
     }
@@ -125,6 +127,7 @@ Item {
         if (root.selectedAlbumId === -1 && albumsGrid) {
             root.savedScrollY = albumsGrid.contentY;
         }
+        var shouldSnapImmediate = (!root.visible || root.opacity < 0.5) && !heroCaptureReady;
         selectedAlbumData = albumData || (albumModel.getById ? albumModel.getById(albumId) : null);
         if (!heroCaptureReady) {
             heroAlbumId = albumId;
@@ -135,7 +138,13 @@ Item {
             heroCoverUrl = selectedAlbumData.coverUri;
         }
         heroCaptureReady = false;
-        selectedAlbumId = albumId;
+        if (shouldSnapImmediate) {
+            animateTransition = false;
+            selectedAlbumId = albumId;
+            animateTransition = true;
+        } else {
+            selectedAlbumId = albumId;
+        }
         returnSection = (fromSection !== undefined) ? fromSection : -1;
         returnArtistId = (fromArtistId !== undefined) ? fromArtistId : -1;
         returnArtistData = (fromArtistData !== undefined) ? fromArtistData : null;
@@ -152,9 +161,11 @@ Item {
         if (liveRect) {
             originCoverRect = liveRect;
         }
-        selectedAlbumId = -1;
-        // Если сама страница раздела сейчас скрыта, сбрасываем данные без анимации
+        // Если сама страница раздела сейчас скрыта, сбрасываем мгновенно без застрявшей анимации
         if (!root.visible || root.opacity <= 0.05) {
+            animateTransition = false;
+            selectedAlbumId = -1;
+            animateTransition = true;
             heroAlbumId = -1;
             heroCoverUrl = "";
             heroCaptureReady = false;
@@ -162,6 +173,8 @@ Item {
             returnSection = -1;
             returnArtistId = -1;
             returnArtistData = null;
+        } else {
+            selectedAlbumId = -1;
         }
         Qt.callLater(() => {
             if (albumsGrid && root.savedScrollY > 0) {
@@ -427,7 +440,8 @@ Item {
         anchors.bottomMargin: 16
         spacing: 12
         visible: opacity > 0.005
-        opacity: Math.max(0.0, Math.min(1.0, 1.0 - root.transitionProgress * 2.6))
+        // Сетка полностью затухает к 0.25 до появления детали (0.30..1.0), исключая наложение двух слоёв
+        opacity: Math.max(0.0, Math.min(1.0, 1.0 - root.transitionProgress / 0.25))
         enabled: !root.showingDetail && root.transitionProgress < 0.05
         z: root.showingDetail ? 1 : 2
 
@@ -540,8 +554,8 @@ Item {
         anchors.topMargin: 24
         anchors.bottomMargin: 16
         spacing: 16
-        visible: root.showingDetail || root.transitionProgress > 0.005
-        opacity: Math.max(0.0, Math.min(1.0, (root.transitionProgress - 0.22) / 0.78))
+        visible: (root.showingDetail || root.transitionProgress > 0.30) && opacity > 0.005
+        opacity: Math.max(0.0, Math.min(1.0, (root.transitionProgress - 0.30) / 0.70))
         enabled: root.showingDetail
         z: root.showingDetail ? 2 : 1
         transform: Translate {

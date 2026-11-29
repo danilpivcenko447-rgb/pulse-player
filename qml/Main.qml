@@ -221,7 +221,7 @@ ApplicationWindow {
             } else if (root.queueDrawerOpen) {
                 root.queueDrawerOpen = false;
             } else if (root.nowPlayingOpen) {
-                root.nowPlayingOpen = false;
+                root.closeNowPlaying();
             } else if (root.focusTrackKaraokeMode) {
                 root.toggleFocusTrackKaraoke();
             }
@@ -307,8 +307,8 @@ ApplicationWindow {
         });
     }
 
-    // Проверка наличия открытых оверлеев/диалогов/меню
-    function hasOpenOverlay() {
+    // Модальные диалоги, меню и оверлеи, блокирующие навигацию «Вперёд» (кроме обычного экрана «Сейчас играет»)
+    function hasBlockingOverlay() {
         if (typeof spotlightDialog !== "undefined" && spotlightDialog && spotlightDialog.isOpen) return true;
         if (typeof trackContextMenu !== "undefined" && trackContextMenu && trackContextMenu.opened) return true;
         if (typeof deleteTrackDialog !== "undefined" && deleteTrackDialog && deleteTrackDialog.opened) return true;
@@ -326,12 +326,16 @@ ApplicationWindow {
         if (root.currentSection === 11 && typeof spotifyPage !== "undefined" && spotifyPage && spotifyPage.hasOpenPopup()) return true;
         if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay && pulseWrappedOverlay.isOpen) return true;
         if (root.queueDrawerOpen) return true;
-        if (root.nowPlayingOpen) return true;
         if (root.focusTrackKaraokeMode) return true;
         return false;
     }
 
-    // Закрытие самого верхнего оверлея/диалога/меню без затрагивания истории страниц
+    // Проверка наличия открытых оверлеев/диалогов/меню (включая «Сейчас играет» для доступности кнопки «Назад»)
+    function hasOpenOverlay() {
+        return root.hasBlockingOverlay() || root.nowPlayingOpen;
+    }
+
+    // Закрытие самого верхнего блокирующего оверлея/диалога/меню без затрагивания истории страниц
     function closeTopOverlay() {
         if (typeof spotlightDialog !== "undefined" && spotlightDialog && spotlightDialog.isOpen) {
             spotlightDialog.close();
@@ -382,10 +386,6 @@ ApplicationWindow {
             root.queueDrawerOpen = false;
             return true;
         }
-        if (root.nowPlayingOpen) {
-            root.closeNowPlaying();
-            return true;
-        }
         if (root.focusTrackKaraokeMode) {
             root.toggleFocusTrackKaraoke();
             return true;
@@ -397,25 +397,27 @@ ApplicationWindow {
 
     function handleBack() {
         var now = Date.now();
-        if (now - root.lastNavActionTime < 150) return;
+        if (now - root.lastNavActionTime < 45) return;
         root.lastNavActionTime = now;
 
-        // 1. Оверлеи закрываются ПЕРВЫМ делом без изменения истории страниц
+        // 1. Сначала закрываем диалоги/меню/очередь без изменения истории страниц
         if (root.closeTopOverlay()) {
             return;
         }
 
-        // 2. Если оверлеев нет — навигация назад по страницам
-        navigationHistory.back(root.getCurrentScrollY());
+        // 2. Идём назад по истории (включая выход из «Сейчас играет» обратно к странице/артисту/альбому)
+        if (!navigationHistory.back(root.getCurrentScrollY()) && root.nowPlayingOpen) {
+            root.nowPlayingOpen = false;
+        }
     }
 
     function handleForward() {
         var now = Date.now();
-        if (now - root.lastNavActionTime < 150) return;
+        if (now - root.lastNavActionTime < 45) return;
         root.lastNavActionTime = now;
 
-        // При открытом оверлее «Вперёд» ничего не делает
-        if (root.hasOpenOverlay()) {
+        // Диалоги/меню блокируют «Вперёд», но с обычного экрана «Сейчас играет» можно шагнуть вперёд по истории
+        if (root.hasBlockingOverlay()) {
             return;
         }
 
@@ -423,7 +425,7 @@ ApplicationWindow {
     }
 
     readonly property bool canGoBack: root.hasOpenOverlay() || navigationHistory.canGoBack
-    readonly property bool canGoForward: !root.hasOpenOverlay() && navigationHistory.canGoForward
+    readonly property bool canGoForward: !root.hasBlockingOverlay() && navigationHistory.canGoForward
 
     function applyNavState(st) {
         if (!st) return;
@@ -3914,7 +3916,7 @@ ApplicationWindow {
                         enabled: root.currentSection === 1
                         Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                         onOpacityChanged: {
-                            if (opacity <= 0.01 && root.currentSection !== 1 && selectedAlbumId !== -1) {
+                            if (opacity <= 0.01 && root.currentSection !== 1 && (selectedAlbumId !== -1 || transitionProgress > 0.001)) {
                                 resetSelectionDirect();
                             }
                         }
@@ -3962,7 +3964,7 @@ ApplicationWindow {
                         enabled: root.currentSection === 2
                         Behavior on opacity { NumberAnimation { duration: Theme.duration(110); easing.type: Easing.OutCubic } }
                         onOpacityChanged: {
-                            if (opacity <= 0.01 && root.currentSection !== 2 && selectedArtistId !== -1) {
+                            if (opacity <= 0.01 && root.currentSection !== 2 && (selectedArtistId !== -1 || transitionProgress > 0.001)) {
                                 resetSelectionDirect();
                             }
                         }

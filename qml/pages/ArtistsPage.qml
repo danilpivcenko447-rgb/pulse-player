@@ -35,10 +35,12 @@ Item {
     property rect originCoverRect: Qt.rect(Math.max(40, width * 0.5 - 88), Math.max(80, height * 0.42 - 88), 176, 176)
     property rect targetCoverRect: getEstimatedTargetRect()
 
+    property bool animateTransition: true
     property real transitionProgress: showingDetail ? 1.0 : 0.0
     Behavior on transitionProgress {
+        enabled: root.animateTransition
         NumberAnimation {
-            duration: root.showingDetail ? Theme.duration(440) : Theme.duration(380)
+            duration: root.showingDetail ? Theme.duration(400) : Theme.duration(340)
             easing.type: Easing.InOutCubic
         }
     }
@@ -176,6 +178,7 @@ Item {
         if (root.selectedArtistId === -1 && artistsGrid) {
             root.savedScrollY = artistsGrid.contentY;
         }
+        var shouldSnapImmediate = (!root.visible || root.opacity < 0.5) && !heroCaptureReady;
         var isOnline = (artistData && artistData.isOnlineOnly) || (artistId < -1);
         var targetTab = tabOverride ? tabOverride : (isOnline ? "discography" : "albums");
         selectedArtistData = artistData || (artistId > 0 && artistModel.getArtistById ? artistModel.getArtistById(artistId) : null);
@@ -202,6 +205,10 @@ Item {
                 var aName2 = (selectedArtistData && selectedArtistData.name) ? selectedArtistData.name : "";
                 artistBioManager.fetchArtistBio(artistId, aName2);
             }
+        } else if (shouldSnapImmediate) {
+            animateTransition = false;
+            selectedArtistId = artistId;
+            animateTransition = true;
         } else {
             selectedArtistId = artistId;
         }
@@ -239,15 +246,19 @@ Item {
         if (liveRect) {
             originCoverRect = liveRect;
         }
-        selectedArtistId = -1;
-        // Если страница раздела скрыта, сбрасываем сразу без анимации
+        // Если страница раздела скрыта, сбрасываем сразу без остаточной анимации
         if (!root.visible || root.opacity <= 0.05) {
+            animateTransition = false;
+            selectedArtistId = -1;
+            animateTransition = true;
             heroArtistId = -1;
             heroPhotoUrl = "";
             heroCaptureReady = false;
             selectedArtistData = null;
             artistDetailTab = "albums";
             if (artistBioManager) artistBioManager.clear();
+        } else {
+            selectedArtistId = -1;
         }
         Qt.callLater(() => {
             if (artistsGrid && root.savedScrollY > 0) {
@@ -483,7 +494,8 @@ Item {
         anchors.bottomMargin: 16
         spacing: 12
         visible: opacity > 0.005
-        opacity: Math.max(0.0, Math.min(1.0, 1.0 - root.transitionProgress * 2.6))
+        // Сетка полностью исчезает к 0.25 до появления детали (0.30..1.0), исключая наложение двух слоёв
+        opacity: Math.max(0.0, Math.min(1.0, 1.0 - root.transitionProgress / 0.25))
         enabled: !root.showingDetail && root.transitionProgress < 0.05
         z: root.showingDetail ? 1 : 2
 
@@ -572,8 +584,8 @@ Item {
         anchors.topMargin: 24
         anchors.bottomMargin: 16
         spacing: 16
-        visible: root.showingDetail || root.transitionProgress > 0.005
-        opacity: Math.max(0.0, Math.min(1.0, (root.transitionProgress - 0.22) / 0.78))
+        visible: (root.showingDetail || root.transitionProgress > 0.30) && opacity > 0.005
+        opacity: Math.max(0.0, Math.min(1.0, (root.transitionProgress - 0.30) / 0.70))
         enabled: root.showingDetail
         z: root.showingDetail ? 2 : 1
         transform: Translate {
