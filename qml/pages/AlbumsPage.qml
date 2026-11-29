@@ -26,6 +26,76 @@ Item {
     property var returnArtistData: null
     readonly property bool showingDetail: root.selectedAlbumId !== -1
 
+    // Состояние hero-анимации обложки (фокус и перелёт как при открытии/закрытии «Сейчас играет»)
+    property int heroAlbumId: -1
+    property string heroCoverUrl: ""
+    property bool heroCaptureReady: false
+    property rect originCoverRect: Qt.rect(Math.max(40, width * 0.5 - 88), Math.max(80, height * 0.42 - 88), 176, 176)
+    property rect targetCoverRect: getEstimatedTargetRect()
+
+    property real transitionProgress: showingDetail ? 1.0 : 0.0
+    Behavior on transitionProgress {
+        NumberAnimation {
+            duration: root.showingDetail ? Theme.duration(400) : Theme.duration(340)
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    function getEstimatedTargetRect() {
+        var backH = (typeof albumBackBtn !== "undefined" && albumBackBtn && albumBackBtn.height > 0) ? albumBackBtn.height : Theme.buttonHeight;
+        return Qt.rect(Theme.pagePadding + 16, 24 + backH + 16 + 16, 108, 108);
+    }
+
+    function updateTargetCoverRect() {
+        if (typeof albumHeaderCoverBox !== "undefined" && albumHeaderCoverBox && albumHeaderCoverBox.width > 10 && albumHeaderCoverBox.height > 10) {
+            var p = albumHeaderCoverBox.mapToItem(root, 0, 0);
+            var curOffsetY = (typeof albumDetailTranslate !== "undefined" && albumDetailTranslate) ? albumDetailTranslate.y : 0;
+            if (p.x >= 0 && p.y - curOffsetY >= 0) {
+                targetCoverRect = Qt.rect(p.x, p.y - curOffsetY, albumHeaderCoverBox.width, albumHeaderCoverBox.height);
+                return;
+            }
+        }
+        targetCoverRect = getEstimatedTargetRect();
+    }
+
+    function findVisibleCardCoverRect(albumId) {
+        if (!albumsGrid || !albumsGrid.contentItem || albumId === -1) return null;
+        var kids = albumsGrid.contentItem.children;
+        for (var i = 0; i < kids.length; ++i) {
+            var wrapper = kids[i];
+            if (wrapper && wrapper.visible && wrapper.itemAlbumId === albumId && wrapper.cardRef) {
+                return wrapper.cardRef.getCoverGlobalRect(root);
+            }
+        }
+        return null;
+    }
+
+    function prepareHeroFromCard(albumId, coverUri, cardItem) {
+        heroAlbumId = albumId;
+        heroCoverUrl = coverUri || "";
+        if (cardItem && typeof cardItem.getCoverGlobalRect === "function") {
+            originCoverRect = cardItem.getCoverGlobalRect(root);
+            heroCaptureReady = true;
+        }
+    }
+
+    onTransitionProgressChanged: {
+        if (showingDetail && transitionProgress > 0.01 && transitionProgress < 0.35) {
+            updateTargetCoverRect();
+        }
+        if (transitionProgress <= 0.001 && !showingDetail) {
+            heroAlbumId = -1;
+            heroCoverUrl = "";
+            heroCaptureReady = false;
+            selectedAlbumData = null;
+            returnSection = -1;
+            returnArtistId = -1;
+            returnArtistData = null;
+        }
+    }
+    onWidthChanged: if (showingDetail) Qt.callLater(updateTargetCoverRect)
+    onHeightChanged: if (showingDetail) Qt.callLater(updateTargetCoverRect)
+
     function hasOpenPopup() {
         return albumContextMenu.opened || deleteAlbumConfirmDialog.opened;
     }
@@ -55,19 +125,39 @@ Item {
         if (root.selectedAlbumId === -1 && albumsGrid) {
             root.savedScrollY = albumsGrid.contentY;
         }
-        selectedAlbumId = albumId;
         selectedAlbumData = albumData || (albumModel.getById ? albumModel.getById(albumId) : null);
+        if (!heroCaptureReady) {
+            heroAlbumId = albumId;
+            heroCoverUrl = (selectedAlbumData && selectedAlbumData.coverUri) ? selectedAlbumData.coverUri : "";
+            var foundRect = findVisibleCardCoverRect(albumId);
+            originCoverRect = foundRect ? foundRect : Qt.rect(Math.max(40, width * 0.5 - 88), Math.max(80, height * 0.42 - 88), 176, 176);
+        } else if (!heroCoverUrl && selectedAlbumData && selectedAlbumData.coverUri) {
+            heroCoverUrl = selectedAlbumData.coverUri;
+        }
+        heroCaptureReady = false;
+        selectedAlbumId = albumId;
         returnSection = (fromSection !== undefined) ? fromSection : -1;
         returnArtistId = (fromArtistId !== undefined) ? fromArtistId : -1;
         returnArtistData = (fromArtistData !== undefined) ? fromArtistData : null;
         albumTrackModel.showAlbumTracks(albumId);
         if (albumTracksListView) albumTracksListView.contentY = 0;
+        updateTargetCoverRect();
+        Qt.callLater(updateTargetCoverRect);
     }
 
     function resetSelectionDirect() {
+        var closingId = selectedAlbumId;
+        updateTargetCoverRect();
+        var liveRect = findVisibleCardCoverRect(closingId);
+        if (liveRect) {
+            originCoverRect = liveRect;
+        }
         selectedAlbumId = -1;
-        // Если детальный экран уже скрыт, сбрасываем данные сразу; иначе дадим им плавно затухнуть
-        if (!albumDetailView || !albumDetailView.visible) {
+        // Если сама страница раздела сейчас скрыта, сбрасываем данные без анимации
+        if (!root.visible || root.opacity <= 0.05) {
+            heroAlbumId = -1;
+            heroCoverUrl = "";
+            heroCaptureReady = false;
             selectedAlbumData = null;
             returnSection = -1;
             returnArtistId = -1;
@@ -336,11 +426,12 @@ Item {
         anchors.topMargin: 24
         anchors.bottomMargin: 16
         spacing: 12
-        visible: opacity > 0.01
-        opacity: root.showingDetail ? 0.0 : 1.0
-        enabled: !root.showingDetail
+        visible: opacity > 0.005
+        opacity: Math.max(0.0, Math.min(1.0, 1.0 - root.transitionProgress * 2.6))
+        enabled: !root.showingDetail && root.transitionProgress < 0.05
         z: root.showingDetail ? 1 : 2
-        Behavior on opacity { NumberAnimation { duration: Theme.duration(200); easing.type: Easing.OutCubic } }
+        transformOrigin: Item.Center
+        scale: 1.0 - 0.03 * Math.min(1.0, root.transitionProgress * 2.2)
 
         SectionHeader {
             Layout.fillWidth: true
@@ -389,8 +480,11 @@ Item {
             delegate: Item {
                 width: albumsGrid.cellWidth
                 height: albumsGrid.cellHeight
+                property int itemAlbumId: model.id
+                property alias cardRef: albumCardItem
 
                 AlbumCard {
+                    id: albumCardItem
                     anchors.fill: parent
                     anchors.margins: 6
                     title: model.title
@@ -398,9 +492,11 @@ Item {
                     coverUrl: model.coverUri || ""
                     year: model.year || 0
                     trackCount: model.trackCount || 0
+                    coverHidden: (root.transitionProgress > 0.001 && root.transitionProgress < 0.999) && root.heroAlbumId === model.id
 
                     onClicked: {
                         root.savedScrollY = albumsGrid.contentY;
+                        root.prepareHeroFromCard(model.id, model.coverUri || "", albumCardItem);
                         root.openAlbumRequested(model.id, albumModel.get(index));
                     }
 
@@ -446,24 +542,18 @@ Item {
         anchors.topMargin: 24
         anchors.bottomMargin: 16
         spacing: 16
-        visible: opacity > 0.01
-        opacity: root.showingDetail ? 1.0 : 0.0
+        visible: root.showingDetail || root.transitionProgress > 0.005
+        opacity: Math.max(0.0, Math.min(1.0, (root.transitionProgress - 0.22) / 0.78))
         enabled: root.showingDetail
         z: root.showingDetail ? 2 : 1
-        Behavior on opacity { NumberAnimation { duration: Theme.duration(200); easing.type: Easing.OutCubic } }
-        // Очищаем кешированные данные после затухания детали,
-        // чтобы обложка, название и кнопка «Назад» не пропадали за кадр до окончания анимации
-        onOpacityChanged: {
-            if (opacity <= 0.01 && !root.showingDetail) {
-                root.selectedAlbumData = null;
-                root.returnSection = -1;
-                root.returnArtistId = -1;
-                root.returnArtistData = null;
-            }
+        transform: Translate {
+            id: albumDetailTranslate
+            y: (1.0 - root.transitionProgress) * 18
         }
 
         // Кнопка назад
         ExpressiveButton {
+            id: albumBackBtn
             variant: "text"
             iconName: "arrow_back"
             text: (root.returnSection === 2 && root.returnArtistData && root.returnArtistData.name)
@@ -486,11 +576,17 @@ Item {
                 spacing: 18
 
                 Rectangle {
+                    id: albumHeaderCoverBox
                     Layout.preferredWidth: 108
                     Layout.preferredHeight: 108
                     radius: Theme.radiusLarge
                     color: Theme.liquidGlass ? Theme.glassCardFill : Theme.pillFill
                     border.width: 0
+                    opacity: root.transitionProgress >= 0.99 ? 1.0 : 0.0
+                    onXChanged: root.updateTargetCoverRect()
+                    onYChanged: root.updateTargetCoverRect()
+                    onWidthChanged: root.updateTargetCoverRect()
+                    onHeightChanged: root.updateTargetCoverRect()
 
                     RoundedImage {
                         id: albumHeaderImg
@@ -720,5 +816,13 @@ Item {
                 }
             }
         }
+    }
+
+    HeroCoverOverlay {
+        progress: root.transitionProgress
+        originRect: root.originCoverRect
+        targetRect: root.targetCoverRect
+        coverSource: root.heroCoverUrl || (root.selectedAlbumData ? (root.selectedAlbumData.coverUri || "") : "")
+        fallbackIcon: "album"
     }
 }

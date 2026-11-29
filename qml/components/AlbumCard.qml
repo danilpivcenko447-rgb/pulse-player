@@ -10,9 +10,17 @@ Card {
     property string coverUrl: ""
     property int trackCount: 0
     property int year: 0
+    property bool coverHidden: false
     signal playClicked()
     signal menuClicked(var sourceItem)
     signal contextMenuRequested(real mouseX, real mouseY)
+
+    // Геометрия обложки для hero-морфинга при открытии/закрытии альбома
+    function getCoverGlobalRect(targetItem) {
+        if (!targetItem || !coverBox) return Qt.rect(0, 0, 140, 140);
+        var p = coverBox.mapToItem(targetItem, 0, 0);
+        return Qt.rect(p.x, p.y, coverBox.width, coverBox.height);
+    }
 
     interactive: true
     level: "container"
@@ -38,11 +46,13 @@ Card {
         clip: true
 
         Rectangle {
+            id: coverBox
             Layout.fillWidth: true
             Layout.preferredHeight: width
             radius: Theme.radiusLarge
             color: Theme.surfaceContainerHighest
             clip: true
+            opacity: root.coverHidden ? 0.0 : 1.0
 
             RoundedImage {
                 radius: Theme.radiusLarge

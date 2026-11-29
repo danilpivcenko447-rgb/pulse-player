@@ -197,6 +197,7 @@ qt_add_qml_module(MusicPlayer
         qml/components/SpotifyTrackRow.qml
         qml/components/AlbumCard.qml
         qml/components/ArtistCard.qml
+        qml/components/HeroCoverOverlay.qml
         qml/components/RoundedImage.qml
         qml/components/WavySlider.qml
         qml/components/FormatChip.qml

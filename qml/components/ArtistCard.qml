@@ -9,7 +9,15 @@ Card {
     property string photoUrl: ""
     property int trackCount: 0
     property int albumCount: 0
+    property bool coverHidden: false
     signal playClicked()
+
+    // Геометрия фото исполнителя для hero-морфинга при открытии/закрытии
+    function getCoverGlobalRect(targetItem) {
+        if (!targetItem || !coverBox) return Qt.rect(0, 0, 140, 140);
+        var p = coverBox.mapToItem(targetItem, 0, 0);
+        return Qt.rect(p.x, p.y, coverBox.width, coverBox.height);
+    }
 
     interactive: true
     level: "container"
@@ -24,12 +32,14 @@ Card {
 
         // Фото исполнителя со скруглением как во вкладке Альбомы
         Rectangle {
+            id: coverBox
             Layout.fillWidth: true
             Layout.preferredHeight: width
             radius: Theme.radiusLarge
             color: Theme.liquidGlass ? Theme.glassCardFill : Theme.surfaceContainerHighest
             border.width: 0
             clip: true
+            opacity: root.coverHidden ? 0.0 : 1.0
 
             RoundedImage {
                 id: artistPhoto
