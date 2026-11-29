@@ -91,11 +91,20 @@ Item {
                 || Math.abs(resolvedSourceRect.height - nextRect.height) > 0.25) {
             resolvedSourceRect = nextRect;
             snapshot.scheduleUpdate();
+            if (root.useRefractionShader) {
+                blurredSnapshot.scheduleUpdate();
+            }
         }
     }
 
     function kickPolishSync() {
         syncSourceRect();
+        if (root.useCapture) {
+            snapshot.scheduleUpdate();
+            if (root.useRefractionShader) {
+                blurredSnapshot.scheduleUpdate();
+            }
+        }
         Qt.callLater(syncSourceRect);
         polishSyncTimer.remaining = 20;
         if (!polishSyncTimer.running) {
@@ -110,6 +119,12 @@ Item {
         property int remaining: 0
         onTriggered: {
             root.syncSourceRect();
+            if (root.useCapture && !root.live) {
+                snapshot.scheduleUpdate();
+                if (root.useRefractionShader) {
+                    blurredSnapshot.scheduleUpdate();
+                }
+            }
             if (--remaining <= 0) {
                 stop();
             }
@@ -234,6 +249,7 @@ Item {
         hideSource: root.useRefractionShader
         live: root.useCapture && root.live && root.useRefractionShader
         recursive: false
+        textureSize: Qt.size(Math.max(48, Math.round(root.width)), Math.max(24, Math.round(root.height)))
     }
 
     // 5А. Путь с GLSL-шейдером (линзовое преломление краёв, дисперсия, тонировка и блик под 45°)

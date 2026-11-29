@@ -3144,7 +3144,7 @@ ApplicationWindow {
             if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay && pulseWrappedOverlay.isOpen) {
                 return pulseWrappedOverlay;
             }
-            if (root.nowPlayingOpen && typeof nowPlayingOverlay !== "undefined" && nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.35) {
+            if (root.nowPlayingOpen && typeof nowPlayingOverlay !== "undefined" && nowPlayingOverlay && nowPlayingOverlay.transitionProgress >= 0.99) {
                 return nowPlayingOverlay;
             }
             return pageContent;
@@ -4166,18 +4166,21 @@ ApplicationWindow {
         value: player.hasTrack
     }
 
+    readonly property bool isNowPlayingAnimating: typeof nowPlayingOverlay !== "undefined" && nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.001 && nowPlayingOverlay.transitionProgress < 0.999
+
     // ================== ПЛАВАЮЩИЙ МИНИ-ПЛЕЕР LIQUID GLASS (ЕДИНЫЕ ТОКЕНЫ Theme) ==================
     GlassPanel {
         id: floatingMiniPlayer
         backdrop: pageContent
         elevationShadow: false
+        live: Theme.ambientMotion && !root.isNowPlayingAnimating
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: floatingBottomControls.top
         anchors.bottomMargin: 10
         width: Math.min(parent.width - 24, 860)
         height: 64
         cornerRadius: height / 2
-        visible: !root.isMiniPlayer && (!root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress < 0.99))
+        visible: !root.isMiniPlayer && (!nowPlayingOverlay || nowPlayingOverlay.transitionProgress < 0.34)
         opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.0) ? Math.max(0.0, 1.0 - nowPlayingOverlay.transitionProgress * 3.0) : 1.0
         z: 25
 
@@ -4442,7 +4445,7 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
-        visible: !root.isMiniPlayer && (!root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress < 0.99))
+        visible: !root.isMiniPlayer && (!nowPlayingOverlay || nowPlayingOverlay.transitionProgress < 0.34)
         opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.0) ? Math.max(0.0, 1.0 - nowPlayingOverlay.transitionProgress * 3.0) : 1.0
         z: 25
 
@@ -4450,6 +4453,7 @@ ApplicationWindow {
         GlassTabBar {
             id: floatingTabBar
             backdrop: pageContent
+            live: Theme.ambientMotion && !root.isNowPlayingAnimating
             anchors.left: parent.left
             anchors.right: floatingSearchButton.left
             anchors.rightMargin: 12
@@ -4498,6 +4502,7 @@ ApplicationWindow {
             id: floatingSearchButton
             backdrop: pageContent
             elevationShadow: false
+            live: Theme.ambientMotion && !root.isNowPlayingAnimating
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             width: 56

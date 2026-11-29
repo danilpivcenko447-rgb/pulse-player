@@ -10,10 +10,12 @@ GlassSurface {
     signal actionClicked()
 
     implicitHeight: 48
-    implicitWidth: Math.min(540, contentRow.implicitWidth + 36)
+    implicitWidth: Math.min(540, Math.max(220, contentRow.implicitWidth + 36))
     radius: height / 2
     surfaceColor: Theme.surfaceContainerHighest
     elevationShadow: true
+    // Переиспользуемый тост динамически меняет ширину под текст, поэтому упрощённый путь стекла без пересчёта второго FBO
+    refraction: false
 
     opacity: visible ? 1.0 : 0.0
     visible: false
@@ -69,7 +71,7 @@ GlassSurface {
         IconButton {
             iconName: "close"
             iconSize: 16
-            variant: "glass"
+            variant: "tonal"
             implicitWidth: 32
             implicitHeight: 32
             onClicked: root.visible = false

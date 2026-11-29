@@ -1038,11 +1038,23 @@ Item {
                 }
 
                 function scrollToActiveLine(animate) {
-                    if (!visible || !lyricsManager) return;
+                    if (!visible || !lyricsManager || count <= 0 || height <= 0) return;
                     const idx = lyricsManager.currentLineIndex;
-                    if (idx < 0 || count <= idx || height <= 0) return;
-
                     const anchorY = Math.round(height * 0.40);
+                    const minY = originY;
+                    const maxY = originY + Math.max(0, contentHeight - height);
+
+                    // При старте трека (до первой временной метки idx === -1) центрируем 1-ю строку
+                    if (idx < 0 || count <= idx) {
+                        const startTargetY = Math.max(minY, Math.min(maxY, -anchorY));
+                        if (Math.abs(contentY - startTargetY) < 2) return;
+                        programmaticScroll = true;
+                        lpScrollAnim.stop();
+                        contentY = startTargetY;
+                        programmaticScroll = false;
+                        return;
+                    }
+
                     if (!currentItem || Math.abs(currentItem.y - (contentY + anchorY)) > height * 1.4) {
                         programmaticScroll = true;
                         lpScrollAnim.stop();
@@ -1054,8 +1066,7 @@ Item {
                         }
                     }
                     if (!currentItem) return;
-                    const maxY = Math.max(0, contentHeight - height);
-                    const targetY = Math.max(0, Math.min(maxY, currentItem.y - anchorY));
+                    const targetY = Math.max(minY, Math.min(maxY, currentItem.y - anchorY));
                     if (Math.abs(contentY - targetY) < 2) return;
                     if (animate) {
                         lpScrollAnim.stop();
@@ -1072,24 +1083,28 @@ Item {
 
                 ScrollBar.vertical: ScrollBar { active: lyricsListView.moving || hovered }
 
+                // header/footer больше anchorY (40%), чтобы 1-я и последняя строки стояли ровно по центру
                 header: Item {
                     width: lyricsListView.width
-                    height: Math.max(40, Math.round(lyricsListView.height * 0.40))
+                    height: Math.max(40, Math.round(lyricsListView.height * 0.44))
                 }
 
                 footer: Item {
                     width: lyricsListView.width
-                    height: Math.max(40, Math.round(lyricsListView.height * 0.48))
+                    height: Math.max(40, Math.round(lyricsListView.height * 0.50))
                 }
 
                 onVisibleChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
                 onCountChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
+                onOriginYChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                 onWidthChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                 onHeightChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
 
                 Connections {
                     target: lyricsManager
                     function onLyricsChanged() {
+                        lpUserScrollCooldown.stop();
+                        lpScrollAnim.stop();
                         lyricsListView.userScrolling = false;
                         Qt.callLater(function() { lyricsListView.scrollToActiveLine(false); });
                     }

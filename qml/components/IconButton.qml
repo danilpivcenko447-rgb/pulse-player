@@ -13,6 +13,7 @@ Button {
     property color customColor: "transparent"
     property color iconColor: "transparent"
     property real cornerRadius: width / 2
+    property bool glassLive: Theme.ambientMotion
 
     Accessible.name: tooltipText || text || iconName
     Accessible.description: tooltipText
@@ -92,7 +93,7 @@ Button {
             visible: Theme.liquidGlass && control.variant === "glass" && control.enabled
             cornerRadius: control.cornerRadius
             elevationShadow: false
-            live: Theme.ambientMotion
+            live: control.glassLive
             tint: control.pressed
                 ? Theme.glassButtonPressed
                 : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)

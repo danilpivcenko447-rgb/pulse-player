@@ -51,7 +51,7 @@ Item {
     property real transitionProgress: isOpen ? 1.0 : 0.0
     Behavior on transitionProgress {
         NumberAnimation {
-            duration: root.isOpen ? Theme.duration(440) : Theme.duration(360)
+            duration: root.isOpen ? Theme.duration(360) : Theme.duration(280)
             easing.type: Easing.OutCubic
         }
     }
@@ -175,7 +175,7 @@ Item {
             opacity: root.transitionProgress
         }
 
-        // Мягкое рассеянное свечение палитры обложки в нижней зоне дока для эффекта преломления стекла GlassPanel
+        // Мягкое рассеянное свечение палитры обложки в нижней зоне дока (включается после окончания перехода, чтобы не фризить анимацию)
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
@@ -185,7 +185,7 @@ Item {
             radius: height / 2
             color: Theme.alpha(Theme.primary, 0.28)
             opacity: root.transitionProgress
-            visible: Theme.ambientMotion
+            visible: Theme.ambientMotion && root.transitionProgress >= 0.98
             layer.enabled: true
             layer.effect: MultiEffect {
                 blurEnabled: true
@@ -745,6 +745,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 iconName: "arrow_back"
                 variant: "glass"
+                glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                 tooltipText: qsTr("Свернуть (Esc / Ctrl+L)")
                 Accessible.name: qsTr("Свернуть экран Сейчас играет")
                 onClicked: root.closeRequested()
@@ -773,6 +774,7 @@ Item {
                     id: headerSaveLyricsBtn
                     iconName: "save"
                     variant: "glass"
+                    glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.hasLyrics)
                     tooltipText: qsTr("Сохранить текст в теги аудиофайла")
                     onClicked: {
@@ -790,6 +792,7 @@ Item {
                     id: headerWhisperBtn
                     iconName: "auto_awesome"
                     variant: (root.whisperGenerator && root.whisperGenerator.isGenerating) ? "filled" : "glass"
+                    glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     visible: !!root.whisperGenerator
                     tooltipText: (root.whisperGenerator && root.whisperGenerator.isGenerating)
                         ? qsTr("Генерация текста... (%1%)").arg(Math.round(root.whisperGenerator.progress * 100))
@@ -807,6 +810,7 @@ Item {
                     id: headerSyncTuneBtn
                     iconName: "tune"
                     variant: headerOffsetPopup.opened ? "filled" : ((root.lyricsManager && root.lyricsManager.offsetMs !== 0) ? "filled" : "glass")
+                    glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.isSynced)
                     tooltipText: qsTr("Сдвиг синхронизации караоке")
                     onClicked: {
@@ -889,6 +893,7 @@ Item {
                     id: headerMoreBtn
                     iconName: "more_horiz"
                     variant: "glass"
+                    glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     tooltipText: qsTr("Действия с треком")
                     onClicked: {
                         root.openActionsMenu(headerMoreBtn);
@@ -1302,7 +1307,7 @@ Item {
                     anchors.rightMargin: anchors.leftMargin
                     visible: root.showLyrics && !!(root.lyricsManager && !root.lyricsManager.isLoading && root.lyricsManager.hasLyrics && root.lyricsManager.isSynced && !root.lyricsManager.isInstrumental)
                     clip: true
-                    layer.enabled: visible && width > 0 && height > 0
+                    layer.enabled: visible && width > 0 && height > 0 && root.transitionProgress >= 0.98
                     layer.effect: MultiEffect {
                         maskEnabled: true
                         maskSource: npLyricsFadeMask
@@ -1366,11 +1371,23 @@ Item {
                     }
 
                     function scrollToActiveLine(animate) {
-                        if (!visible || !root.lyricsManager) return;
+                        if (!visible || !root.lyricsManager || count <= 0 || height <= 0) return;
                         const idx = root.lyricsManager.currentLineIndex;
-                        if (idx < 0 || count <= idx || height <= 0) return;
-
                         const anchorY = Math.round(height * 0.38);
+                        const minY = originY;
+                        const maxY = originY + Math.max(0, contentHeight - height);
+
+                        // При старте трека (до первой отметки времени idx === -1) ставим 1-ю строку в центр
+                        if (idx < 0 || count <= idx) {
+                            const startTargetY = Math.max(minY, Math.min(maxY, -anchorY));
+                            if (Math.abs(contentY - startTargetY) < 2) return;
+                            programmaticScroll = true;
+                            npLyricsScrollAnim.stop();
+                            contentY = startTargetY;
+                            programmaticScroll = false;
+                            return;
+                        }
+
                         if (!currentItem || Math.abs(currentItem.y - (contentY + anchorY)) > height * 1.4) {
                             programmaticScroll = true;
                             npLyricsScrollAnim.stop();
@@ -1382,8 +1399,7 @@ Item {
                             }
                         }
                         if (!currentItem) return;
-                        const maxY = Math.max(0, contentHeight - height);
-                        const targetY = Math.max(0, Math.min(maxY, currentItem.y - anchorY));
+                        const targetY = Math.max(minY, Math.min(maxY, currentItem.y - anchorY));
                         if (Math.abs(contentY - targetY) < 2) return;
                         if (animate) {
                             npLyricsScrollAnim.stop();
@@ -1400,23 +1416,27 @@ Item {
 
                     ScrollBar.vertical: ScrollBar { active: npLyricsListView.moving || hovered }
 
+                    // header и footer чуть больше anchorY (38%), чтобы даже самая первая и последняя строки стояли ровно по центру
                     header: Item {
                         width: npLyricsListView.width
-                        height: Math.max(40, Math.round(npLyricsListView.height * 0.36))
+                        height: Math.max(40, Math.round(npLyricsListView.height * 0.42))
                     }
                     footer: Item {
                         width: npLyricsListView.width
-                        height: Math.max(40, Math.round(npLyricsListView.height * 0.44))
+                        height: Math.max(40, Math.round(npLyricsListView.height * 0.50))
                     }
 
                     onVisibleChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
                     onCountChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
+                    onOriginYChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                     onWidthChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                     onHeightChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
 
                     Connections {
                         target: root.lyricsManager
                         function onLyricsChanged() {
+                            npUserScrollCooldown.stop();
+                            npLyricsScrollAnim.stop();
                             npLyricsListView.userScrolling = false;
                             Qt.callLater(function() { npLyricsListView.scrollToActiveLine(false); });
                         }
@@ -2075,6 +2095,7 @@ Item {
                 implicitWidth: Layout.preferredWidth
                 width: Layout.preferredWidth
                 backdrop: npBackdrop
+                live: Theme.ambientMotion && root.transitionProgress >= 0.99
                 maxCapsuleWidth: 72
                 labelPixelSize: 11
 
