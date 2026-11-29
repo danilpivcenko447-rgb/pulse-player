@@ -207,7 +207,12 @@ Item {
     Item {
         id: wrappedGlowBackdrop
         anchors.fill: parent
-        opacity: 0.95
+
+        // Непрозрачная подложка внутри backdrop гарантирует alpha=1.0 по всем углам для захвата GlassPanel
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(0.05, 0.05, 0.08, 1.0)
+        }
 
         property real glowPhase: 0.0
         SequentialAnimation on glowPhase {
@@ -262,14 +267,13 @@ Item {
         cornerRadius: 24
         tint: Theme.alpha(Theme.glassDarkBase, 0.54)
         elevationShadow: true
-        clip: true
 
         // ================== ИНТЕРАКТИВНОЕ НАЖАТИЕ ДЛЯ ПЕРЕЛИСТЫВАНИЯ ==================
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
             onPressed: root.isPaused = true
-            onReleased: {
+            onReleased: (mouse) => {
                 root.isPaused = false;
                 if (mouse.x < storyCard.width * 0.35) {
                     root.prevSlide();

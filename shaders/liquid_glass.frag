@@ -86,9 +86,9 @@ void main()
         bgSample = texture(source, refractedUv);
     }
 
-    // Восстанавливаем непремультиплицированный RGB для корректного тонирования
-    float bgAlpha = max(bgSample.a, 1e-4);
-    vec3 bgRgb = bgSample.rgb / bgAlpha;
+    // Безопасное восстановление непремультиплицированного RGB без усиления шума на полупрозрачных участках
+    vec3 bgRgb = bgSample.a > 0.02 ? clamp(bgSample.rgb / bgSample.a, 0.0, 1.0) : vec3(0.0);
+    bgRgb = mix(vec3(0.0), bgRgb, smoothstep(0.0, 0.12, bgSample.a));
 
     // Слой стеклянной тонировки (tint)
     vec3 glassRgb = mix(bgRgb, tintColor.rgb, tintColor.a);
