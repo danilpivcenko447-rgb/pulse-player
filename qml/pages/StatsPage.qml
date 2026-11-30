@@ -53,41 +53,22 @@ Item {
                 Layout.fillWidth: true
             }
 
-            // Переключатель периодов: 7 дней, 30 дней, Всё время
-            RowLayout {
-                spacing: 4
-
-                Chip {
-                    text: qsTr("7 дней")
-                    iconName: "calendar_today"
-                    checked: statsManager.period === 7
-                    onClicked: {
-                        if (statsManager.period !== 7) {
-                            statsManager.setPeriod(7);
-                            root.periodChangedByUser(7);
-                        }
-                    }
-                }
-                Chip {
-                    text: qsTr("30 дней")
-                    iconName: "calendar_today"
-                    checked: statsManager.period === 30
-                    onClicked: {
-                        if (statsManager.period !== 30) {
-                            statsManager.setPeriod(30);
-                            root.periodChangedByUser(30);
-                        }
-                    }
-                }
-                Chip {
-                    text: qsTr("Всё время")
-                    iconName: "history"
-                    checked: statsManager.period === 0
-                    onClicked: {
-                        if (statsManager.period !== 0) {
-                            statsManager.setPeriod(0);
-                            root.periodChangedByUser(0);
-                        }
+            // Переключатель периодов в стиле жидкого стекла (как в треках)
+            GlassFilterBar {
+                id: periodFilterBar
+                Layout.preferredWidth: implicitWidth
+                Layout.maximumWidth: Math.min(implicitWidth, Math.max(200, root.width * 0.48))
+                currentKey: String(statsManager.period)
+                model: [
+                    { key: "7", text: qsTr("7 дней"), icon: "calendar_today" },
+                    { key: "30", text: qsTr("30 дней"), icon: "calendar_today" },
+                    { key: "0", text: qsTr("Всё время"), icon: "history" }
+                ]
+                onItemSelected: (index, key) => {
+                    var p = parseInt(key, 10);
+                    if (!isNaN(p) && statsManager.period !== p) {
+                        statsManager.setPeriod(p);
+                        root.periodChangedByUser(p);
                     }
                 }
             }
@@ -806,29 +787,18 @@ Item {
                                 Layout.fillWidth: true
                             }
 
-                            RowLayout {
-                                spacing: 4
-
-                                Chip {
-                                    text: qsTr("Треки")
-                                    iconName: "music_note"
-                                    checked: topSectionCard.currentTopTab === 0
-                                    onClicked: {
-                                        if (root.currentTopTab !== 0) {
-                                            root.currentTopTab = 0;
-                                            root.topTabChangedByUser(0);
-                                        }
-                                    }
-                                }
-                                Chip {
-                                    text: qsTr("Артисты")
-                                    iconName: "person"
-                                    checked: topSectionCard.currentTopTab === 1
-                                    onClicked: {
-                                        if (root.currentTopTab !== 1) {
-                                            root.currentTopTab = 1;
-                                            root.topTabChangedByUser(1);
-                                        }
+                            GlassFilterBar {
+                                id: topTabBar
+                                Layout.preferredWidth: implicitWidth
+                                currentIndex: topSectionCard.currentTopTab
+                                model: [
+                                    { key: "0", text: qsTr("Треки"), icon: "music_note" },
+                                    { key: "1", text: qsTr("Артисты"), icon: "person" }
+                                ]
+                                onItemSelected: (index) => {
+                                    if (root.currentTopTab !== index) {
+                                        root.currentTopTab = index;
+                                        root.topTabChangedByUser(index);
                                     }
                                 }
                             }

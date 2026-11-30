@@ -203,56 +203,81 @@ Item {
         }
     }
 
-    // Живой градиентный фон историй (Pulse Liquid Glow)
+    // Плавный многослойный перетекающий градиент историй (без кругов и резких границ)
     Item {
         id: wrappedGlowBackdrop
         anchors.fill: parent
+        clip: true
 
-        // Непрозрачная подложка внутри backdrop гарантирует alpha=1.0 по всем углам для захвата GlassPanel
+        // Непрозрачная глубокая подложка гарантирует alpha=1.0 по всему фону для корректного захвата GlassPanel
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0.05, 0.05, 0.08, 1.0)
+            color: "#0A0C12"
         }
 
         property real glowPhase: 0.0
         SequentialAnimation on glowPhase {
             loops: Animation.Infinite
-            running: root.isOpen
-            NumberAnimation { from: 0.0; to: 6.28318; duration: 24000; easing.type: Easing.Linear }
+            running: root.isOpen && Theme.animationsEnabled
+            NumberAnimation { from: 0.0; to: 6.28318; duration: 22000; easing.type: Easing.Linear }
+        }
+
+        // Базовый вертикальный градиент палитры текущего слайда
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.alpha(root.slideColorA, 0.44) }
+                GradientStop { position: 0.48; color: Theme.alpha(Theme.tertiary, 0.18) }
+                GradientStop { position: 1.0; color: Theme.alpha(root.slideColorB, 0.40) }
+            }
+        }
+
+        // Плавная диагональная волна цвета (перекрывает весь экран без краёв)
+        Rectangle {
+            width: Math.max(parent.width, parent.height) * 1.9
+            height: width
+            anchors.centerIn: parent
+            rotation: -32 + 16 * Math.sin(wrappedGlowBackdrop.glowPhase)
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.32; color: Theme.alpha(root.slideColorA, 0.32) }
+                GradientStop { position: 0.56; color: Theme.alpha(root.slideColorB, 0.28) }
+                GradientStop { position: 0.85; color: "transparent" }
+            }
+        }
+
+        // Встречный мягкий градиентный перелив для глубины
+        Rectangle {
+            width: Math.max(parent.width, parent.height) * 1.9
+            height: width
+            anchors.centerIn: parent
+            rotation: 42 + 14 * Math.cos(wrappedGlowBackdrop.glowPhase * 0.8)
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.40; color: Theme.alpha(Theme.tertiary, 0.22) }
+                GradientStop { position: 0.68; color: Theme.alpha(root.slideColorA, 0.18) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+
+        // Деликатная горизонтальная подсветка и мягкое затемнение краёв
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Theme.alpha(root.slideColorB, 0.14) }
+                GradientStop { position: 0.5; color: "transparent" }
+                GradientStop { position: 1.0; color: Theme.alpha(root.slideColorA, 0.14) }
+            }
         }
 
         Rectangle {
-            width: parent.width * 0.75
-            height: width
-            radius: width / 2
-            x: -width * 0.20 + 40 * Math.sin(parent.glowPhase)
-            y: -height * 0.20 + 35 * Math.cos(parent.glowPhase * 0.8)
-            color: Theme.alpha(root.slideColorA, 0.40)
-        }
-
-        Rectangle {
-            width: parent.width * 0.70
-            height: width
-            radius: width / 2
-            x: parent.width - width * 0.65 + 45 * Math.cos(parent.glowPhase * 0.9)
-            y: parent.height - height * 0.55 + 40 * Math.sin(parent.glowPhase * 1.1)
-            color: Theme.alpha(root.slideColorB, 0.35)
-        }
-
-        Rectangle {
-            width: parent.width * 0.60
-            height: width
-            radius: width / 2
-            x: parent.width * 0.25 + 30 * Math.sin(parent.glowPhase * 1.2)
-            y: parent.height * 0.25 + 35 * Math.cos(parent.glowPhase * 0.7)
-            color: Theme.alpha(Theme.tertiary, 0.28)
-        }
-
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            blurEnabled: true
-            blurMax: 96
-            blur: 1.0
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(0.02, 0.02, 0.04, 0.28) }
+                GradientStop { position: 0.45; color: Qt.rgba(0.02, 0.02, 0.04, 0.10) }
+                GradientStop { position: 1.0; color: Qt.rgba(0.02, 0.02, 0.04, 0.34) }
+            }
         }
     }
 
