@@ -107,21 +107,46 @@ void ArtistListModel::onDatabaseUpdated()
     reload();
 }
 
-QVariantMap ArtistListModel::get(int index) const
+static QVariantMap artistRecordToVariantMap(const ArtistRecord &artist)
 {
     QVariantMap map;
-    if (index >= 0 && index < m_filteredArtists.size()) {
-        const ArtistRecord &artist = m_filteredArtists.at(index);
-        map[QStringLiteral("id")] = artist.id;
-        map[QStringLiteral("name")] = artist.name;
-        map[QStringLiteral("albumCount")] = artist.albumCount;
-        map[QStringLiteral("trackCount")] = artist.trackCount;
-        map[QStringLiteral("hasPhoto")] = !artist.photoCachePath.isEmpty();
-        map[QStringLiteral("coverUri")] = !artist.coverCachePath.isEmpty()
-            ? (QStringLiteral("image://covers/") + QFileInfo(artist.coverCachePath).fileName())
-            : QString();
-    }
+    map[QStringLiteral("id")] = artist.id;
+    map[QStringLiteral("name")] = artist.name;
+    map[QStringLiteral("albumCount")] = artist.albumCount;
+    map[QStringLiteral("trackCount")] = artist.trackCount;
+    map[QStringLiteral("hasPhoto")] = !artist.photoCachePath.isEmpty();
+    map[QStringLiteral("coverUri")] = !artist.coverCachePath.isEmpty()
+        ? (QStringLiteral("image://covers/") + QFileInfo(artist.coverCachePath).fileName())
+        : QString();
     return map;
+}
+
+QVariantMap ArtistListModel::get(int index) const
+{
+    if (index >= 0 && index < m_filteredArtists.size()) {
+        return artistRecordToVariantMap(m_filteredArtists.at(index));
+    }
+    return QVariantMap();
+}
+
+QVariantMap ArtistListModel::getArtistById(int artistId) const
+{
+    for (const ArtistRecord &artist : m_allArtists) {
+        if (artist.id == artistId) {
+            return artistRecordToVariantMap(artist);
+        }
+    }
+    return QVariantMap();
+}
+
+int ArtistListModel::indexOfId(int artistId) const
+{
+    for (int i = 0; i < m_filteredArtists.size(); ++i) {
+        if (m_filteredArtists.at(i).id == artistId) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 QVariantMap ArtistListModel::getArtistByName(const QString &name) const
@@ -131,23 +156,10 @@ QVariantMap ArtistListModel::getArtistByName(const QString &name) const
         return QVariantMap();
     }
 
-    auto makeMap = [](const ArtistRecord &artist) {
-        QVariantMap map;
-        map[QStringLiteral("id")] = artist.id;
-        map[QStringLiteral("name")] = artist.name;
-        map[QStringLiteral("albumCount")] = artist.albumCount;
-        map[QStringLiteral("trackCount")] = artist.trackCount;
-        map[QStringLiteral("hasPhoto")] = !artist.photoCachePath.isEmpty();
-        map[QStringLiteral("coverUri")] = !artist.coverCachePath.isEmpty()
-            ? (QStringLiteral("image://covers/") + QFileInfo(artist.coverCachePath).fileName())
-            : QString();
-        return map;
-    };
-
     // 1. Точное совпадение имени артиста без учёта регистра
     for (const ArtistRecord &artist : m_allArtists) {
         if (artist.name.compare(target, Qt::CaseInsensitive) == 0) {
-            return makeMap(artist);
+            return artistRecordToVariantMap(artist);
         }
     }
 
@@ -155,7 +167,7 @@ QVariantMap ArtistListModel::getArtistByName(const QString &name) const
     for (const ArtistRecord &artist : m_allArtists) {
         if (!artist.name.trimmed().isEmpty()) {
             if (target.contains(artist.name, Qt::CaseInsensitive) || artist.name.contains(target, Qt::CaseInsensitive)) {
-                return makeMap(artist);
+                return artistRecordToVariantMap(artist);
             }
         }
     }

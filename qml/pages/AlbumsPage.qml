@@ -30,6 +30,7 @@ Item {
     property int heroAlbumId: -1
     property string heroCoverUrl: ""
     property bool heroCaptureReady: false
+    property bool openedExternally: false
     property rect originCoverRect: Qt.rect(Math.max(40, width * 0.5 - 88), Math.max(80, height * 0.42 - 88), 176, 176)
     property rect targetCoverRect: getEstimatedTargetRect()
 
@@ -45,7 +46,9 @@ Item {
 
     function getEstimatedTargetRect() {
         var backH = (typeof albumBackBtn !== "undefined" && albumBackBtn && albumBackBtn.height > 0) ? albumBackBtn.height : Theme.buttonHeight;
-        return Qt.rect(Theme.pagePadding + 16, 24 + backH + 16 + 16, 108, 108);
+        var cardH = (typeof albumHeaderCard !== "undefined" && albumHeaderCard && albumHeaderCard.height > 0) ? albumHeaderCard.height : 152;
+        var topInCard = Math.max(16, (cardH - 108) * 0.5);
+        return Qt.rect(Theme.pagePadding + 16, 24 + backH + 16 + topInCard, 108, 108);
     }
 
     function updateTargetCoverRect() {
@@ -60,14 +63,48 @@ Item {
         targetCoverRect = getEstimatedTargetRect();
     }
 
-    function findVisibleCardCoverRect(albumId) {
-        if (!albumsGrid || !albumsGrid.contentItem || albumId === -1) return null;
-        var kids = albumsGrid.contentItem.children;
-        for (var i = 0; i < kids.length; ++i) {
-            var wrapper = kids[i];
-            if (wrapper && wrapper.visible && wrapper.itemAlbumId === albumId && wrapper.cardRef) {
-                return wrapper.cardRef.getCoverGlobalRect(root);
+    function findVisibleCardCoverRect(albumId, scrollIfOffscreen) {
+        if (!albumsGrid || albumId <= 0) return null;
+        var idx = (albumModel && albumModel.indexOfId) ? albumModel.indexOfId(albumId) : -1;
+        if (idx < 0) return null;
+
+        var viewW = albumsGrid.width > 0 ? albumsGrid.width : Math.max(200, root.width - Theme.pagePadding * 2);
+        var viewH = albumsGrid.height > 0 ? albumsGrid.height : Math.max(200, root.height - 160);
+        var cellW = albumsGrid.cellWidth > 0 ? albumsGrid.cellWidth : Math.floor(viewW / Math.max(2, Math.floor(viewW / 160)));
+        var cellH = albumsGrid.cellHeight > 0 ? albumsGrid.cellHeight : (cellW + 68);
+        var cols = Math.max(1, Math.floor(viewW / cellW));
+        var col = idx % cols;
+        var row = Math.floor(idx / cols);
+        var cellTop = row * cellH;
+        var cellBottom = cellTop + cellH;
+
+        // Если карточка за пределами видимой области при возврате, прокручиваем сетку к ней до расчёта геометрии
+        if (scrollIfOffscreen && (cellBottom < albumsGrid.contentY + 12 || cellTop > albumsGrid.contentY + viewH - 12)) {
+            albumsGrid.positionViewAtIndex(idx, GridView.Center);
+            root.savedScrollY = albumsGrid.contentY;
+        }
+
+        var gp = albumsGrid.mapToItem(root, 0, 0);
+        if (gp.y <= 0) {
+            gp = Qt.point(Theme.pagePadding, albumsGrid.y > 0 ? (24 + albumsGrid.y) : 92);
+        }
+
+        // Не проверяем wrapper.visible, т.к. во время детального просмотра сам albumsGridView скрыт
+        var item = albumsGrid.itemAtIndex ? albumsGrid.itemAtIndex(idx) : null;
+        if (item && item.cardRef) {
+            var liveRect = item.cardRef.getCoverGlobalRect(root);
+            if (liveRect.width > 10 && liveRect.height > 10 &&
+                liveRect.y + liveRect.height >= gp.y - 24 && liveRect.y <= gp.y + viewH + 24) {
+                return liveRect;
             }
+        }
+
+        // Математический расчёт позиции обложки в сетке, если делегат не инстанцирован
+        var coverSize = Math.max(40, cellW - 36);
+        var cx = gp.x + col * cellW + 18;
+        var cy = gp.y + cellTop - albumsGrid.contentY + 18;
+        if (cy + coverSize >= gp.y - 24 && cy <= gp.y + viewH + 24) {
+            return Qt.rect(cx, cy, coverSize, coverSize);
         }
         return null;
     }
@@ -81,6 +118,15 @@ Item {
         }
     }
 
+    function prepareHeroFromRect(albumId, coverUri, rect) {
+        heroAlbumId = albumId;
+        heroCoverUrl = coverUri || "";
+        if (rect && rect.width > 0 && rect.height > 0) {
+            originCoverRect = rect;
+            heroCaptureReady = true;
+        }
+    }
+
     onTransitionProgressChanged: {
         if (showingDetail && transitionProgress > 0.005 && transitionProgress < 0.995) {
             updateTargetCoverRect();
@@ -89,6 +135,7 @@ Item {
             heroAlbumId = -1;
             heroCoverUrl = "";
             heroCaptureReady = false;
+            openedExternally = false;
             selectedAlbumData = null;
             returnSection = -1;
             returnArtistId = -1;
@@ -127,16 +174,18 @@ Item {
         if (root.selectedAlbumId === -1 && albumsGrid) {
             root.savedScrollY = albumsGrid.contentY;
         }
+        var isExternal = (fromSection !== undefined && fromSection !== -1 && fromSection !== 1);
         var shouldSnapImmediate = (!root.visible || root.opacity < 0.5) && !heroCaptureReady;
         selectedAlbumData = albumData || (albumModel.getById ? albumModel.getById(albumId) : null);
         if (!heroCaptureReady) {
             heroAlbumId = albumId;
             heroCoverUrl = (selectedAlbumData && selectedAlbumData.coverUri) ? selectedAlbumData.coverUri : "";
-            var foundRect = findVisibleCardCoverRect(albumId);
+            var foundRect = findVisibleCardCoverRect(albumId, false);
             originCoverRect = foundRect ? foundRect : Qt.rect(Math.max(40, width * 0.5 - 88), Math.max(80, height * 0.42 - 88), 176, 176);
         } else if (!heroCoverUrl && selectedAlbumData && selectedAlbumData.coverUri) {
             heroCoverUrl = selectedAlbumData.coverUri;
         }
+        openedExternally = isExternal;
         heroCaptureReady = false;
         if (shouldSnapImmediate) {
             animateTransition = false;
@@ -156,24 +205,31 @@ Item {
 
     function resetSelectionDirect() {
         var closingId = selectedAlbumId;
+        var isPageVisible = root.visible && root.opacity > 0.05;
+        if (albumsGrid && root.savedScrollY >= 0 && albumsGrid.contentHeight > 0) {
+            var maxSyncY = Math.max(0, albumsGrid.contentHeight - albumsGrid.height);
+            albumsGrid.contentY = Math.min(root.savedScrollY, maxSyncY);
+        }
         updateTargetCoverRect();
-        var liveRect = findVisibleCardCoverRect(closingId);
+        var liveRect = findVisibleCardCoverRect(closingId, isPageVisible);
         if (liveRect) {
             originCoverRect = liveRect;
         }
         // Если сама страница раздела сейчас скрыта, сбрасываем мгновенно без застрявшей анимации
-        if (!root.visible || root.opacity <= 0.05) {
+        if (!isPageVisible) {
             animateTransition = false;
             selectedAlbumId = -1;
             animateTransition = true;
             heroAlbumId = -1;
             heroCoverUrl = "";
             heroCaptureReady = false;
+            openedExternally = false;
             selectedAlbumData = null;
             returnSection = -1;
             returnArtistId = -1;
             returnArtistData = null;
         } else {
+            openedExternally = false;
             selectedAlbumId = -1;
         }
         Qt.callLater(() => {
@@ -440,8 +496,8 @@ Item {
         anchors.bottomMargin: 16
         spacing: 12
         visible: opacity > 0.005
-        // Сетка полностью затухает к 0.25 до появления детали (0.30..1.0), исключая наложение двух слоёв
-        opacity: Math.max(0.0, Math.min(1.0, 1.0 - root.transitionProgress / 0.25))
+        // При открытии альбома со страницы автора или поиска не показываем сетку всех альбомов
+        opacity: root.openedExternally ? 0.0 : Math.max(0.0, Math.min(1.0, 1.0 - root.transitionProgress / 0.25))
         enabled: !root.showingDetail && root.transitionProgress < 0.05
         z: root.showingDetail ? 1 : 2
 
@@ -579,6 +635,7 @@ Item {
 
         // Шапка альбома
         Card {
+            id: albumHeaderCard
             Layout.fillWidth: true
             // Высота по содержимому с симметричными отступами 16px сверху и снизу
             implicitHeight: Math.max(144, albumHeaderRow.implicitHeight + 32)

@@ -51,6 +51,7 @@ public:
     Q_INVOKABLE void showArtistAlbums(int artistId);
     Q_INVOKABLE QVariantMap get(int index) const;
     Q_INVOKABLE QVariantMap getById(int albumId) const;
+    Q_INVOKABLE int indexOfId(int albumId) const;
     Q_INVOKABLE QVariantMap getAlbumByName(const QString &albumTitle, const QString &artistName = QString()) const;
     Q_INVOKABLE QVariantMap getAlbumByTrackId(int trackId) const;
     Q_INVOKABLE QVariantList getTracksForAlbum(int albumId) const;

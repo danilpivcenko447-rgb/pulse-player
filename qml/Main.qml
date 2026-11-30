@@ -3933,7 +3933,11 @@ ApplicationWindow {
                         artistBioManager: artistBioManager
                         trackContextMenu: trackContextMenu
                         onOpenArtistRequested: (artistId, artistData) => root.openArtist(artistId, artistData)
-                        onOpenAlbumRequested: (albumId, albumData) => {
+                        onOpenAlbumRequested: (albumId, albumData, heroRect) => {
+                            if (albumsPage && heroRect && heroRect.width > 0 && heroRect.height > 0) {
+                                var uri = (albumData && albumData.coverUri) ? albumData.coverUri : "";
+                                albumsPage.prepareHeroFromRect(albumId, uri, heroRect);
+                            }
                             root.openAlbum(albumId, albumData, 2, artistsPage.selectedArtistId, artistsPage.selectedArtistData);
                         }
                         onOpenAlbumInSpotifyRequested: (albumTitle, artistName, coverUrl, deezerAlbumId) => {

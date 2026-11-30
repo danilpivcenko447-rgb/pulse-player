@@ -38,7 +38,9 @@ public:
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE QVariantMap get(int index) const;
+    Q_INVOKABLE QVariantMap getArtistById(int artistId) const;
     Q_INVOKABLE QVariantMap getArtistByName(const QString &name) const;
+    Q_INVOKABLE int indexOfId(int artistId) const;
 
 signals:
     void countChanged();

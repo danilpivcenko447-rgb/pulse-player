@@ -15,7 +15,7 @@ Item {
     property var artistAlbumModel: null
     property var artistBioManager: null
 
-    signal openAlbumRequested(int albumId, var albumData)
+    signal openAlbumRequested(int albumId, var albumData, var heroRect)
     signal openArtistRequested(int artistId, var artistData)
     signal openAlbumInSpotifyRequested(string albumTitle, string artistName, string coverUrl, var deezerAlbumId)
     signal backRequested()
@@ -64,16 +64,62 @@ Item {
         targetCoverRect = getEstimatedTargetRect();
     }
 
-    function findVisibleCardCoverRect(artistId) {
-        if (!artistsGrid || !artistsGrid.contentItem || artistId === -1) return null;
-        var kids = artistsGrid.contentItem.children;
-        for (var i = 0; i < kids.length; ++i) {
-            var wrapper = kids[i];
-            if (wrapper && wrapper.visible && wrapper.itemArtistId === artistId && wrapper.cardRef) {
-                return wrapper.cardRef.getCoverGlobalRect(root);
+    function findVisibleCardCoverRect(artistId, scrollIfOffscreen) {
+        if (!artistsGrid || artistId <= 0) return null;
+        var idx = (artistModel && artistModel.indexOfId) ? artistModel.indexOfId(artistId) : -1;
+        if (idx < 0) return null;
+
+        var viewW = artistsGrid.width > 0 ? artistsGrid.width : Math.max(200, root.width - Theme.pagePadding * 2);
+        var viewH = artistsGrid.height > 0 ? artistsGrid.height : Math.max(200, root.height - 160);
+        var cellW = artistsGrid.cellWidth > 0 ? artistsGrid.cellWidth : Math.floor(viewW / Math.max(2, Math.floor(viewW / 150)));
+        var cellH = artistsGrid.cellHeight > 0 ? artistsGrid.cellHeight : (cellW + 56);
+        var cols = Math.max(1, Math.floor(viewW / cellW));
+        var col = idx % cols;
+        var row = Math.floor(idx / cols);
+        var cellTop = row * cellH;
+        var cellBottom = cellTop + cellH;
+
+        // Если карточка за пределами видимой области при возврате на экран, прокручиваем к ней до расчёта геометрии
+        if (scrollIfOffscreen && (cellBottom < artistsGrid.contentY + 12 || cellTop > artistsGrid.contentY + viewH - 12)) {
+            artistsGrid.positionViewAtIndex(idx, GridView.Center);
+            root.savedScrollY = artistsGrid.contentY;
+        }
+
+        var gp = artistsGrid.mapToItem(root, 0, 0);
+        if (gp.y <= 0) {
+            gp = Qt.point(Theme.pagePadding, artistsGrid.y > 0 ? (24 + artistsGrid.y) : 92);
+        }
+
+        // Не проверяем wrapper.visible, т.к. во время детального просмотра сам artistsGridView скрыт (visible: false)
+        var item = artistsGrid.itemAtIndex ? artistsGrid.itemAtIndex(idx) : null;
+        if (item && item.cardRef) {
+            var liveRect = item.cardRef.getCoverGlobalRect(root);
+            if (liveRect.width > 10 && liveRect.height > 10 &&
+                liveRect.y + liveRect.height >= gp.y - 24 && liveRect.y <= gp.y + viewH + 24) {
+                return liveRect;
             }
         }
+
+        // Точный расчёт прямоугольника обложки по индексу в сетке, если делегат ещё не инстанцирован или в пуле
+        var coverSize = Math.max(40, cellW - 36);
+        var cx = gp.x + col * cellW + 18;
+        var cy = gp.y + cellTop - artistsGrid.contentY + 18;
+        if (cy + coverSize >= gp.y - 24 && cy <= gp.y + viewH + 24) {
+            return Qt.rect(cx, cy, coverSize, coverSize);
+        }
         return null;
+    }
+
+    function findArtistAlbumCoverRect(albumId) {
+        if (!artistAlbumsGrid || !artistAlbumsGrid.contentItem || albumId <= 0) return Qt.rect(0, 0, 0, 0);
+        var kids = artistAlbumsGrid.contentItem.children;
+        for (var i = 0; i < kids.length; ++i) {
+            var w = kids[i];
+            if (w && w.itemAlbumId === albumId && w.cardRef) {
+                return w.cardRef.getCoverGlobalRect(root);
+            }
+        }
+        return Qt.rect(0, 0, 0, 0);
     }
 
     function prepareHeroFromCard(artistId, photoUri, cardItem) {
@@ -185,7 +231,7 @@ Item {
         if (!heroCaptureReady) {
             heroArtistId = artistId;
             heroPhotoUrl = (selectedArtistData && selectedArtistData.coverUri) ? selectedArtistData.coverUri : "";
-            var foundRect = findVisibleCardCoverRect(artistId);
+            var foundRect = findVisibleCardCoverRect(artistId, false);
             originCoverRect = foundRect ? foundRect : Qt.rect(Math.max(40, width * 0.5 - 88), Math.max(80, height * 0.42 - 88), 176, 176);
         } else if (!heroPhotoUrl && selectedArtistData && selectedArtistData.coverUri) {
             heroPhotoUrl = selectedArtistData.coverUri;
@@ -241,13 +287,20 @@ Item {
 
     function resetSelectionDirect() {
         var closingId = selectedArtistId;
+        var isPageVisible = root.visible && root.opacity > 0.05;
+        if (artistsGrid && root.savedScrollY >= 0) {
+            var maxSyncY = Math.max(0, artistsGrid.contentHeight - artistsGrid.height);
+            if (artistsGrid.contentHeight > 0) {
+                artistsGrid.contentY = Math.min(root.savedScrollY, maxSyncY);
+            }
+        }
         updateTargetCoverRect();
-        var liveRect = findVisibleCardCoverRect(closingId);
+        var liveRect = findVisibleCardCoverRect(closingId, isPageVisible);
         if (liveRect) {
             originCoverRect = liveRect;
         }
         // Если страница раздела скрыта, сбрасываем сразу без остаточной анимации
-        if (!root.visible || root.opacity <= 0.05) {
+        if (!isPageVisible) {
             animateTransition = false;
             selectedArtistId = -1;
             animateTransition = true;
@@ -334,7 +387,11 @@ Item {
             icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/album.svg"
             onTriggered: {
                 if (!albumContextMenu.targetAlbum) return;
-                root.openAlbumRequested(albumContextMenu.targetAlbum.id, albumContextMenu.targetAlbum);
+                root.openAlbumRequested(
+                    albumContextMenu.targetAlbum.id,
+                    albumContextMenu.targetAlbum,
+                    root.findArtistAlbumCoverRect(albumContextMenu.targetAlbum.id)
+                );
             }
         }
 
@@ -815,8 +872,11 @@ Item {
             delegate: Item {
                 width: artistAlbumsGrid.cellWidth
                 height: artistAlbumsGrid.cellHeight
+                property int itemAlbumId: model.id
+                property alias cardRef: artistAlbumCardItem
 
                 AlbumCard {
+                    id: artistAlbumCardItem
                     anchors.fill: parent
                     anchors.margins: 6
                     title: model.title
@@ -826,7 +886,8 @@ Item {
                     trackCount: model.trackCount || 0
 
                     onClicked: {
-                        root.openAlbumRequested(model.id, artistAlbumModel.get(index));
+                        var heroRect = artistAlbumCardItem.getCoverGlobalRect(root);
+                        root.openAlbumRequested(model.id, artistAlbumModel.get(index), heroRect);
                     }
 
                     onPlayClicked: {

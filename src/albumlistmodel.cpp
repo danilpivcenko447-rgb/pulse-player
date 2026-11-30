@@ -184,6 +184,16 @@ QVariantMap AlbumListModel::getById(int albumId) const
     return QVariantMap();
 }
 
+int AlbumListModel::indexOfId(int albumId) const
+{
+    for (int i = 0; i < m_filteredAlbums.size(); ++i) {
+        if (m_filteredAlbums.at(i).id == albumId) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 QVariantMap AlbumListModel::getAlbumByName(const QString &albumTitle, const QString &artistName) const
 {
     const QString cleanTitle = albumTitle.trimmed();
