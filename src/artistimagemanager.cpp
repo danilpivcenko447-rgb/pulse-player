@@ -311,7 +311,7 @@ void ArtistImageManager::finishCurrentTask(bool success, const QString &photoPat
         m_completedCount++;
         emit completedCountChanged();
 
-        const QString coverUri = QStringLiteral("image://covers/") + QFileInfo(photoPath).fileName();
+        const QString coverUri = DatabaseManager::toCoverUri(photoPath);
         emit artistPhotoUpdated(m_currentTask.artistId, coverUri);
     }
 

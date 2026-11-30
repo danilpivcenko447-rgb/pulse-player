@@ -50,10 +50,7 @@ QVariant TrackListModel::data(const QModelIndex &index, int role) const
     case DurationTextRole:
         return formatDuration(track.durationMs);
     case CoverUriRole:
-        if (!track.coverCachePath.isEmpty()) {
-            return QStringLiteral("image://covers/") + QFileInfo(track.coverCachePath).fileName();
-        }
-        return QString();
+        return DatabaseManager::toCoverUri(track.coverCachePath);
     case TrackNumberRole:
         return track.trackNumber;
     case RatingRole:
@@ -315,9 +312,7 @@ QVariantMap TrackListModel::get(int index) const
         map[QStringLiteral("durationMs")] = track.durationMs;
         map[QStringLiteral("durationText")] = formatDuration(track.durationMs);
         map[QStringLiteral("trackNumber")] = track.trackNumber;
-        map[QStringLiteral("coverUri")] = !track.coverCachePath.isEmpty()
-            ? (QStringLiteral("image://covers/") + QFileInfo(track.coverCachePath).fileName())
-            : QString();
+        map[QStringLiteral("coverUri")] = DatabaseManager::toCoverUri(track.coverCachePath);
         map[QStringLiteral("rating")] = track.rating;
     }
     return map;

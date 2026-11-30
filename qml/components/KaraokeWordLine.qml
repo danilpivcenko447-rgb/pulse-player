@@ -28,9 +28,8 @@ Item {
 
     Flow {
         id: wordsFlow
-        anchors.horizontalCenter: (root.alignment === Text.AlignHCenter) ? parent.horizontalCenter : undefined
-        anchors.left: (root.alignment !== Text.AlignHCenter) ? parent.left : undefined
-        anchors.right: (root.alignment !== Text.AlignHCenter) ? parent.right : undefined
+        // Центрируем без конфликта left/right + horizontalCenter якорей
+        x: (root.alignment === Text.AlignHCenter) ? Math.max(0, (parent.width - width) * 0.5) : 0
         anchors.top: parent.top
         width: (root.alignment === Text.AlignHCenter) ? Math.min(parent.width, implicitWidth) : parent.width
         spacing: (root.pixelSize < 20) ? 6 : 8

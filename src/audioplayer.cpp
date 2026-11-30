@@ -1,5 +1,6 @@
 #include "audioplayer.h"
 #include "databasemanager.h"
+#include "lyricsmanager.h"
 #include "silencedetector.h"
 #include "vinylartmanager.h"
 #include "spotifymanager.h"
@@ -91,6 +92,10 @@ AudioPlayer::AudioPlayer(QObject *parent)
     , m_standbyAudioOutput(new QAudioOutput(this))
 {
     s_activeAudioPlayer = this;
+    LyricsManager::setFileUnlockHandler([](const QString &path, const std::function<bool()> &writer) {
+        AudioPlayer *active = AudioPlayer::activeInstance();
+        return active ? active->runWithFileUnlocked(path, writer) : (writer ? writer() : false);
+    });
     // Привязываем аудиовыход к обоим плеерам (активному и фоновому для бесшовного перехода)
     m_player->setAudioOutput(m_audioOutput);
     m_standbyPlayer->setAudioOutput(m_standbyAudioOutput);
@@ -371,6 +376,7 @@ AudioPlayer::~AudioPlayer()
     stop();
     flushCurrentPlaySession(true);
     if (s_activeAudioPlayer == this) {
+        LyricsManager::setFileUnlockHandler({});
         s_activeAudioPlayer = nullptr;
     }
 }
@@ -1005,9 +1011,7 @@ void AudioPlayer::playTrack(const QString &localFilePath)
     item[QStringLiteral("artist")] = rec.artist;
     item[QStringLiteral("album")] = rec.album;
     item[QStringLiteral("duration")] = rec.durationMs;
-    item[QStringLiteral("coverUri")] = !rec.coverCachePath.isEmpty()
-        ? (QStringLiteral("image://covers/") + QFileInfo(rec.coverCachePath).fileName())
-        : QString();
+    item[QStringLiteral("coverUri")] = DatabaseManager::toCoverUri(rec.coverCachePath);
 
     if (m_playbackQueue.isEmpty()) {
         m_playbackQueue.setTracks({item}, 0);
@@ -1383,7 +1387,7 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
 
     if (!dbTrack.coverCachePath.isEmpty() && QFileInfo::exists(dbTrack.coverCachePath)) {
         coverCachePath = dbTrack.coverCachePath;
-        m_coverArtUrl = QStringLiteral("image://covers/") + QFileInfo(dbTrack.coverCachePath).fileName();
+        m_coverArtUrl = DatabaseManager::toCoverUri(dbTrack.coverCachePath);
         m_hasCover = true;
     }
 
@@ -1510,7 +1514,7 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
         const QString albumKey = (m_artist + QStringLiteral(" - ") + m_album).trimmed();
         coverCachePath = DatabaseManager::instance().saveCoverThumbnail(albumKey, rawCoverBytes);
         if (!coverCachePath.isEmpty()) {
-            m_coverArtUrl = QStringLiteral("image://covers/") + QFileInfo(coverCachePath).fileName();
+            m_coverArtUrl = DatabaseManager::toCoverUri(coverCachePath);
             m_hasCover = true;
         } else {
             setCoverArt(rawCoverBytes, rawCoverMime);
@@ -1519,7 +1523,7 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
         // Если встроенной обложки нет, проверяем кэш в БД
         if (!dbTrack.coverCachePath.isEmpty() && QFileInfo::exists(dbTrack.coverCachePath)) {
             coverCachePath = dbTrack.coverCachePath;
-            m_coverArtUrl = QStringLiteral("image://covers/") + QFileInfo(dbTrack.coverCachePath).fileName();
+            m_coverArtUrl = DatabaseManager::toCoverUri(dbTrack.coverCachePath);
             m_hasCover = true;
         }
 

@@ -113,9 +113,9 @@ void TestPalette::testMonochromeImageFallback()
     QVERIFY(extractor.surface().isValid());
     QVERIFY(extractor.onSurface().isValid());
 
-    // Цвета монохромной палитры строго нейтральны (R == G == B)
+    // Цвета монохромной палитры строго нейтральны (R == G == B) после завершения анимации палитры
     QTRY_COMPARE_WITH_TIMEOUT(extractor.primary().red(), extractor.primary().green(), 1000);
-    QCOMPARE(extractor.primary().green(), extractor.primary().blue());
+    QTRY_COMPARE_WITH_TIMEOUT(extractor.primary().green(), extractor.primary().blue(), 1000);
 }
 
 void TestPalette::testBlackImageExtraction()
@@ -132,12 +132,12 @@ void TestPalette::testBlackImageExtraction()
     // Ждём применения семян и завершения плавной анимации палитры
     QTRY_VERIFY_WITH_TIMEOUT(extractor.dominantChroma() < 12.0f, 1000);
 
-    // В палитре не должно быть посторонних цветных оттенков (R == G == B)
+    // В палитре не должно быть посторонних цветных оттенков (R == G == B) после завершения анимации палитры
     QTRY_COMPARE_WITH_TIMEOUT(extractor.primary().red(), extractor.primary().green(), 1000);
-    QCOMPARE(extractor.primary().green(), extractor.primary().blue());
+    QTRY_COMPARE_WITH_TIMEOUT(extractor.primary().green(), extractor.primary().blue(), 1000);
 
     QTRY_COMPARE_WITH_TIMEOUT(extractor.surface().red(), extractor.surface().green(), 1000);
-    QCOMPARE(extractor.surface().green(), extractor.surface().blue());
+    QTRY_COMPARE_WITH_TIMEOUT(extractor.surface().green(), extractor.surface().blue(), 1000);
 }
 
 void TestPalette::testDynamicColorsToggle()

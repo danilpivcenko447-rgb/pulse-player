@@ -10,13 +10,13 @@ Item {
     property alias source: sourceItem.source
     property real radius: 0
     property alias fillMode: sourceItem.fillMode
-    property alias smooth: sourceItem.smooth
     property alias mipmap: sourceItem.mipmap
     property alias asynchronous: sourceItem.asynchronous
     property alias cache: sourceItem.cache
     property alias status: sourceItem.status
     property alias sourceSize: sourceItem.sourceSize
 
+    smooth: true
     readonly property bool hasValidImage: sourceItem.status === Image.Ready && sourceItem.source.toString() !== ""
     readonly property bool useRoundedLayer: root.radius > 0 && root.hasValidImage && root.width > 0 && root.height > 0
 
@@ -25,7 +25,7 @@ Item {
         id: sourceItem
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
-        smooth: true
+        smooth: root.smooth
         mipmap: root.width > 128 || root.height > 128
         asynchronous: true
         cache: true

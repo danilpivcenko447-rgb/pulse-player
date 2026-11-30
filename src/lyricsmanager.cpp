@@ -1,5 +1,4 @@
 #include "lyricsmanager.h"
-#include "audioplayer.h"
 
 #include <QFileInfo>
 #include <QDir>
@@ -326,6 +325,15 @@ void LyricsManager::clear()
     emit offsetChanged();
     emit searchResultsChanged();
     emit saveNotificationChanged();
+}
+
+namespace {
+LyricsManager::FileUnlockHandler s_fileUnlockHandler;
+}
+
+void LyricsManager::setFileUnlockHandler(FileUnlockHandler handler)
+{
+    s_fileUnlockHandler = std::move(handler);
 }
 
 QString LyricsManager::normalizeText(const QString &input)
@@ -3517,9 +3525,8 @@ bool LyricsManager::saveLyricsToTrackTags()
         return false;
     };
 
-    AudioPlayer *activePlayer = AudioPlayer::activeInstance();
-    const bool saved = activePlayer
-        ? activePlayer->runWithFileUnlocked(m_currentFilePath, writeLyricsTask)
+    const bool saved = s_fileUnlockHandler
+        ? s_fileUnlockHandler(m_currentFilePath, writeLyricsTask)
         : writeLyricsTask();
 
     if (saved) {

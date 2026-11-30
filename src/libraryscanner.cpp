@@ -633,7 +633,7 @@ QStringList LibraryScanner::splitArtists(const QString &rawArtist)
     // Разбор исполнителей: разделители feat., ft., featuring, with, vs., &, ;, /,
     // а также запятая с пробелом (кроме случаев "Tyler, The Creator")
     static const QRegularExpression splitRegex(
-        QStringLiteral(R"(\s*(?:\(|\[)?\s*(?:feat\.?|ft\.?|featuring|with|vs\.?)\s+[^)\]]*(?:\)|\])?|\s*[/;&]\s*|\s+&\s+|,\s*(?!\s*the creator\b))"),
+        QStringLiteral(R"((?:\s+(?:\(|\[)?|\(|\[)\s*(?:feat\.?|ft\.?|featuring|with|vs\.?)\s+|\s*[/;&]\s*|\s+&\s+|,\s*(?!\s*the creator\b))"),
         QRegularExpression::CaseInsensitiveOption);
 
     QStringList parts = trimmed.split(splitRegex, Qt::SkipEmptyParts);

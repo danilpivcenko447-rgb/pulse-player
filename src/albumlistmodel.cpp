@@ -46,10 +46,7 @@ QVariant AlbumListModel::data(const QModelIndex &index, int role) const
     case TrackCountRole:
         return album.trackCount;
     case CoverUriRole:
-        if (!album.coverCachePath.isEmpty()) {
-            return QStringLiteral("image://covers/") + QFileInfo(album.coverCachePath).fileName();
-        }
-        return QString();
+        return DatabaseManager::toCoverUri(album.coverCachePath);
     default:
         return QVariant();
     }
@@ -158,9 +155,7 @@ QVariantMap AlbumListModel::get(int index) const
         map[QStringLiteral("artist")] = album.artist;
         map[QStringLiteral("year")] = album.year;
         map[QStringLiteral("trackCount")] = album.trackCount;
-        map[QStringLiteral("coverUri")] = !album.coverCachePath.isEmpty()
-            ? (QStringLiteral("image://covers/") + QFileInfo(album.coverCachePath).fileName())
-            : QString();
+        map[QStringLiteral("coverUri")] = DatabaseManager::toCoverUri(album.coverCachePath);
     }
     return map;
 }
@@ -175,9 +170,7 @@ QVariantMap AlbumListModel::getById(int albumId) const
             map[QStringLiteral("artist")] = album.artist;
             map[QStringLiteral("year")] = album.year;
             map[QStringLiteral("trackCount")] = album.trackCount;
-            map[QStringLiteral("coverUri")] = !album.coverCachePath.isEmpty()
-                ? (QStringLiteral("image://covers/") + QFileInfo(album.coverCachePath).fileName())
-                : QString();
+            map[QStringLiteral("coverUri")] = DatabaseManager::toCoverUri(album.coverCachePath);
             return map;
         }
     }
@@ -264,9 +257,7 @@ QVariantList AlbumListModel::getTracksForAlbum(int albumId) const
         map[QStringLiteral("durationMs")] = track.durationMs;
         map[QStringLiteral("durationText")] = formatDuration(track.durationMs);
         map[QStringLiteral("trackNumber")] = track.trackNumber;
-        map[QStringLiteral("coverUri")] = !track.coverCachePath.isEmpty()
-            ? (QStringLiteral("image://covers/") + QFileInfo(track.coverCachePath).fileName())
-            : QString();
+        map[QStringLiteral("coverUri")] = DatabaseManager::toCoverUri(track.coverCachePath);
         map[QStringLiteral("rating")] = track.rating;
         list.append(map);
     }

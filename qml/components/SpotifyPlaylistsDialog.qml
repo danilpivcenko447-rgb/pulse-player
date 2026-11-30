@@ -649,7 +649,7 @@ Popup {
                                 boundsBehavior: Flickable.StopAtBounds
 
                                 ScrollBar.vertical: ScrollBar {
-                                    active: previewTracksList.moving || previewTracksList.hovered
+                                    active: previewTracksList.moving || hovered
                                 }
 
                                 delegate: Rectangle {
@@ -667,7 +667,7 @@ Popup {
                                         spacing: 10
 
                                         Text {
-                                            text: (index + 1).toString()
+                                            text: "" + (index + 1)
                                             font.pixelSize: Theme.fontSizeCaption
                                             color: Theme.textTertiary
                                             Layout.preferredWidth: 24
@@ -818,6 +818,7 @@ Popup {
 
                 // ----- СОСТОЯНИЕ 0: НЕ ПОДКЛЮЧЕНО -----
                 Flickable {
+                    id: unauthFlick
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     contentWidth: width
@@ -825,7 +826,7 @@ Popup {
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
 
-                    ScrollBar.vertical: ScrollBar { active: parent.moving || hovered }
+                    ScrollBar.vertical: ScrollBar { active: unauthFlick.moving || hovered }
 
                     ColumnLayout {
                         id: unauthCol
@@ -1200,7 +1201,7 @@ Popup {
                             boundsBehavior: Flickable.StopAtBounds
 
                             ScrollBar.vertical: ScrollBar {
-                                active: spotifyListView.moving || spotifyListView.hovered
+                                active: spotifyListView.moving || hovered
                             }
 
                             // Пустое состояние

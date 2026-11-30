@@ -9,6 +9,7 @@
 #include <QTimer>
 #include <QPointer>
 #include <QColor>
+#include <functional>
 #include <QtQml/qqmlregistration.h>
 
 class QNetworkAccessManager;
@@ -232,6 +233,8 @@ public:
     Q_INVOKABLE void clear();
 
     // Публичные статические утилиты для парсинга и тестов
+    using FileUnlockHandler = std::function<bool(const QString &, const std::function<bool()> &)>;
+    static void setFileUnlockHandler(FileUnlockHandler handler);
     static QString normalizeText(const QString &input);
     static QString cleanArtistName(const QString &artist);
     static QString cleanTrackTitle(const QString &title);

@@ -175,7 +175,7 @@ GlassSurface {
             background: Rectangle {
                 id: progressTrackBg
                 anchors.centerIn: parent
-                width: parent.availableWidth
+                width: positionSlider.availableWidth
                 height: (positionSlider.hovered || positionSlider.pressed) ? 6 : 4
                 radius: height / 2
                 color: Qt.rgba(255, 255, 255, 0.13)

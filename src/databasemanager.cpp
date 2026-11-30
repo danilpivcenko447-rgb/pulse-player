@@ -4,6 +4,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFileInfo>
+#include <QUrl>
 #include <QSqlError>
 #include <QCryptographicHash>
 #include <QImage>
@@ -139,6 +140,34 @@ QSqlDatabase DatabaseManager::getDatabase() const
 QString DatabaseManager::coverCacheDirectory() const
 {
     return m_coverCacheDir;
+}
+
+QString DatabaseManager::toCoverUri(const QString &coverPath)
+{
+    if (coverPath.isEmpty()) {
+        return QString();
+    }
+    if (coverPath.startsWith(QStringLiteral("image://")) ||
+        coverPath.startsWith(QStringLiteral("http://")) ||
+        coverPath.startsWith(QStringLiteral("https://")) ||
+        coverPath.startsWith(QStringLiteral("file://")) ||
+        coverPath.startsWith(QStringLiteral("qrc:/"))) {
+        return coverPath;
+    }
+
+    const QString cleanCache = QDir::cleanPath(DatabaseManager::instance().coverCacheDirectory());
+    const QString cleanPath = QDir::cleanPath(coverPath);
+    if (!cleanCache.isEmpty() && cleanPath.startsWith(cleanCache + QLatin1Char('/'), Qt::CaseInsensitive)) {
+        return QStringLiteral("image://covers/") + QFileInfo(cleanPath).fileName();
+    }
+
+    // Внешние обложки (например C:/Music/.../cover.jpg) передаём полным путём,
+    // иначе CoverImageProvider будет искать cover.jpg только в каталоге кэша
+    const QFileInfo fi(coverPath);
+    if (fi.isAbsolute()) {
+        return QStringLiteral("image://covers/") + QString::fromUtf8(QUrl::toPercentEncoding(QDir::fromNativeSeparators(cleanPath), "/:"));
+    }
+    return QStringLiteral("image://covers/") + fi.fileName();
 }
 
 bool DatabaseManager::createTables()
@@ -2010,11 +2039,7 @@ QVariantList DatabaseManager::getTopTracks(int periodDays, int limit) const
             item[QStringLiteral("artist")] = q.value(2).toString();
             item[QStringLiteral("album")] = q.value(3).toString();
             const QString coverPath = q.value(4).toString();
-            if (!coverPath.isEmpty()) {
-                item[QStringLiteral("coverUri")] = QStringLiteral("image://covers/") + QFileInfo(coverPath).fileName();
-            } else {
-                item[QStringLiteral("coverUri")] = QString();
-            }
+            item[QStringLiteral("coverUri")] = toCoverUri(coverPath);
             item[QStringLiteral("rating")] = q.value(5).toInt();
             item[QStringLiteral("playCount")] = q.value(6).toInt();
             item[QStringLiteral("totalMs")] = q.value(7).toLongLong();
@@ -2060,11 +2085,7 @@ QVariantList DatabaseManager::getTopArtists(int periodDays, int limit) const
             item[QStringLiteral("id")] = q.value(0).toInt();
             item[QStringLiteral("name")] = q.value(1).toString();
             const QString coverPath = q.value(2).toString();
-            if (!coverPath.isEmpty()) {
-                item[QStringLiteral("coverUri")] = QStringLiteral("image://covers/") + QFileInfo(coverPath).fileName();
-            } else {
-                item[QStringLiteral("coverUri")] = QString();
-            }
+            item[QStringLiteral("coverUri")] = toCoverUri(coverPath);
             item[QStringLiteral("playCount")] = q.value(3).toInt();
             item[QStringLiteral("totalMs")] = q.value(4).toLongLong();
             item[QStringLiteral("totalMinutes")] = std::round(q.value(4).toLongLong() / 60000.0);
@@ -2089,7 +2110,7 @@ QVariantList DatabaseManager::getTopAlbums(int periodDays, int limit) const
         "       COALESCE(al.cover_cache_path, MAX(t.cover_cache_path), '') AS cover_path, "
         "       COUNT(p.id) AS play_count, "
         "       SUM(p.listened_ms) AS total_ms, "
-        "       COALESCE(al.year, MAX(t.year), 0) AS album_year "
+        "       COALESCE(MAX(t.year), 0) AS album_year "
         "FROM plays p "
         "JOIN tracks t ON p.track_id = t.id "
         "JOIN albums al ON t.album_id = al.id "
@@ -2109,11 +2130,7 @@ QVariantList DatabaseManager::getTopAlbums(int periodDays, int limit) const
             item[QStringLiteral("title")] = q.value(1).toString();
             item[QStringLiteral("artist")] = q.value(2).toString();
             const QString coverPath = q.value(3).toString();
-            if (!coverPath.isEmpty()) {
-                item[QStringLiteral("coverUri")] = QStringLiteral("image://covers/") + QFileInfo(coverPath).fileName();
-            } else {
-                item[QStringLiteral("coverUri")] = QString();
-            }
+            item[QStringLiteral("coverUri")] = toCoverUri(coverPath);
             item[QStringLiteral("playCount")] = q.value(4).toInt();
             item[QStringLiteral("totalMs")] = q.value(5).toLongLong();
             item[QStringLiteral("totalMinutes")] = std::round(q.value(5).toLongLong() / 60000.0);
@@ -2442,11 +2459,7 @@ QVariantMap DatabaseManager::getObsessionTrack(int periodDays) const
         map[QStringLiteral("dayStr")] = formattedDay;
         map[QStringLiteral("repeats")] = q.value(5).toInt();
         const QString coverPath = q.value(6).toString();
-        if (!coverPath.isEmpty()) {
-            map[QStringLiteral("coverUri")] = QStringLiteral("image://covers/") + QFileInfo(coverPath).fileName();
-        } else {
-            map[QStringLiteral("coverUri")] = QString();
-        }
+        map[QStringLiteral("coverUri")] = toCoverUri(coverPath);
     } else {
         map[QStringLiteral("title")] = QStringLiteral("—");
         map[QStringLiteral("artist")] = QStringLiteral("—");
@@ -2904,11 +2917,7 @@ QList<QString> DatabaseManager::getPlaylistCovers(int playlistId, int limit) con
         while (q.next()) {
             const QString path = q.value(0).toString().trimmed();
             if (!path.isEmpty()) {
-                if (path.startsWith(QLatin1String("http://")) || path.startsWith(QLatin1String("https://")) || path.startsWith(QLatin1String("image://"))) {
-                    covers.append(path);
-                } else {
-                    covers.append(QStringLiteral("image://covers/") + QFileInfo(path).fileName());
-                }
+                covers.append(toCoverUri(path));
             }
         }
     }
@@ -2954,15 +2963,17 @@ bool DatabaseManager::recordDailyPlaylistHistory(const QList<int> &trackIds, con
     return true;
 }
 
-QSet<int> DatabaseManager::getRecentDailyPlaylistTrackIds(int daysLimit) const
+QSet<int> DatabaseManager::getRecentDailyPlaylistTrackIds(int daysLimit, const QDate &referenceDate) const
 {
     QSet<int> result;
+    const QDate effectiveDate = referenceDate.isValid() ? referenceDate : QDate::currentDate();
     QSqlDatabase db = getDatabase();
     QSqlQuery q(db);
     q.prepare(QStringLiteral(
         "SELECT DISTINCT track_id FROM daily_playlist_history "
-        "WHERE generated_date >= date('now', :mod);"
+        "WHERE generated_date >= date(:refDate, :mod) AND generated_date <= :refDate;"
     ));
+    q.bindValue(QStringLiteral(":refDate"), effectiveDate.toString(QStringLiteral("yyyy-MM-dd")));
     q.bindValue(QStringLiteral(":mod"), QStringLiteral("-%1 days").arg(daysLimit));
     if (q.exec()) {
         while (q.next()) {

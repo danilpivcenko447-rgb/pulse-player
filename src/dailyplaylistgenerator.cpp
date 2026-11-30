@@ -42,8 +42,8 @@ QList<QPair<int, QString>> DailyPlaylistGenerator::generate(
         return result;
     }
 
-    // 2. Проверка истории генераций за последние N дней (cooldown)
-    QSet<int> cooldownIds = db.getRecentDailyPlaylistTrackIds(config.cooldownDays);
+    // 2. Проверка истории генераций за последние N дней (cooldown) от целевой даты
+    QSet<int> cooldownIds = db.getRecentDailyPlaylistTrackIds(config.cooldownDays, date);
     // Если после кулдауна треков меньше, чем размер плейлиста — ослабляем кулдаун
     if (eligibleTracks.size() - cooldownIds.size() < config.playlistSize) {
         cooldownIds.clear();

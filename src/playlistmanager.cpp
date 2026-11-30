@@ -274,7 +274,7 @@ void PlaylistManager::loadOrCreateDailyPlaylist(bool forceNewSeed)
         m_dailyTotalDurationMs += item.track.durationMs;
 
         if (!item.track.coverCachePath.isEmpty()) {
-            const QString coverUri = QStringLiteral("image://covers/") + QFileInfo(item.track.coverCachePath).fileName();
+            const QString coverUri = DatabaseManager::toCoverUri(item.track.coverCachePath);
             if (!seenCovers.contains(coverUri) && m_dailyCovers.size() < 4) {
                 seenCovers.insert(coverUri);
                 m_dailyCovers.append(coverUri);
@@ -299,9 +299,7 @@ QVariantMap PlaylistManager::trackRecordToMap(const PlaylistTrackRecord &item) c
     map[QStringLiteral("durationMs")] = t.durationMs;
     map[QStringLiteral("durationText")] = formatDuration(t.durationMs);
     map[QStringLiteral("trackNumber")] = t.trackNumber;
-    map[QStringLiteral("coverUri")] = !t.coverCachePath.isEmpty()
-        ? (QStringLiteral("image://covers/") + QFileInfo(t.coverCachePath).fileName())
-        : QString();
+    map[QStringLiteral("coverUri")] = DatabaseManager::toCoverUri(t.coverCachePath);
     map[QStringLiteral("rating")] = t.rating;
     map[QStringLiteral("reason")] = item.reason;
     map[QStringLiteral("position")] = item.position;

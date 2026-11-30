@@ -113,6 +113,9 @@ public:
 
     QString coverCacheDirectory() const;
 
+    // Преобразует путь к кэшу или внешнему файлу обложки в URI image://covers/...
+    static QString toCoverUri(const QString &coverPath);
+
     // Сохранение уменьшенной обложки в файл кэша по хэшу
     QString saveCoverThumbnail(const QString &albumKey, const QByteArray &coverData);
 
@@ -232,7 +235,7 @@ public:
 
     // История треков «Плейлиста дня» (для предотвращения повторов за последние N дней)
     bool recordDailyPlaylistHistory(const QList<int> &trackIds, const QString &dateStr);
-    QSet<int> getRecentDailyPlaylistTrackIds(int daysLimit) const;
+    QSet<int> getRecentDailyPlaylistTrackIds(int daysLimit, const QDate &referenceDate = QDate::currentDate()) const;
 
     // Принудительное оповещение об изменении данных
     void notifyDatabaseUpdated();

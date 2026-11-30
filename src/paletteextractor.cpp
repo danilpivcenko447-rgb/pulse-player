@@ -388,6 +388,8 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
     // Для темной темы адаптируем насыщенность поверхностей к обложке (Скриншот 5),
     // чтобы фон приобретал глубокий благородный оттенок альбома
     const float surfChroma = isMonochrome ? 0.0f : std::clamp(chroma * 0.22f, 3.5f, 14.0f);
+    const float surfStep1 = isMonochrome ? 0.0f : (surfChroma + 1.0f);
+    const float surfStep2 = isMonochrome ? 0.0f : (surfChroma + 2.0f);
 
     if (isDark) {
         // ================== МАТЕРИАЛ 3: ТЁМНАЯ ТЕМА ==================
@@ -405,18 +407,18 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
 
         // Поверхности: тонированный темный фон (нейтральный тон 6-22)
         p.surface = hctToRgb(hue, surfChroma, 6.0f);
-        p.surfaceContainerLow = hctToRgb(hue, surfChroma + 1.0f, 10.0f);
-        p.surfaceContainer = hctToRgb(hue, surfChroma + 1.0f, 12.0f);
-        p.surfaceContainerHigh = hctToRgb(hue, surfChroma + 2.0f, 16.0f);
-        p.surfaceContainerHighest = hctToRgb(hue, surfChroma + 2.0f, 20.0f);
+        p.surfaceContainerLow = hctToRgb(hue, surfStep1, 10.0f);
+        p.surfaceContainer = hctToRgb(hue, surfStep1, 12.0f);
+        p.surfaceContainerHigh = hctToRgb(hue, surfStep2, 16.0f);
+        p.surfaceContainerHighest = hctToRgb(hue, surfStep2, 20.0f);
 
         // Контраст текста (Material 3 Dark Theme):
         // OnSurface: Тон 93 (чёткий высококонтрастный читаемый текст)
         p.onSurface = hctToRgb(hue, surfChroma, 93.0f);
         // OnSurfaceVariant: Тон 80 (читаемый вторичный текст)
-        p.onSurfaceVariant = hctToRgb(hue, surfChroma + 2.0f, 80.0f);
-        p.outline = hctToRgb(hue, surfChroma + 2.0f, 60.0f);
-        p.outlineVariant = hctToRgb(hue, surfChroma + 2.0f, 28.0f);
+        p.onSurfaceVariant = hctToRgb(hue, surfStep2, 80.0f);
+        p.outline = hctToRgb(hue, surfStep2, 60.0f);
+        p.outlineVariant = hctToRgb(hue, surfStep2, 28.0f);
     } else {
         // ================== МАТЕРИАЛ 3: СВЕТЛАЯ ТЕМА ==================
         p.primary = isMonochrome ? hctToRgb(0.0f, 0.0f, 15.0f) : hctToRgb(hue, effChroma, 40.0f);
@@ -431,15 +433,15 @@ M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark
         p.tertiary = isMonochrome ? hctToRgb(0.0f, 0.0f, 25.0f) : hctToRgb(tertiaryHue, 24.0f, 40.0f);
 
         p.surface = hctToRgb(hue, surfChroma, 98.0f);
-        p.surfaceContainerLow = hctToRgb(hue, surfChroma + 1.0f, 96.0f);
-        p.surfaceContainer = hctToRgb(hue, surfChroma + 1.0f, 94.0f);
-        p.surfaceContainerHigh = hctToRgb(hue, surfChroma + 2.0f, 92.0f);
-        p.surfaceContainerHighest = hctToRgb(hue, surfChroma + 2.0f, 90.0f);
+        p.surfaceContainerLow = hctToRgb(hue, surfStep1, 96.0f);
+        p.surfaceContainer = hctToRgb(hue, surfStep1, 94.0f);
+        p.surfaceContainerHigh = hctToRgb(hue, surfStep2, 92.0f);
+        p.surfaceContainerHighest = hctToRgb(hue, surfStep2, 90.0f);
 
         p.onSurface = hctToRgb(hue, surfChroma, 10.0f);
-        p.onSurfaceVariant = hctToRgb(hue, surfChroma + 2.0f, 30.0f);
-        p.outline = hctToRgb(hue, surfChroma + 2.0f, 50.0f);
-        p.outlineVariant = hctToRgb(hue, surfChroma + 2.0f, 80.0f);
+        p.onSurfaceVariant = hctToRgb(hue, surfStep2, 30.0f);
+        p.outline = hctToRgb(hue, surfStep2, 50.0f);
+        p.outlineVariant = hctToRgb(hue, surfStep2, 80.0f);
     }
     return p;
 }

@@ -35,10 +35,7 @@ QVariant ArtistListModel::data(const QModelIndex &index, int role) const
     case TrackCountRole:
         return artist.trackCount;
     case CoverUriRole:
-        if (!artist.coverCachePath.isEmpty()) {
-            return QStringLiteral("image://covers/") + QFileInfo(artist.coverCachePath).fileName();
-        }
-        return QString();
+        return DatabaseManager::toCoverUri(artist.coverCachePath);
     case HasPhotoRole:
         return !artist.photoCachePath.isEmpty();
     default:
@@ -115,9 +112,7 @@ static QVariantMap artistRecordToVariantMap(const ArtistRecord &artist)
     map[QStringLiteral("albumCount")] = artist.albumCount;
     map[QStringLiteral("trackCount")] = artist.trackCount;
     map[QStringLiteral("hasPhoto")] = !artist.photoCachePath.isEmpty();
-    map[QStringLiteral("coverUri")] = !artist.coverCachePath.isEmpty()
-        ? (QStringLiteral("image://covers/") + QFileInfo(artist.coverCachePath).fileName())
-        : QString();
+    map[QStringLiteral("coverUri")] = DatabaseManager::toCoverUri(artist.coverCachePath);
     return map;
 }
 
