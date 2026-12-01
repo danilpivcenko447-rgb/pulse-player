@@ -2,9 +2,17 @@ import QtQuick
 import QtQuick.Controls.Basic as T
 import MusicPlayer
 
-// Стилизованный слайдер с ярким контрастным треком и бегунком для тёмной темы
+// Стилизованный слайдер с плавной интерполяцией и точным совмещением трека с центром бегунка
 T.Slider {
     id: control
+
+    property real wheelStep: 0.05
+    // При перетаскивании следует за курсором без задержки, при клике/колесе плавно скользит
+    property real smoothPos: control.visualPosition
+    Behavior on smoothPos {
+        enabled: !control.pressed && Theme.animationsEnabled
+        NumberAnimation { duration: Theme.duration(150); easing.type: Easing.OutCubic }
+    }
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
                             implicitHandleWidth + leftPadding + rightPadding, 160)
@@ -15,15 +23,16 @@ T.Slider {
     opacity: control.enabled ? 1.0 : 0.45
 
     background: Rectangle {
-        x: control.leftPadding
+        // Трек начинается и заканчивается ровно в центрах крайних положений бегунка, чтобы не торчал хвост
+        x: control.leftPadding + (control.handle ? control.handle.width * 0.5 : 9)
         y: control.topPadding + control.availableHeight / 2 - height / 2
-        width: control.availableWidth
+        width: Math.max(0, control.availableWidth - (control.handle ? control.handle.width : 18))
         height: 6
         radius: 3
         color: Theme.sliderGroove
 
         Rectangle {
-            width: control.visualPosition * parent.width
+            width: Math.min(parent.width, Math.max(0, control.smoothPos * parent.width))
             height: parent.height
             color: Theme.alpha(Theme.textPrimary, 0.90)
             radius: 3
@@ -31,7 +40,7 @@ T.Slider {
     }
 
     handle: Rectangle {
-        x: control.leftPadding + control.visualPosition * (control.availableWidth - width)
+        x: control.leftPadding + control.smoothPos * Math.max(0, control.availableWidth - width)
         y: control.topPadding + control.availableHeight / 2 - height / 2
         width: 18
         height: 18
@@ -55,7 +64,7 @@ T.Slider {
         target: control
         enabled: control.enabled
         onWheel: (wheel) => {
-            const step = control.stepSize > 0 ? control.stepSize : ((control.to - control.from) / 20.0);
+            const step = control.stepSize > 0 ? control.stepSize : control.wheelStep;
             const delta = wheel.angleDelta.y > 0 ? step : -step;
             const newVal = Math.max(control.from, Math.min(control.to, control.value + delta));
             control.value = newVal;

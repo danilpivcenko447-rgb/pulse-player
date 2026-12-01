@@ -2018,12 +2018,12 @@ Item {
 
             }
 
-            // Ползунок громкости с мини-иконками колонок и поддержкой колеса мыши с шагом 3%
+            // Плавный ползунок громкости с мини-иконками, процентами рядом и шагом 2% колесом мыши
             RowLayout {
                 id: volRow
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignHCenter
-                Layout.maximumWidth: 380
+                Layout.maximumWidth: 420
                 spacing: 10
 
                 IconButton {
@@ -2037,32 +2037,83 @@ Item {
                         if (root.player) {
                             if (root.player.volume > 0) {
                                 root.player.setVolume(0.0);
-            } else {
+                            } else {
                                 root.player.setVolume(1.0);
-            }
+                            }
                         }
                     }
                 }
 
-                ExpressiveSlider {
+                Slider {
                     id: npVolSlider
+                    Accessible.name: qsTr("Громкость")
+                    Accessible.description: Math.round(value * 100) + "%"
                     Layout.fillWidth: true
+                    implicitHeight: 28
+                    padding: 4
                     from: 0.0
                     to: 1.0
-                    value: root.player ? root.player.volume : 1.0
+
+                    // Плавная интерполяция позиции при клике/прокрутке/кнопках; при перетаскивании — без задержки
+                    property real smoothPos: npVolSlider.visualPosition
+                    Behavior on smoothPos {
+                        enabled: !npVolSlider.pressed && Theme.animationsEnabled
+                        NumberAnimation { duration: Theme.duration(160); easing.type: Easing.OutCubic }
+                    }
+
+                    Binding on value {
+                        when: !npVolSlider.pressed && root.player
+                        value: root.player ? root.player.volume : 1.0
+                        restoreMode: Binding.RestoreBinding
+                    }
+
                     onMoved: if (root.player) root.player.setVolume(value)
 
-                    // Управление громкостью колесом мыши с шагом 3% (0.03)
+                    HoverHandler {
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
+                    // Единственный обработчик колеса мыши с мягким шагом 2%
                     WheelHandler {
                         target: npVolSlider
                         orientation: Qt.Vertical
                         onWheel: (event) => {
-                            var delta = event.angleDelta.y > 0 ? 0.03 : -0.03;
+                            var delta = event.angleDelta.y > 0 ? 0.02 : -0.02;
                             if (root.player) {
                                 var newVol = Math.max(0.0, Math.min(1.0, root.player.volume + delta));
                                 root.player.setVolume(Math.round(newVol * 100) / 100.0);
-            }
+                            }
                         }
+                    }
+
+                    background: Rectangle {
+                        x: npVolSlider.leftPadding + npVolHandle.width * 0.5
+                        y: npVolSlider.topPadding + npVolSlider.availableHeight / 2 - height / 2
+                        width: Math.max(0, npVolSlider.availableWidth - npVolHandle.width)
+                        height: (npVolSlider.hovered || npVolSlider.pressed) ? 6 : 4
+                        radius: height / 2
+                        color: Qt.rgba(255, 255, 255, 0.16)
+
+                        Behavior on height { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            width: Math.min(parent.width, Math.max(0, npVolSlider.smoothPos * parent.width))
+                            height: parent.height
+                            radius: parent.radius
+                            color: Qt.rgba(255, 255, 255, 0.92)
+                        }
+                    }
+
+                    handle: Rectangle {
+                        id: npVolHandle
+                        x: npVolSlider.leftPadding + npVolSlider.smoothPos * Math.max(0, npVolSlider.availableWidth - width)
+                        y: npVolSlider.topPadding + npVolSlider.availableHeight / 2 - height / 2
+                        width: npVolSlider.pressed ? 15 : (npVolSlider.hovered ? 13 : 11)
+                        height: width
+                        radius: width / 2
+                        color: "#FFFFFF"
+
+                        Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
                     }
                 }
 
@@ -2074,6 +2125,19 @@ Item {
                     variant: "standard"
                     tooltipText: qsTr("Максимальная громкость")
                     onClicked: if (root.player) root.player.setVolume(1.0)
+                }
+
+                Text {
+                    id: npVolumePercentText
+                    text: Math.round((npVolSlider.pressed ? npVolSlider.value : (root.player ? root.player.volume : 1.0)) * 100) + "%"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontCaption
+                    font.bold: true
+                    color: (npVolSlider.hovered || npVolSlider.pressed) ? "#FFFFFF" : Theme.textSecondary
+                    Layout.preferredWidth: 36
+                    horizontalAlignment: Text.AlignRight
+                    Layout.alignment: Qt.AlignVCenter
+                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
                 }
 
                 IconButton {
