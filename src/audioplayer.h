@@ -400,7 +400,7 @@ private:
     void handleAudioBufferReceived(const QAudioBuffer &buffer);
     void flushPendingEqAudio();
     void flushWorkerBuffersOnly();
-    void flushEqualizerBuffersOnly();
+    void flushEqualizerBuffersOnly(bool synchronous = false);
     void resetWorkerAudioSink();
     void resetEqualizerBuffers();
 
@@ -430,6 +430,7 @@ private:
     bool m_isTransitionHandoff{false};
     qint64 m_crossfadeElapsed{0};
     qint64 m_crossfadeDurationMs{0};
+    QElapsedTimer m_crossfadeClock;
     QString m_standbyFilePath;
     int m_standbyQueueIndex{-1};
     float m_standbyReplayGainFactor{1.0f};
@@ -473,6 +474,7 @@ private:
     qint64 m_pendingRestorePosition{0};
     bool m_pendingAutoPlay{false};
     bool m_pendingAutoPlayStart{false};
+    bool m_pendingFadeInOnReady{false};
     quint64 m_trackLoadSeq{0};
     bool m_wasPlayingBeforeQuit{false};
     bool m_isFadingToPause{false};
