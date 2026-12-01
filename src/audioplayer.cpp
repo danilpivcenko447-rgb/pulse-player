@@ -183,9 +183,9 @@ AudioPlayer::AudioPlayer(QObject *parent)
     m_player->setPlaybackRate(m_playbackRate);
     m_standbyPlayer->setPlaybackRate(m_playbackRate);
 
-    // Высокоточный таймер для плавного кроссфейда равной мощности (Equal-Power)
+    // Высокоточный таймер (~60 Гц) для плавного кроссфейда равной мощности (Equal-Power)
     m_crossfadeTimer = new QTimer(this);
-    m_crossfadeTimer->setInterval(25); // ~40 шагов в секунду для безупречной плавности
+    m_crossfadeTimer->setInterval(16);
     connect(m_crossfadeTimer, &QTimer::timeout, this, [this]() {
         if (!m_isCrossfading || m_crossfadeDurationMs <= 0) {
             m_crossfadeTimer->stop();
@@ -431,7 +431,8 @@ bool AudioPlayer::isPlaying() const
     if (m_isDsdTrack) {
         return m_dsdPlaying;
     }
-    return m_player && m_player->playbackState() == QMediaPlayer::PlayingState && !m_isFadingToPause;
+    return (m_player && m_player->playbackState() == QMediaPlayer::PlayingState && !m_isFadingToPause)
+        || m_pendingAutoPlayStart;
 }
 
 qint64 AudioPlayer::position() const
@@ -577,7 +578,7 @@ void AudioPlayer::playQueueIndex(int index)
     m_pendingAutoPlayStart = false;
     m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qBound(80, m_crossfadeMs / 4, 150) : 45;
+        const int fadeTime = m_crossfadeMs > 0 ? qBound(100, m_crossfadeMs / 4, 200) : 110;
         fadeVolume(0.0f, fadeTime, [this, index]() {
             m_playbackQueue.playDisplayIndex(index);
         });
@@ -593,13 +594,26 @@ void AudioPlayer::removeQueueIndex(int index)
 
 void AudioPlayer::playNext()
 {
-    cancelCrossfade();
     if (m_playbackQueue.isEmpty()) {
+        cancelCrossfade();
         return;
     }
+    // Если следующий трек уже предзагружен в standbyPlayer — делаем мгновенный мягкий перекрёстный переход без паузы
+    if (!m_isCrossfading && !m_isDsdTrack && m_standbyPreloaded
+        && m_standbyQueueIndex == m_playbackQueue.nextIndex()
+        && m_player && m_player->playbackState() == QMediaPlayer::PlayingState
+        && m_standbyPlayer
+        && (m_standbyPlayer->mediaStatus() == QMediaPlayer::LoadedMedia
+            || m_standbyPlayer->mediaStatus() == QMediaPlayer::BufferedMedia)) {
+        m_isFadingToPause = false;
+        const qint64 quickXfade = (m_crossfadeMs > 0) ? static_cast<qint64>(qBound(350, m_crossfadeMs, 900)) : 320;
+        startCrossfade(quickXfade);
+        return;
+    }
+    cancelCrossfade();
     m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qBound(80, m_crossfadeMs / 4, 150) : 45;
+        const int fadeTime = m_crossfadeMs > 0 ? qBound(100, m_crossfadeMs / 4, 200) : 110;
         fadeVolume(0.0f, fadeTime, [this]() {
             m_playbackQueue.playNext(false);
         });
@@ -622,7 +636,7 @@ void AudioPlayer::playPrevious()
 
     m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qBound(80, m_crossfadeMs / 4, 150) : 45;
+        const int fadeTime = m_crossfadeMs > 0 ? qBound(100, m_crossfadeMs / 4, 200) : 110;
         fadeVolume(0.0f, fadeTime, [this]() {
             m_playbackQueue.playPrevious();
         });
@@ -771,11 +785,11 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
     m_dsdDopActive = false;
     m_dsdDecoder.close();
 
-    // 3. Сбрасываем буферы DSP и счётчики сторожевого таймера перед новым треком
+    // 3. Сбрасываем буферы DSP без закрытия совместимого аудиоприёмника
     m_watchdogLastPos = -1;
     m_watchdogStallCount = 0;
     m_watchdogRecoveryCount = 0;
-    resetEqualizerBuffers();
+    flushEqualizerBuffersOnly();
     m_eqFallbackBypass.store(false, std::memory_order_release);
 
     const bool isDsdFile = !isRemote && (localFilePath.endsWith(QLatin1String(".dsf"), Qt::CaseInsensitive)
@@ -802,6 +816,20 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
         return;
     }
 
+    ++m_trackLoadSeq;
+    const quint64 loadSeq = m_trackLoadSeq;
+
+    if (autoPlay && startPosition == 0 && !isRemote) {
+        // Глушим выход до готовности декодера, чтобы fade-in начался поверх реального звука
+        m_fadeAnim.stop();
+        m_currentDspFadeVolume.store(0.0f, std::memory_order_release);
+        if (m_audioOutput) {
+            m_audioOutput->setVolume(0.0f);
+        }
+        m_pendingAutoPlayStart = true;
+        emit isPlayingChanged();
+    }
+
     m_player->setSource(isRemote ? QUrl(localFilePath) : QUrl::fromLocalFile(localFilePath));
     m_player->setPlaybackRate(m_playbackRate);
 
@@ -822,14 +850,29 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
                 }
             });
         }
-    } else {
-        if (autoPlay) {
+    } else if (autoPlay) {
+        if (isRemote) {
             m_pendingAutoPlayStart = true;
             play();
         } else {
-            m_pendingAutoPlayStart = false;
+            // Предбуферизуем файл в паузе и запускаем звук в LoadedMedia без резкого рывка
             m_player->pause();
+            const auto st = m_player->mediaStatus();
+            if (st == QMediaPlayer::LoadedMedia || st == QMediaPlayer::BufferedMedia) {
+                m_pendingAutoPlayStart = false;
+                play();
+            } else {
+                QTimer::singleShot(350, this, [this, loadSeq]() {
+                    if (m_trackLoadSeq == loadSeq && m_pendingAutoPlayStart) {
+                        m_pendingAutoPlayStart = false;
+                        play();
+                    }
+                });
+            }
         }
+    } else {
+        m_pendingAutoPlayStart = false;
+        m_player->pause();
     }
 }
 
@@ -1731,7 +1774,7 @@ void AudioPlayer::play()
     m_isFadingToPause = false;
     m_eqPlayingFlag.store(true, std::memory_order_release);
     const float target = effectiveVolume();
-    const int fadeTime = m_crossfadeMs > 0 ? qBound(100, m_crossfadeMs / 4, 250) : 80;
+    const int fadeTime = m_crossfadeMs > 0 ? qBound(120, m_crossfadeMs / 4, 280) : 120;
 
     // Всегда стартуем воспроизведение с нулевой громкости для мягкого, бесшовного нарастания звука
     if (m_isCrossfading && m_standbyPlayer && m_standbyPlayer->playbackState() != QMediaPlayer::PlayingState) {
@@ -1872,6 +1915,13 @@ void AudioPlayer::pause()
         return;
     }
 
+    if (m_pendingAutoPlayStart) {
+        m_pendingAutoPlayStart = false;
+        m_player->pause();
+        emit isPlayingChanged();
+        return;
+    }
+
     if (m_player->playbackState() == QMediaPlayer::PlayingState && !m_isFadingToPause) {
         m_isFadingToPause = true;
         emit isPlayingChanged(); // Мгновенный отклик иконки кнопки в интерфейсе (пауза)
@@ -1881,7 +1931,7 @@ void AudioPlayer::pause()
             if (m_player && m_isFadingToPause) {
                 m_eqPlayingFlag.store(false, std::memory_order_release);
                 m_player->pause();
-                resetEqualizerBuffers();
+                flushEqualizerBuffersOnly();
                 if (m_isCrossfading && m_standbyPlayer) {
                     m_standbyPlayer->pause();
                 }
@@ -2032,6 +2082,12 @@ void AudioPlayer::setTrackRating(const QString &filePath, int rating)
 
 void AudioPlayer::updateEffectiveVolume()
 {
+    // Не сбиваем активный кроссфейд, затухание или предстартовую тишину перед fade-in
+    if (m_isCrossfading || m_isFadingToPause || m_pendingAutoPlayStart
+        || m_fadeAnim.state() == QAbstractAnimation::Running) {
+        return;
+    }
+
     const float vol = effectiveVolume();
     m_currentDspFadeVolume.store(vol, std::memory_order_release);
 
@@ -2760,7 +2816,9 @@ void AudioPlayer::setupActivePlayerConnections()
                 m_realListenedMs += m_activePlayTimer.elapsed();
                 m_activePlayTimer.invalidate();
             }
-            resetEqualizerBuffers();
+            if (state == QMediaPlayer::StoppedState) {
+                flushEqualizerBuffersOnly();
+            }
         }
         emit isPlayingChanged();
     }));
@@ -2804,7 +2862,10 @@ void AudioPlayer::setupActivePlayerConnections()
                     startCrossfade(xfadeDuration);
                 }
             } else {
-                if (remainingMs <= 60 && m_standbyPreloaded) {
+                const auto standbyStatus = m_standbyPlayer ? m_standbyPlayer->mediaStatus() : QMediaPlayer::NoMedia;
+                const bool standbyReady = (standbyStatus == QMediaPlayer::LoadedMedia
+                                        || standbyStatus == QMediaPlayer::BufferedMedia);
+                if (remainingMs <= 120 && m_standbyPreloaded && standbyReady) {
                     performGaplessTransition();
                 }
             }
@@ -2969,10 +3030,28 @@ void AudioPlayer::startCrossfade(qint64 durationMs)
     m_crossfadeDurationMs = durationMs;
     m_crossfadeElapsed = 0;
 
-    // На время двойного кроссфейда временно переводим вывод на нативный QAudioOutput
-    if (m_eqDsp.isEnabled()) {
-        resetEqualizerBuffers();
-        updateEffectiveVolume();
+    // На время двойного кроссфейда переводим вывод на нативный QAudioOutput и освобождаем Exclusive-устройство
+    if (m_eqDsp.isEnabled() || m_wasapiExclusive.load(std::memory_order_acquire)) {
+        if (m_player) {
+            m_player->setAudioBufferOutput(nullptr);
+        }
+        if (m_eqWorkerObj) {
+            QMetaObject::invokeMethod(m_eqWorkerObj, [this]() {
+                if (m_eqFlushTimer && m_eqFlushTimer->isActive()) {
+                    m_eqFlushTimer->stop();
+                }
+                m_eqPendingPcmData.clear();
+                m_eqDsp.reset();
+                if (m_wasapiEngine && m_wasapiEngine->isOpen()) {
+                    m_wasapiEngine->close();
+                    m_wasapiEngineDevice = QAudioDevice{};
+                    m_wasapiEngineFormat = QAudioFormat{};
+                }
+            }, Qt::BlockingQueuedConnection);
+        }
+        if (m_audioOutput) {
+            m_audioOutput->setVolume(effectiveVolume());
+        }
     }
 
     if (m_standbyPlayer) {
@@ -3013,25 +3092,16 @@ void AudioPlayer::finishCrossfade()
         performCrossfadeHandoff();
     }
 
-    if (m_player) {
-        m_player->stop();
-    }
-
-    // Меняем роли плееров: standby становится active
+    // Сначала меняем роли и переподключаем сигналы, чтобы stop() старого плеера не сбросил DSP-буферы нового
     std::swap(m_player, m_standbyPlayer);
     std::swap(m_audioOutput, m_standbyAudioOutput);
 
     if (m_standbyPlayer) {
         m_standbyPlayer->setAudioBufferOutput(nullptr);
     }
+    const bool needDspTap = m_eqDsp.isEnabled() || m_wasapiExclusive.load(std::memory_order_acquire);
     if (m_player) {
-        m_player->setAudioBufferOutput(m_eqDsp.isEnabled() ? m_audioBufferOutput : nullptr);
-    }
-    resetEqualizerBuffers();
-    m_eqFallbackBypass.store(false, std::memory_order_release);
-
-    if (m_standbyAudioOutput) {
-        m_standbyAudioOutput->setVolume(0.0f);
+        m_player->setAudioBufferOutput(needDspTap ? m_audioBufferOutput : nullptr);
     }
 
     m_replayGainFactor = m_standbyReplayGainFactor;
@@ -3042,6 +3112,13 @@ void AudioPlayer::finishCrossfade()
     m_standbyQueueIndex = -1;
 
     setupActivePlayerConnections();
+    if (m_standbyPlayer) {
+        m_standbyPlayer->stop();
+    }
+    if (m_standbyAudioOutput) {
+        m_standbyAudioOutput->setVolume(0.0f);
+    }
+    m_eqFallbackBypass.store(false, std::memory_order_release);
     updateEffectiveVolume();
     emit isPlayingChanged();
 }
@@ -3052,53 +3129,54 @@ void AudioPlayer::performGaplessTransition()
         return;
     }
 
-    const float standbyGain = m_replayGainEnabled ? m_standbyReplayGainFactor : 1.0f;
+    const QString incomingPath = m_standbyFilePath;
+    const float incomingGainFactor = m_standbyReplayGainFactor;
+    const bool needDspTap = m_eqDsp.isEnabled() || m_wasapiExclusive.load(std::memory_order_acquire);
+    const float standbyGain = m_replayGainEnabled ? incomingGainFactor : 1.0f;
     const float targetVol = isDspOutputActive()
         ? 0.0f
         : qBound(0.0f, m_userVolume * m_preampFactor * standbyGain, 1.0f);
+
+    // Подключаем захват буферов до запуска standbyPlayer, чтобы не потерять первые сэмплы трека
+    if (m_standbyPlayer) {
+        m_standbyPlayer->setAudioBufferOutput(needDspTap ? m_audioBufferOutput : nullptr);
+        m_standbyPlayer->setPlaybackRate(m_playbackRate);
+    }
     if (m_standbyAudioOutput) {
         m_standbyAudioOutput->setVolume(targetVol);
     }
     if (m_standbyPlayer) {
-        m_standbyPlayer->setPlaybackRate(m_playbackRate);
         m_standbyPlayer->play();
     }
 
-    if (m_player) {
-        m_player->stop();
+    // Меняем роли плееров и перепривязываем сигналы ДО stop() старого плеера и чтения метаданных
+    std::swap(m_player, m_standbyPlayer);
+    std::swap(m_audioOutput, m_standbyAudioOutput);
+
+    m_replayGainFactor = incomingGainFactor;
+    m_standbyPreloaded = false;
+    m_standbyFilePath.clear();
+    m_standbyQueueIndex = -1;
+    m_eqFallbackBypass.store(false, std::memory_order_release);
+
+    setupActivePlayerConnections();
+    if (m_standbyPlayer) {
+        m_standbyPlayer->setAudioBufferOutput(nullptr);
+        m_standbyPlayer->stop();
+    }
+    if (m_standbyAudioOutput) {
+        m_standbyAudioOutput->setVolume(0.0f);
     }
 
     m_isTransitionHandoff = true;
-    readMetadata(m_standbyFilePath);
-    m_currentFilePath = m_standbyFilePath;
+    readMetadata(incomingPath);
+    m_currentFilePath = incomingPath;
     emit currentFilePathChanged();
     emit durationChanged(duration());
     emit positionChanged(position());
     m_playbackQueue.playNext(true);
     m_isTransitionHandoff = false;
 
-    std::swap(m_player, m_standbyPlayer);
-    std::swap(m_audioOutput, m_standbyAudioOutput);
-
-    if (m_standbyPlayer) {
-        m_standbyPlayer->setAudioBufferOutput(nullptr);
-    }
-    if (m_player) {
-        m_player->setAudioBufferOutput(m_eqDsp.isEnabled() ? m_audioBufferOutput : nullptr);
-    }
-    resetEqualizerBuffers();
-    m_eqFallbackBypass.store(false, std::memory_order_release);
-
-    if (m_standbyAudioOutput) {
-        m_standbyAudioOutput->setVolume(0.0f);
-    }
-
-    m_replayGainFactor = m_standbyReplayGainFactor;
-    m_standbyPreloaded = false;
-    m_standbyFilePath.clear();
-    m_standbyQueueIndex = -1;
-
-    setupActivePlayerConnections();
     updateEffectiveVolume();
     emit isPlayingChanged();
 }
@@ -3351,6 +3429,34 @@ void AudioPlayer::checkPlaybackWatchdog()
     } else {
         m_watchdogLastPos = curPos;
         m_watchdogStallCount = 0;
+    }
+}
+
+void AudioPlayer::flushWorkerBuffersOnly()
+{
+    // Сбрасываем только накопленные буферы и состояние фильтров без переоткрытия совместимого аудиоустройства
+    if (m_eqFlushTimer && m_eqFlushTimer->isActive()) {
+        m_eqFlushTimer->stop();
+    }
+    m_eqPendingPcmData.clear();
+    m_eqDsp.reset();
+    if (m_eqAudioSink && m_eqAudioSink->state() != QAudio::StoppedState) {
+        m_eqAudioSink->reset();
+    }
+    m_eqSinkDevice = nullptr;
+    m_eqLastSinkWriteTimer.invalidate();
+}
+
+void AudioPlayer::flushEqualizerBuffersOnly()
+{
+    m_eqFirstBufferReceived.store(false, std::memory_order_release);
+    m_eqLastBufferTimeMs.store(0, std::memory_order_release);
+    m_dspFlushGeneration.fetch_add(1, std::memory_order_release);
+    if (m_eqWorkerObj) {
+        QMetaObject::invokeMethod(m_eqWorkerObj, [this]() {
+            flushWorkerBuffersOnly();
+            m_workerFlushGeneration = m_dspFlushGeneration.load(std::memory_order_acquire);
+        }, Qt::QueuedConnection);
     }
 }
 
@@ -3761,9 +3867,14 @@ void AudioPlayer::handleAudioBufferReceived(const QAudioBuffer &buffer)
 {
     // Метод выполняется в выделенном аудиопотоке m_eqWorkerThread (HighPriority)
     const quint64 currentGen = m_dspGeneration.load(std::memory_order_acquire);
+    const quint64 currentFlushGen = m_dspFlushGeneration.load(std::memory_order_acquire);
     if (m_workerDspGeneration != currentGen) {
         resetWorkerAudioSink();
         m_workerDspGeneration = currentGen;
+        m_workerFlushGeneration = currentFlushGen;
+    } else if (m_workerFlushGeneration != currentFlushGen) {
+        flushWorkerBuffersOnly();
+        m_workerFlushGeneration = currentFlushGen;
     }
 
     if (!isDspOutputActive() || !m_eqPlayingFlag.load(std::memory_order_acquire)

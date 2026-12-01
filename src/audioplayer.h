@@ -394,9 +394,13 @@ private:
     std::atomic<float> m_currentDspFadeVolume{0.7f};
     std::atomic<quint64> m_dspGeneration{0};
     quint64 m_workerDspGeneration{0};
+    std::atomic<quint64> m_dspFlushGeneration{0};
+    quint64 m_workerFlushGeneration{0};
     bool isDspOutputActive() const;
     void handleAudioBufferReceived(const QAudioBuffer &buffer);
     void flushPendingEqAudio();
+    void flushWorkerBuffersOnly();
+    void flushEqualizerBuffersOnly();
     void resetWorkerAudioSink();
     void resetEqualizerBuffers();
 
@@ -469,6 +473,7 @@ private:
     qint64 m_pendingRestorePosition{0};
     bool m_pendingAutoPlay{false};
     bool m_pendingAutoPlayStart{false};
+    quint64 m_trackLoadSeq{0};
     bool m_wasPlayingBeforeQuit{false};
     bool m_isFadingToPause{false};
     int m_consecutivePlaybackFailures{0};
