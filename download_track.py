@@ -196,22 +196,27 @@ def download_track(artist, title, output_dir, cover_url=None, album=None, target
         'noplaylist': True,
         'quiet': True,
         'no_warnings': True,
-        'retries': 2,
-        'fragment_retries': 2,
+        'retries': 1,
+        'fragment_retries': 1,
+        'extractor_retries': 0,
         'concurrent_fragment_downloads': 4,
-        'socket_timeout': 10,
+        'socket_timeout': 6,
+        'source_address': '0.0.0.0',
+        'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
         'http_headers': DEFAULT_HEADERS,
         'progress_hooks': [ytdl_hook],
         'outtmpl': out_template
     }
 
-    sc_query = f"scsearch6:{artist.strip()} - {title.strip()}"
+    yt_query = build_search_query(artist, title, album, count=4)
+    sc_query = f"scsearch2:{artist.strip()} - {title.strip()}"
     candidates = []
-    for query in [search_query, sc_query]:
+    for query in [yt_query, sc_query]:
         try:
             search_opts = {
                 'noplaylist': True, 'quiet': True, 'no_warnings': True,
-                'extract_flat': True, 'socket_timeout': 8
+                'extract_flat': True, 'socket_timeout': 5, 'extractor_retries': 0,
+                'source_address': '0.0.0.0'
             }
             with yt_dlp.YoutubeDL(search_opts) as s_ydl:
                 s_info = s_ydl.extract_info(query, download=False)
@@ -311,63 +316,92 @@ def get_stream_url(artist, title, album=None, target_duration=0):
         return False
 
     search_queries = [
-        build_search_query(artist, title, album, count=6),
-        f"scsearch6:{artist.strip()} - {title.strip()}",
+        build_search_query(artist, title, album, count=4),
+        f"scsearch2:{artist.strip()} - {title.strip()}",
     ]
-    ydl_opts = {
+    flat_opts = {
+        'noplaylist': True,
+        'quiet': True,
+        'no_warnings': True,
+        'extract_flat': True,
+        'socket_timeout': 5,
+        'extractor_retries': 0,
+        'source_address': '0.0.0.0',
+        'http_headers': DEFAULT_HEADERS,
+    }
+    resolve_opts = {
         'format': 'bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best',
         'noplaylist': True,
         'quiet': True,
         'no_warnings': True,
         'skip_download': True,
-        'simulate': True,
-        'socket_timeout': 8,
+        'socket_timeout': 5,
+        'extractor_retries': 0,
+        'source_address': '0.0.0.0',
+        'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
         'http_headers': DEFAULT_HEADERS,
     }
     last_err = "Трек не найден в сети"
     for sq in search_queries:
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(sq, download=False)
-                if not info or 'entries' not in info or not info['entries']:
+            # Этап 1: Быстрый плоский поиск (~1.4 с вместо 55+ с полного разбора всех 6 результатов)
+            with yt_dlp.YoutubeDL(flat_opts) as s_ydl:
+                s_info = s_ydl.extract_info(sq, download=False)
+                if not s_info or 'entries' not in s_info or not s_info['entries']:
                     continue
 
-                ranked = rank_entries(info['entries'], artist, title, album, target_duration)
-                chosen = None
-                for cand in ranked[:3]:
-                    if cand and cand.get('url'):
-                        chosen = cand
-                        break
-
-                if not chosen:
+                ranked = rank_entries(s_info['entries'], artist, title, album, target_duration)
+                cand_urls = []
+                for cand in ranked[:2]:
+                    if not cand:
+                        continue
+                    u = cand.get('webpage_url') or cand.get('url')
+                    if u:
+                        cand_urls.append((u, cand.get('duration') or 0))
+                if not cand_urls:
                     continue
 
-                stream_url = chosen.get('url')
-                duration = chosen.get('duration') or 0
-                res = {
+            # Этап 2: Извлекаем прямой аудиопоток ТОЛЬКО у лучшего кандидата (~1.7 с)
+            stream_url = None
+            duration = 0
+            with yt_dlp.YoutubeDL(resolve_opts) as ydl:
+                for target_url, est_dur in cand_urls:
+                    try:
+                        info = ydl.extract_info(target_url, download=False)
+                        if info and info.get('url'):
+                            stream_url = info.get('url')
+                            duration = info.get('duration') or est_dur or 0
+                            break
+                    except Exception:
+                        continue
+
+            if not stream_url:
+                continue
+
+            res = {
+                'streamUrl': stream_url,
+                'artist': artist,
+                'title': title,
+                'duration': duration
+            }
+
+            try:
+                cache[cache_key] = {
                     'streamUrl': stream_url,
-                    'artist': artist,
-                    'title': title,
-                    'duration': duration
+                    'duration': duration,
+                    'timestamp': time.time()
                 }
+                if len(cache) > 200:
+                    oldest_keys = sorted(cache.keys(), key=lambda k: cache[k].get('timestamp', 0))[:50]
+                    for ok in oldest_keys:
+                        cache.pop(ok, None)
+                with open(cache_path, 'w', encoding='utf-8') as cf:
+                    json.dump(cache, cf, ensure_ascii=False)
+            except Exception:
+                pass
 
-                try:
-                    cache[cache_key] = {
-                        'streamUrl': stream_url,
-                        'duration': duration,
-                        'timestamp': time.time()
-                    }
-                    if len(cache) > 200:
-                        oldest_keys = sorted(cache.keys(), key=lambda k: cache[k].get('timestamp', 0))[:50]
-                        for ok in oldest_keys:
-                            cache.pop(ok, None)
-                    with open(cache_path, 'w', encoding='utf-8') as cf:
-                        json.dump(cache, cf, ensure_ascii=False)
-                except Exception:
-                    pass
-
-                print(f"STREAM:{json.dumps(res)}", flush=True)
-                return True
+            print(f"STREAM:{json.dumps(res)}", flush=True)
+            return True
         except Exception as e:
             last_err = str(e)
             continue

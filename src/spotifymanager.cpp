@@ -315,6 +315,34 @@ SpotifyManager::SpotifyManager(QObject *parent)
     // Загружаем и применяем настройки прокси до старта фоновых сетевых запросов Spotify
     loadProxySettings();
 
+    // Подгружаем дисковый кэш прямых аудиопотоков (~/.pulse_stream_cache.json) в RAM,
+    // чтобы недавние треки (до 4 часов) стартовали за 0 мс без запуска Python
+    const QString streamCachePath = QDir::homePath() + QStringLiteral("/.pulse_stream_cache.json");
+    QFile cacheFile(streamCachePath);
+    if (cacheFile.open(QIODevice::ReadOnly)) {
+        const QJsonDocument cacheDoc = QJsonDocument::fromJson(cacheFile.readAll());
+        cacheFile.close();
+        if (cacheDoc.isObject()) {
+            const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
+            const QJsonObject rootObj = cacheDoc.object();
+            for (auto it = rootObj.constBegin(); it != rootObj.constEnd(); ++it) {
+                const QJsonObject entry = it.value().toObject();
+                const qint64 ts = static_cast<qint64>(entry.value(QStringLiteral("timestamp")).toDouble());
+                const QString sUrl = entry.value(QStringLiteral("streamUrl")).toString();
+                if (!sUrl.isEmpty() && ts > 0 && (nowSec - ts) < 14400) {
+                    const QString leftPart = it.key().section(QStringLiteral(" | "), 0, 0);
+                    const int sepIdx = leftPart.indexOf(QStringLiteral(" - "));
+                    if (sepIdx > 0) {
+                        const QString cArtist = leftPart.left(sepIdx);
+                        const QString cTitle = leftPart.mid(sepIdx + 3);
+                        m_resolvedStreamUrls.insert(makeTrackKey(cArtist, cTitle), sUrl);
+                    }
+                }
+            }
+        }
+    }
+    loadProxySettings();
+
     // Автоматическая проверка сохранённой сессии при старте
     loadTokens();
 }
@@ -2662,8 +2690,10 @@ void SpotifyManager::streamOnlineTrack(const QString &artist,
         return;
     }
 
-    // 3. Отменяем предыдущий запрос получения потока, если пользователь быстро переключил трек
+    // 3. Отменяем предыдущий запрос получения потока и сразу ставим старый трек на паузу,
+    // чтобы во время загрузки нового трека (или при ошибке) не продолжал играть предыдущий
     cancelOngoingStreamResolve();
+    player->prepareForOnlineTrack(artist, title, album, coverUrl, durationMs);
 
     m_isResolvingStream = true;
     m_activeResolvingKey = key;

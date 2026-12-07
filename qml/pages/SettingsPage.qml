@@ -92,6 +92,25 @@ Item {
             Layout.fillWidth: true
             title: qsTr("Настройки")
             subtitle: qsTr("Персонализация, параметры воспроизведения, кэш и управление")
+
+            ExpressiveButton {
+                variant: UpdateChecker.updateAvailable ? "filled" : "tonal"
+                iconName: UpdateChecker.updateAvailable ? "download" : "refresh"
+                text: UpdateChecker.isChecking
+                    ? qsTr("Проверка...")
+                    : (UpdateChecker.updateAvailable
+                        ? qsTr("Обновить (%1)").arg(UpdateChecker.latestVersion)
+                        : qsTr("Проверить обновление"))
+                enabled: !UpdateChecker.isChecking
+                tooltipText: UpdateChecker.statusText
+                onClicked: {
+                    if (UpdateChecker.updateAvailable) {
+                        UpdateChecker.openDownloadOrRelease();
+                    } else {
+                        UpdateChecker.checkForUpdates();
+                    }
+                }
+            }
         }
 
         // ================== ВЕРХНЯЯ ПАНЕЛЬ ВКЛАДОК КАТЕГОРИЙ (со скользящей капсулой GlassFilterBar) ==================
@@ -2043,6 +2062,88 @@ Item {
                     visible: root.currentCategory === 3
                     opacity: visible ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+
+                    // Карточка: Обновления с GitHub
+                    Card {
+                        Layout.fillWidth: true
+                        implicitHeight: updateCardCol.implicitHeight + 32
+                        level: "high"
+
+                        ColumnLayout {
+                            id: updateCardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 12
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+
+                                Rectangle {
+                                    Layout.preferredWidth: 36
+                                    Layout.preferredHeight: 36
+                                    radius: 10
+                                    color: Theme.alpha(Theme.primary, 0.16)
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        name: UpdateChecker.updateAvailable ? "download" : "public"
+                                        size: 18
+                                        color: Theme.primary
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("Обновления Pulse (GitHub)")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: 16
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: UpdateChecker.statusText
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: UpdateChecker.updateAvailable ? Theme.primary : Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    iconName: "refresh"
+                                    text: UpdateChecker.isChecking ? qsTr("Проверка...") : qsTr("Проверить обновление")
+                                    enabled: !UpdateChecker.isChecking
+                                    onClicked: UpdateChecker.checkForUpdates()
+                                }
+
+                                ExpressiveButton {
+                                    visible: UpdateChecker.updateAvailable
+                                    variant: "filled"
+                                    iconName: "download"
+                                    text: qsTr("Скачать %1").arg(UpdateChecker.latestVersion)
+                                    onClicked: UpdateChecker.openDownloadOrRelease()
+                                }
+                            }
+
+                            Text {
+                                visible: UpdateChecker.updateAvailable && UpdateChecker.releaseNotes.length > 0
+                                Layout.fillWidth: true
+                                text: UpdateChecker.releaseNotes
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontCaption
+                                color: Theme.textSecondary
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 4
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
 
                     // Карточка: Поведение окна [X]
                     Card {

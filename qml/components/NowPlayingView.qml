@@ -169,11 +169,12 @@ Item {
         }
 
         // Тяжёлый MeshGradientBackdrop (с MultiEffect) включаем только после завершения анимации открытия,
-        // чтобы во время 360 мс перехода не было двойного полноэкранного блюра поверх главной страницы
+        // чтобы во время 360 мс перехода не было двойного полноэкранного блюра поверх главной страницы.
+        // Не отключаем при открытии меню/попапов (иначе фон сбрасывается в чёрный и лагает при пересборке FBO)
         MeshGradientBackdrop {
             anchors.fill: parent
             player: root.player
-            active: root.isOpen && root.transitionProgress >= 0.99 && !root.hasOpenPopup()
+            active: root.isOpen && root.transitionProgress >= 0.99
             visible: root.transitionProgress >= 0.96
             opacity: Math.max(0.0, Math.min(1.0, (root.transitionProgress - 0.96) / 0.04))
         }

@@ -90,9 +90,11 @@ target_include_directories(MusicPlayer PRIVATE
     ${taglib_BINARY_DIR}
 )
 
-# Определение для статической линковки TagLib (отключает __declspec(dllimport))
+# Определение для статической линковки TagLib (отключает __declspec(dllimport)) и текущей версии сборки
+string(TIMESTAMP PULSE_BUILD_DATE "%Y.%m.%d")
 target_compile_definitions(MusicPlayer PRIVATE
     TAGLIB_STATIC
+    PULSE_APP_VERSION="v${PULSE_BUILD_DATE}"
 )
 
 # Строгие предупреждения компилятора для нашего кода
@@ -188,6 +190,8 @@ qt_add_qml_module(MusicPlayer
         src/batchtagmanager.cpp
         src/abxcomparator.h
         src/abxcomparator.cpp
+        src/updatechecker.h
+        src/updatechecker.cpp
     QML_FILES
         qml/Theme.qml
         qml/NavigationHistory.qml
