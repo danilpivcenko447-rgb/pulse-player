@@ -993,6 +993,13 @@ Item {
 
                 property bool userScrolling: false
                 property bool programmaticScroll: false
+                // Режим «жёсткой привязки» на время установки вёрстки нового трека (без анимации из старого положения)
+                property bool snapMode: false
+
+                function beginSnap() {
+                    snapMode = true;
+                    lpSnapSettle.restart();
+                }
 
                 NumberAnimation {
                     id: lpScrollAnim
@@ -1000,6 +1007,18 @@ Item {
                     property: "contentY"
                     duration: Theme.duration(440)
                     easing.type: Easing.OutCubic
+                }
+
+                Timer {
+                    id: lpSnapSettle
+                    interval: 260
+                    repeat: false
+                    onTriggered: {
+                        lyricsListView.snapMode = false;
+                        if (lyricsListView.visible && !lyricsListView.userScrolling) {
+                            lyricsListView.scrollToActiveLine(false);
+                        }
+                    }
                 }
 
                 Timer {
@@ -1025,13 +1044,15 @@ Item {
                 }
 
                 onContentYChanged: {
+                    // Только реальный жест пользователя блокирует автоскролл (не пересчёт вёрстки/смена модели)
                     if (!visible || lpScrollAnim.running || programmaticScroll) return;
+                    if (!(dragging || flicking || lpScrollBar.pressed)) return;
                     userScrolling = true;
                     lpUserScrollCooldown.restart();
                 }
 
                 onMovementStarted: {
-                    if (lpScrollAnim.running || programmaticScroll) return;
+                    if (programmaticScroll) return;
                     lpScrollAnim.stop();
                     userScrolling = true;
                     lpUserScrollCooldown.restart();
@@ -1039,6 +1060,7 @@ Item {
 
                 function scrollToActiveLine(animate) {
                     if (!visible || !lyricsManager || count <= 0 || height <= 0) return;
+                    if (snapMode) animate = false;
                     const idx = lyricsManager.currentLineIndex;
                     const anchorY = Math.round(height * 0.40);
                     const minY = originY;
@@ -1081,7 +1103,7 @@ Item {
                     }
                 }
 
-                ScrollBar.vertical: ScrollBar { active: lyricsListView.moving || hovered }
+                ScrollBar.vertical: ScrollBar { id: lpScrollBar; active: lyricsListView.moving || hovered }
 
                 // header/footer больше anchorY (40%), чтобы 1-я и последняя строки стояли ровно по центру
                 header: Item {
@@ -1094,9 +1116,18 @@ Item {
                     height: Math.max(40, Math.round(lyricsListView.height * 0.50))
                 }
 
-                onVisibleChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
-                onCountChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
-                onOriginYChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
+                onVisibleChanged: if (visible) { beginSnap(); Qt.callLater(function() { scrollToActiveLine(false); }); }
+                onCountChanged: if (visible) { beginSnap(); Qt.callLater(function() { scrollToActiveLine(false); }); }
+                // Новая модель строк (смена трека) — сразу сбрасываем автоскролл и позицию
+                onModelChanged: {
+                    lpUserScrollCooldown.stop();
+                    lpScrollAnim.stop();
+                    userScrolling = false;
+                    beginSnap();
+                    if (visible) Qt.callLater(function() { scrollToActiveLine(false); });
+                }
+                onContentHeightChanged: if (visible && snapMode && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
+                onOriginYChanged: if (visible && snapMode && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                 onWidthChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                 onHeightChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
 
@@ -1106,6 +1137,7 @@ Item {
                         lpUserScrollCooldown.stop();
                         lpScrollAnim.stop();
                         lyricsListView.userScrolling = false;
+                        lyricsListView.beginSnap();
                         Qt.callLater(function() { lyricsListView.scrollToActiveLine(false); });
                     }
                     function onTranslationChanged() {

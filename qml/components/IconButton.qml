@@ -14,6 +14,9 @@ Button {
     property color iconColor: "transparent"
     property real cornerRadius: width / 2
     property bool glassLive: Theme.ambientMotion
+    property Item glassBackdrop: null
+    readonly property bool useTrueGlass: Theme.liquidGlass && control.enabled
+        && (control.variant === "glass" || control.variant === "circle" || control.variant === "tonal")
 
     Accessible.name: tooltipText || text || iconName
     Accessible.description: tooltipText
@@ -86,29 +89,31 @@ Button {
         implicitWidth: control.implicitWidth
         implicitHeight: control.implicitHeight
 
-        // Настоящий GlassPanel для одиночных стеклянных кнопок (верхняя навигация, шапка NowPlaying и т.д.)
+        // Настоящий GlassPanel (нейтральное жидкое стекло без цвета обложки) для всех стеклянных/тональных кнопок
         GlassPanel {
             id: trueGlassDisk
             anchors.fill: parent
-            visible: Theme.liquidGlass && control.variant === "glass" && control.enabled
+            visible: control.useTrueGlass
+            backdrop: control.glassBackdrop ? control.glassBackdrop : (Theme.pageBackdropItem ? Theme.pageBackdropItem : Theme.backdropItem)
             cornerRadius: control.cornerRadius
             elevationShadow: false
             live: control.glassLive
-            tint: control.pressed
-                ? Theme.glassButtonPressed
-                : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)
+            tint: control.checked
+                ? (control.pressed ? Theme.glassFilledPressed : (control.hovered ? Theme.glassFilledHover : Theme.glassFilledBg))
+                : (control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint))
+            fallbackTint: control.checked ? Theme.glassFilledBg : Theme.glassButtonTint
             edgeColor: control.visualFocus
                 ? Theme.primary
-                : Qt.rgba(1, 1, 1, Theme.isDark ? (control.hovered ? 0.12 : 0.05) : 0.14)
-            highlightColor: Qt.rgba(1, 1, 1, Theme.isDark ? 0.10 : 0.22)
+                : Qt.rgba(1, 1, 1, Theme.isDark ? (control.hovered ? 0.24 : 0.14) : 0.28)
+            highlightColor: Qt.rgba(1, 1, 1, Theme.isDark ? 0.30 : 0.42)
         }
 
-        // Тело стеклянной/тональной кнопки на токенах Theme
+        // Тело стеклянной/тональной кнопки на токенах Theme (запасной режим / стандартная тема)
         Rectangle {
             id: glassDisk
             anchors.fill: parent
             radius: control.cornerRadius
-            visible: !(Theme.liquidGlass && control.variant === "glass" && control.enabled)
+            visible: !control.useTrueGlass
             clip: true
 
             color: {
@@ -131,11 +136,11 @@ Button {
                 if (control.variant === "glass") {
                     return control.pressed
                         ? Theme.glassButtonPressed
-                        : (control.hovered ? Theme.glassButtonHover : Theme.glassTint);
+                        : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint);
                 }
                 if (control.variant === "circle") {
                     if (control.checked) {
-                        return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.glassCapsuleFill);
+                        return control.pressed ? Theme.glassFilledPressed : (control.hovered ? Theme.glassFilledHover : Theme.glassFilledBg);
                     }
                     return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint);
                 }

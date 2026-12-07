@@ -800,7 +800,7 @@ Item {
                                             id: pcMatchLbl
                                             anchors.centerIn: parent
                                             spacing: 4
-                                            Text { text: "✓"; font.pixelSize: 10; font.bold: true; color: "#1DB954" }
+                                            Icon { name: "check"; size: 11; color: "#1DB954" }
                                             Text {
                                                 text: qsTr("Найдено на ПК: %1").arg(SpotifyManager.matchedTracksCount)
                                                 font.pixelSize: 11
@@ -820,7 +820,7 @@ Item {
                                             id: missingLbl
                                             anchors.centerIn: parent
                                             spacing: 4
-                                            Text { text: "📥"; font.pixelSize: 10 }
+                                            Icon { name: "download"; size: 11; color: "#F28C28" }
                                             Text {
                                                 text: qsTr("Отсутствует: %1").arg(SpotifyManager.missingTracksCount)
                                                 font.pixelSize: 11
@@ -852,7 +852,7 @@ Item {
                                     iconName: "download"
                                     text: SpotifyManager.isDownloading
                                         ? qsTr("Скачивание...")
-                                        : qsTr("📥 Скачать недостающие (%1)").arg(SpotifyManager.missingTracksCount)
+                                        : qsTr("Скачать недостающие (%1)").arg(SpotifyManager.missingTracksCount)
                                     visible: SpotifyManager.missingTracksCount > 0
                                     enabled: !SpotifyManager.isDownloading && !SpotifyManager.isImporting
                                     onClicked: SpotifyManager.startDownloadMissingTracks()
@@ -1656,7 +1656,7 @@ Item {
                             Layout.alignment: Qt.AlignHCenter
                             Layout.fillWidth: true
                             Layout.maximumWidth: 520
-                            text: qsTr("Нажмите сердечко ♡ рядом с любым треком в поиске или альбоме, чтобы добавить его сюда.")
+                            text: qsTr("Нажмите кнопку «Сердце» рядом с любым треком в поиске или альбоме, чтобы добавить его сюда.")
                             font.pixelSize: Theme.fontSizeCaption
                             color: Theme.textTertiary
                             wrapMode: Text.WordWrap
@@ -2150,18 +2150,19 @@ Item {
 
                                 Repeater {
                                     model: [
-                                        { name: "⚡ Тренировка / Workout", q: "Workout" },
-                                        { name: "☕ Chill & Relax", q: "Chill" },
-                                        { name: "🚗 Phonk & Drift", q: "Phonk" },
-                                        { name: "💻 Lo-Fi Focus", q: "Lo-Fi Coding" },
-                                        { name: "🎸 Легендарный Рок", q: "Rock Hits" },
-                                        { name: "🎧 Electronic & Dance", q: "EDM Hits" },
-                                        { name: "🔥 Hip-Hop & Rap", q: "Hip-Hop" },
-                                        { name: "🌙 Ночная атмосфера", q: "Night Drive" }
+                                        { name: qsTr("Тренировка / Workout"), q: "Workout", icon: "auto_awesome" },
+                                        { name: qsTr("Chill & Relax"), q: "Chill", icon: "tune" },
+                                        { name: qsTr("Phonk & Drift"), q: "Phonk", icon: "equalizer" },
+                                        { name: qsTr("Lo-Fi Focus"), q: "Lo-Fi Coding", icon: "music_note" },
+                                        { name: qsTr("Легендарный Рок"), q: "Rock Hits", icon: "music_note_beamed" },
+                                        { name: qsTr("Electronic & Dance"), q: "EDM Hits", icon: "output_buds" },
+                                        { name: qsTr("Hip-Hop & Rap"), q: "Hip-Hop", icon: "bar_chart" },
+                                        { name: qsTr("Ночная атмосфера"), q: "Night Drive", icon: "dark_mode" }
                                     ]
 
                                     delegate: ExpressiveButton {
                                         variant: "tonal"
+                                        iconName: modelData.icon
                                         text: modelData.name
                                         implicitHeight: 36
                                         onClicked: {

@@ -302,7 +302,19 @@ private:
     void setLoadingPlaylists(bool loading);
     void setIsImporting(bool importing, const QString &statusText = QString());
     void setLoadingUrl(bool loading);
-    void fetchPlaylistEmbed(const QString &type, const QString &id);
+    void fetchPlaylistEmbed(const QString &type, const QString &id,
+                            const QString &fallbackName = QString(),
+                            const QString &fallbackCover = QString());
+    void fetchDeezerPlaylistFallback(const QString &playlistName,
+                                     const QString &coverUrl,
+                                     const QString &spotifyId);
+    void resolveDirectCatalogStream(const QString &artist,
+                                    const QString &title,
+                                    const QString &coverUrl,
+                                    const QString &album,
+                                    int durationMs,
+                                    AudioPlayer *player,
+                                    const QString &key);
 
     // Генерация случайного PKCE verifier и SHA256 challenge
     void generatePkceCodes();
@@ -350,6 +362,9 @@ private:
     int m_matchedTracksCount{0};
     int m_currentDownloadIndex{0};
     int m_totalDownloadCount{0};
+    int m_downloadedSuccessCount{0};
+    QString m_lastDownloadError;
+    QVariantMap m_activeDownloadTrack;
     int m_lastImportedPlaylistId{0};
     int m_targetPlaylistId{0};
     QString m_targetPlaylistName;

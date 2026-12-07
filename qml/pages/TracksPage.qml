@@ -20,6 +20,7 @@ Item {
     signal clearSearch()
     signal openAlbumRequested(int albumId, var albumData)
     signal smartFilterChangedByUser(string filter)
+    signal openBatchTagRequested(string filterText)
 
     function selectSmartFilter(filter) {
         if (trackModel.smartFilter !== filter) {
@@ -121,6 +122,14 @@ Item {
                 text: qsTr("Очистить поиск")
                 visible: trackModel.filterText.length > 0
                 onClicked: root.clearSearch()
+            }
+            ExpressiveButton {
+                variant: "tonal"
+                iconName: "edit"
+                text: qsTr("Теги / Файлы")
+                tooltipText: qsTr("Пакетный редактор тегов (RegExp) и переименователь файлов по шаблону")
+                visible: trackModel.count > 0
+                onClicked: root.openBatchTagRequested(trackModel.filterText)
             }
             ExpressiveButton {
                 variant: "tonal"

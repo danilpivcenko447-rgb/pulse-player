@@ -380,11 +380,11 @@ QColor PaletteExtractor::hctToRgb(float hue, float chroma, float tone)
 M3Palette PaletteExtractor::generatePalette(float hue, float chroma, bool isDark)
 {
     M3Palette p;
-    // Если насыщенность очень низкая, обложка чёрно-белая/монохромная -> нейтральная палитра
-    const bool isMonochrome = (chroma < 8.0f);
+    // Если насыщенность низкая, обложка чёрно-белая/каменная/монохромная -> чистая нейтральная палитра без розовых/цветных примесей
+    const bool isMonochrome = (chroma < 15.0f);
     const float tertiaryHue = std::fmod(hue + 60.0f, 360.0f);
-    const float effChroma = isMonochrome ? 0.0f : std::clamp(chroma, 24.0f, 64.0f);
-    const float secChroma = isMonochrome ? 0.0f : 16.0f;
+    const float effChroma = isMonochrome ? 0.0f : std::clamp(chroma, 18.0f, 60.0f);
+    const float secChroma = isMonochrome ? 0.0f : 14.0f;
     // Для темной темы адаптируем насыщенность поверхностей к обложке (Скриншот 5),
     // чтобы фон приобретал глубокий благородный оттенок альбома
     const float surfChroma = isMonochrome ? 0.0f : std::clamp(chroma * 0.22f, 3.5f, 14.0f);
@@ -522,9 +522,9 @@ public:
                 float h = 0.0f, c = 0.0f, t = 0.0f;
                 PaletteExtractor::rgbToHct(r, g, b, h, c, t);
 
-                // Игнорируем пиксели без выраженного цвета (хрома < 6),
+                // Игнорируем пиксели без выраженного цвета (хрома < 10),
                 // а также экстремально тёмные (тон < 6) и пересвеченные (тон > 96)
-                if (c < 6.0f || t < 6.0f || t > 96.0f) {
+                if (c < 10.0f || t < 6.0f || t > 96.0f) {
                     continue;
                 }
 
@@ -541,10 +541,9 @@ public:
             }
         }
 
-        // Если красочных пикселей достаточно много (не монохромная/чёрно-белая обложка).
-        // Анализируем гистограмму оттенков со сглаживанием соседних корзин (циклическая свёртка 10° корзин),
-        // чтобы родственные оттенки естественно усиливали друг друга.
-        if (colorfulPixels >= 48) {
+        // Требуем заметную долю реально цветных пикселей (>= ~6% от 64x64),
+        // чтобы мелкие надписи/логотипы на серых и ч/б обложках не окрашивали интерфейс в розовый/оранжевый.
+        if (colorfulPixels >= 240) {
             std::vector<float> smoothedScores(kBins, 0.0f);
             for (int b = 0; b < kBins; ++b) {
                 const int prev = (b - 1 + kBins) % kBins;
@@ -561,10 +560,10 @@ public:
                 }
             }
 
-            if (bestBin >= 0 && binScores[bestBin] > 0.0f && binCounts[bestBin] >= 12) {
+            if (bestBin >= 0 && binScores[bestBin] > 0.0f && binCounts[bestBin] >= 56) {
                 const float candHue = binHueSum[bestBin] / binScores[bestBin];
                 const float candChroma = binChromaSum[bestBin] / binScores[bestBin];
-                if (candChroma >= 10.0f) {
+                if (candChroma >= 15.0f) {
                     bestHue = candHue;
                     bestChroma = candChroma;
                     foundColor = true;
@@ -590,7 +589,7 @@ private:
 
 void PaletteExtractor::applyExtractedSeed(float hue, float chroma, const QString &key, bool foundColor)
 {
-    if (foundColor && chroma >= 10.0f) {
+    if (foundColor && chroma >= 15.0f) {
         m_hue = hue;
         m_chroma = chroma;
     } else {

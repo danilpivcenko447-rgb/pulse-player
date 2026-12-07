@@ -8,6 +8,8 @@
 #include <QtQml/qqmlregistration.h>
 #include "databasemanager.h"
 
+class QNetworkAccessManager;
+
 /**
  * @brief Контроллер статистики прослушиваний для QML интерфейса.
  * Поддерживает фильтрацию по периодам (7 дней, 30 дней, всё время),
@@ -41,6 +43,7 @@ class StatsManager : public QObject
     Q_PROPERTY(int patienceIndex READ patienceIndex NOTIFY statsUpdated)
     Q_PROPERTY(QString patienceTitle READ patienceTitle NOTIFY statsUpdated)
     Q_PROPERTY(QString patienceDescription READ patienceDescription NOTIFY statsUpdated)
+    Q_PROPERTY(QVariantMap topArtistPercentile READ topArtistPercentile NOTIFY topArtistPercentileChanged)
     Q_PROPERTY(bool isLoading READ isLoading NOTIFY isLoadingChanged)
 
 public:
@@ -73,16 +76,24 @@ public:
     int patienceIndex() const;
     QString patienceTitle() const;
     QString patienceDescription() const;
+    QVariantMap topArtistPercentile() const;
 
     bool isLoading() const;
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void clearHistory();
+    Q_INVOKABLE void fetchTopArtistPercentile(const QString &artistName, int userPlays);
+    static QVariantMap estimateArtistPercentile(const QString &artistName,
+                                                int userPlays,
+                                                qint64 globalListeners,
+                                                qint64 globalPlaycount,
+                                                const QString &sourceLabel);
 
 signals:
     void periodChanged();
     void statsUpdated();
     void isLoadingChanged();
+    void topArtistPercentileChanged();
 
 private:
     static QString formatTimeDetailed(qint64 ms);
@@ -102,4 +113,7 @@ private:
     QString m_peakHour;
     bool m_isLoading{false};
     QTimer *m_refreshThrottle{nullptr};
+    QNetworkAccessManager *m_net{nullptr};
+    QVariantMap m_topArtistPercentile;
+    QString m_lastPercentileKey;
 };

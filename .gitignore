@@ -63,3 +63,12 @@ Desktop.ini
 BitChord-1.8.1/
 scratch/
 __pycache__/
+
+.kimi-tmp/
+*.log
+*.tmp
+app_*.txt
+test_*.txt
+run_log.txt
+np_*.txt
+hero_code.txt

@@ -48,7 +48,7 @@ int chooseDecimationFactor(int dsdRate, int maxOutputRate)
 
 } // namespace
 
-DsdDecoder::ParseInfo DsdDecoder::parseContainer(QFile &file, const QString &filePath)
+DsdDecoder::ParseInfo DsdDecoder::parseContainer(QIODevice &file, const QString &filePath)
 {
     ParseInfo info;
     if (!file.isOpen()) {
@@ -196,7 +196,7 @@ DsdDecoder::ParseInfo DsdDecoder::parseContainer(QFile &file, const QString &fil
     return info;
 }
 
-void DsdDecoder::extractId3Tags(QFile &file, qint64 offset, quint64 size, DsdMetadata &outMeta)
+void DsdDecoder::extractId3Tags(QIODevice &file, qint64 offset, quint64 size, DsdMetadata &outMeta)
 {
     if (offset < 0 || size < 10 || size > 32 * 1024 * 1024) {
         return;
@@ -308,7 +308,12 @@ void DsdDecoder::buildDecimationLut(int decimationFactor, bool lsbFirst)
     }
 }
 
-bool DsdDecoder::open(const QString &filePath, int maxOutputRate)
+QIODevice *DsdDecoder::activeDevice()
+{
+    return m_inMemory ? static_cast<QIODevice *>(&m_memBuffer) : static_cast<QIODevice *>(&m_file);
+}
+
+bool DsdDecoder::open(const QString &filePath, int maxOutputRate, bool memoryPlay)
 {
     close();
 
@@ -317,7 +322,26 @@ bool DsdDecoder::open(const QString &filePath, int maxOutputRate)
         return false;
     }
 
-    m_info = parseContainer(m_file, filePath);
+    // Memory Play для DSD: целиком загружаем файл (до 512 МБ) в RAM и отпускаем диск
+    constexpr qint64 kMaxMemoryPlayBytes = 512LL * 1024 * 1024;
+    if (memoryPlay && m_file.size() > 0 && m_file.size() <= kMaxMemoryPlayBytes) {
+        m_memBytes = m_file.readAll();
+        if (!m_memBytes.isEmpty()) {
+            m_file.close();
+            m_memBuffer.setBuffer(&m_memBytes);
+            if (m_memBuffer.open(QIODevice::ReadOnly)) {
+                m_inMemory = true;
+            } else {
+                m_memBytes.clear();
+                if (!m_file.open(QIODevice::ReadOnly)) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    QIODevice *dev = activeDevice();
+    m_info = parseContainer(*dev, filePath);
     if (!m_info.valid) {
         close();
         return false;
@@ -338,7 +362,7 @@ bool DsdDecoder::open(const QString &filePath, int maxOutputRate)
         : 0;
 
     if (m_info.id3Offset >= 0 && m_info.id3Size > 0) {
-        extractId3Tags(m_file, m_info.id3Offset, m_info.id3Size, m_metadata);
+        extractId3Tags(*dev, m_info.id3Offset, m_info.id3Size, m_metadata);
     }
     if (m_metadata.title.isEmpty()) {
         m_metadata.title = QFileInfo(filePath).completeBaseName();
@@ -362,7 +386,7 @@ bool DsdDecoder::open(const QString &filePath, int maxOutputRate)
     m_chunkLen = 0;
     m_currentDsdByteIndex = 0;
 
-    if (!m_file.seek(m_info.dataOffset)) {
+    if (!dev->seek(m_info.dataOffset)) {
         close();
         return false;
     }
@@ -374,6 +398,11 @@ bool DsdDecoder::open(const QString &filePath, int maxOutputRate)
 void DsdDecoder::close()
 {
     m_isOpen = false;
+    m_inMemory = false;
+    if (m_memBuffer.isOpen()) {
+        m_memBuffer.close();
+    }
+    m_memBytes.clear();
     if (m_file.isOpen()) {
         m_file.close();
     }
@@ -415,7 +444,7 @@ bool DsdDecoder::seekMs(qint64 positionMs)
         const quint64 byteInBlock = targetByte % blockSize;
         const qint64 blockOffset = m_info.dataOffset
             + static_cast<qint64>(blockIdx * blockSize * static_cast<quint64>(m_info.channels));
-        if (!m_file.seek(blockOffset)) {
+        if (!activeDevice()->seek(blockOffset)) {
             return false;
         }
         m_currentDsdByteIndex = blockIdx * blockSize;
@@ -429,7 +458,7 @@ bool DsdDecoder::seekMs(qint64 positionMs)
     } else {
         const qint64 byteOffset = m_info.dataOffset
             + static_cast<qint64>(targetByte * static_cast<quint64>(m_info.channels));
-        if (!m_file.seek(byteOffset)) {
+        if (!activeDevice()->seek(byteOffset)) {
             return false;
         }
         m_currentDsdByteIndex = targetByte;
@@ -466,7 +495,7 @@ bool DsdDecoder::refillDsdChannelsChunk()
     const int channels = m_info.channels;
     if (m_info.type == ContainerType::Dsf) {
         const qint64 blockBytesAll = static_cast<qint64>(m_info.dsfBlockSize) * channels;
-        const QByteArray raw = m_file.read(blockBytesAll);
+        const QByteArray raw = activeDevice()->read(blockBytesAll);
         if (raw.size() < channels) {
             m_chunkPos = 0;
             m_chunkLen = 0;
@@ -496,7 +525,7 @@ bool DsdDecoder::refillDsdChannelsChunk()
     // DFF: байтовое чередование [ch0][ch1]...
     constexpr int framesPerRead = 4096;
     const quint64 readChBytes = std::min<quint64>(framesPerRead, remainingBytes);
-    const QByteArray raw = m_file.read(static_cast<qint64>(readChBytes) * channels);
+    const QByteArray raw = activeDevice()->read(static_cast<qint64>(readChBytes) * channels);
     const int gotFrames = raw.size() / channels;
     if (gotFrames <= 0) {
         m_chunkPos = 0;

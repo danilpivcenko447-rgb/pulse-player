@@ -144,11 +144,9 @@ AudioPlayer::AudioPlayer(QObject *parent)
     m_currentDspFadeVolume.store(m_userVolume, std::memory_order_relaxed);
     m_wasapiBufferMs.store(qBound(25, settings.value(QStringLiteral("audio/wasapiBufferMs"), 100).toInt(), 500),
                            std::memory_order_relaxed);
-    m_wasapiExclusive.store(settings.value(QStringLiteral("audio/wasapiExclusive"), false).toBool(),
-                            std::memory_order_relaxed);
-    if (m_wasapiExclusive.load(std::memory_order_relaxed)) {
-        m_player->setAudioBufferOutput(m_audioBufferOutput);
-    }
+    // Режим WASAPI Exclusive отключён: всегда используем WASAPI Shared, чтобы системные звуки Windows не блокировались
+    m_wasapiExclusive.store(false, std::memory_order_relaxed);
+    settings.setValue(QStringLiteral("audio/wasapiExclusive"), false);
 
     // Инициализация мониторинга устройств вывода звука
     m_mediaDevices = new QMediaDevices(this);
@@ -176,7 +174,14 @@ AudioPlayer::AudioPlayer(QObject *parent)
     }
     updateAudioDevicesList();
     m_crossfadeMs = settings.value(QStringLiteral("audio/crossfadeMs"), 0).toInt();
+    m_skipCrossfadeSameAlbum = settings.value(QStringLiteral("audio/skipCrossfadeSameAlbum"), true).toBool();
+    m_pauseFadeMs = qBound(0, settings.value(QStringLiteral("audio/pauseFadeMs"), 220).toInt(), 1000);
+    m_switchFadeMs = qBound(0, settings.value(QStringLiteral("audio/switchFadeMs"), 160).toInt(), 1000);
     m_replayGainEnabled = settings.value(QStringLiteral("audio/replayGainEnabled"), true).toBool();
+    m_replayGainMode = qBound(0, settings.value(QStringLiteral("audio/replayGainMode"), 0).toInt(), 1);
+    m_replayGainFallbackPreampDb = qBound(-12.0, settings.value(QStringLiteral("audio/replayGainFallbackPreampDb"), 0.0).toDouble(), 6.0);
+    m_memoryPlayEnabled = settings.value(QStringLiteral("audio/memoryPlayEnabled"), false).toBool();
+    m_memoryAudioBuffer = new QBuffer(this);
     m_closeToTray = settings.value(QStringLiteral("window/closeToTray"), true).toBool();
     m_playbackRate = qBound(0.5, settings.value(QStringLiteral("audio/playbackRate"), 1.0).toDouble(), 2.0);
     m_skipSilence = settings.value(QStringLiteral("audio/skipSilence"), false).toBool();
@@ -354,6 +359,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
     // Сохранение сессии при нормальном завершении приложения
     if (qApp) {
         connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() {
+            m_cleanShutdownFlag = true;
             saveSession();
         });
     }
@@ -369,7 +375,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
         }
     });
 
-    // Таймер лёгкого анализатора бита (~30 Гц, работает только при воспроизведении и открытом окне)
+    // Таймер лёгкого анализатора бита и 60 FPS FFT-спектра
     m_meterTimer = new QTimer(this);
     m_meterTimer->setInterval(33);
     connect(m_meterTimer, &QTimer::timeout, this, &AudioPlayer::updateAudioMeter);
@@ -378,6 +384,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
 
 AudioPlayer::~AudioPlayer()
 {
+    m_cleanShutdownFlag = true;
     saveSession();
     releaseAudioMeter();
     m_eqPlayingFlag.store(false, std::memory_order_release);
@@ -418,7 +425,9 @@ bool AudioPlayer::runWithFileUnlocked(const QString &localFilePath, const std::f
     }
 
     const QString normCurrent = QDir::cleanPath(QDir::fromNativeSeparators(m_currentFilePath));
-    const bool releaseActive = m_hasTrack && !m_isSpotifyTrack && !normCurrent.isEmpty()
+    // Если активен Memory Play (файл уже целиком в ОЗУ), QMediaPlayer не держит дескриптор файла на диске —
+    // перезапись тегов проходит мгновенно без остановки воспроизведения и без скачка текста/позиции.
+    const bool releaseActive = m_hasTrack && !m_isSpotifyTrack && !m_isMemoryLoaded && !normCurrent.isEmpty()
                             && normCurrent.compare(normTarget, Qt::CaseInsensitive) == 0 && m_player;
 
     bool wasPlaying = false;
@@ -426,19 +435,56 @@ bool AudioPlayer::runWithFileUnlocked(const QString &localFilePath, const std::f
     if (releaseActive) {
         wasPlaying = isPlaying();
         savedPos = position();
+        // Глушим сигналы positionChanged(0) во время stop()/setSource(QUrl()),
+        // НЕ выставляя m_pendingRestorePosition заранее (иначе stop() потребит его на старом BufferedMedia!)
+        m_isReleasingFileForWrite = true;
+        m_currentDspFadeVolume.store(0.0f, std::memory_order_release);
+        if (m_audioOutput) {
+            m_audioOutput->setVolume(0.0f);
+        }
         // На Windows QtMultimedia/FFmpeg удерживает дескриптор файла открытым — временно снимаем source перед записью тегов
         resetEqualizerBuffers();
         m_player->stop();
         m_player->setSource(QUrl());
+        if (m_memoryAudioBuffer && m_memoryAudioBuffer->isOpen()) {
+            m_memoryAudioBuffer->close();
+        }
+        m_memoryAudioBytes.clear();
+        m_isMemoryLoaded = false;
+        m_memoryBufferMb = 0.0;
     }
 
     const bool ok = writer();
 
     if (releaseActive) {
-        m_player->setSource(QUrl::fromLocalFile(localFilePath));
-        m_player->setPlaybackRate(m_playbackRate);
+        // Теперь старый source полностью снят — можно безопасно выставить целевую позицию и загрузить файл заново
         m_pendingRestorePosition = savedPos;
         m_pendingAutoPlay = wasPlaying;
+        m_isReleasingFileForWrite = false;
+        bool loadedInMem = false;
+        if (m_memoryPlayEnabled) {
+            QFile f(localFilePath);
+            constexpr qint64 kMaxMemoryPlayBytes = 512LL * 1024 * 1024;
+            if (f.exists() && f.size() > 0 && f.size() <= kMaxMemoryPlayBytes && f.open(QIODevice::ReadOnly)) {
+                m_memoryAudioBytes = f.readAll();
+                f.close();
+                if (!m_memoryAudioBytes.isEmpty() && m_memoryAudioBuffer) {
+                    m_memoryAudioBuffer->setBuffer(&m_memoryAudioBytes);
+                    if (m_memoryAudioBuffer->open(QIODevice::ReadOnly)) {
+                        m_player->setSourceDevice(m_memoryAudioBuffer, QUrl::fromLocalFile(localFilePath));
+                        loadedInMem = true;
+                        m_isMemoryLoaded = true;
+                        m_memoryBufferMb = static_cast<double>(m_memoryAudioBytes.size()) / (1024.0 * 1024.0);
+                    }
+                }
+            }
+        }
+        if (!loadedInMem) {
+            m_memoryAudioBytes.clear();
+            m_player->setSource(QUrl::fromLocalFile(localFilePath));
+        }
+        emit memoryPlayStatusChanged();
+        m_player->setPlaybackRate(m_playbackRate);
         m_player->pause();
         applyPendingRestorePosition();
     }
@@ -452,7 +498,8 @@ bool AudioPlayer::isPlaying() const
         return m_dsdPlaying;
     }
     return (m_player && m_player->playbackState() == QMediaPlayer::PlayingState && !m_isFadingToPause)
-        || m_pendingAutoPlayStart;
+        || m_pendingAutoPlayStart
+        || m_isSwitchingTrack;
 }
 
 qint64 AudioPlayer::position() const
@@ -481,7 +528,15 @@ qint64 AudioPlayer::duration() const
         return m_dsdDecoder.durationMs();
     }
     if (m_player && m_player->duration() > 0) {
-        return m_player->duration();
+        // В момент смены трека QMediaPlayer ещё держит источник ПРЕДЫДУЩЕГО файла и отдаёт его длительность.
+        // Раньше это уходило в поиск текста (LRCLIB сопоставляет версии по длительности) и в ключ кэша —
+        // из-за чего подбирался текст другой версии трека, и строки караоке шли не в такт.
+        const QUrl src = m_player->source();
+        const bool sameTrack = !src.isLocalFile()
+            || QDir::cleanPath(src.toLocalFile()).compare(QDir::cleanPath(m_currentFilePath), Qt::CaseInsensitive) == 0;
+        if (sameTrack || m_tagDurationMs <= 0) {
+            return m_player->duration();
+        }
     }
     return m_tagDurationMs;
 }
@@ -595,15 +650,24 @@ void AudioPlayer::setQueue(const QVariantList &tracks, int startIndex)
 void AudioPlayer::playQueueIndex(int index)
 {
     cancelCrossfade();
+    ++m_manualSwitchGeneration;
+    m_isSwitchingTrack = false;
     m_pendingAutoPlayStart = false;
     m_pendingFadeInOnReady = false;
     m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qBound(100, m_crossfadeMs / 4, 200) : 110;
-        fadeVolume(0.0f, fadeTime, [this, index]() {
-            m_playbackQueue.playDisplayIndex(index);
+        m_isSwitchingTrack = true;
+        const quint64 switchGen = m_manualSwitchGeneration;
+        const int fadeTime = qMin(m_switchFadeMs, 110);
+        fadeVolume(0.0f, fadeTime, [this, index, switchGen]() {
+            // Короткая пауза 20 мс на опустошение буфера вывода перед декодером нового трека (плавно и без щелчка)
+            QTimer::singleShot(20, this, [this, index, switchGen]() {
+                if (switchGen != m_manualSwitchGeneration) return;
+                m_playbackQueue.playDisplayIndex(index);
+            });
         });
     } else {
+        m_isSwitchingTrack = false;
         m_playbackQueue.playDisplayIndex(index);
     }
 }
@@ -617,28 +681,26 @@ void AudioPlayer::playNext()
 {
     if (m_playbackQueue.isEmpty()) {
         cancelCrossfade();
-        return;
-    }
-    // Если следующий трек уже предзагружен в standbyPlayer — делаем мгновенный мягкий перекрёстный переход без паузы
-    if (!m_isCrossfading && !m_isDsdTrack && m_standbyPreloaded
-        && m_standbyQueueIndex == m_playbackQueue.nextIndex()
-        && m_player && m_player->playbackState() == QMediaPlayer::PlayingState
-        && m_standbyPlayer
-        && (m_standbyPlayer->mediaStatus() == QMediaPlayer::LoadedMedia
-            || m_standbyPlayer->mediaStatus() == QMediaPlayer::BufferedMedia)) {
-        m_isFadingToPause = false;
-        const qint64 quickXfade = (m_crossfadeMs > 0) ? static_cast<qint64>(qBound(350, m_crossfadeMs, 900)) : 320;
-        startCrossfade(quickXfade);
+        ++m_manualSwitchGeneration;
+        m_isSwitchingTrack = false;
         return;
     }
     cancelCrossfade();
+    ++m_manualSwitchGeneration;
     m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qBound(100, m_crossfadeMs / 4, 200) : 110;
-        fadeVolume(0.0f, fadeTime, [this]() {
-            m_playbackQueue.playNext(false);
+        m_isSwitchingTrack = true;
+        const quint64 switchGen = m_manualSwitchGeneration;
+        const int fadeTime = qMin(m_switchFadeMs, 110);
+        fadeVolume(0.0f, fadeTime, [this, switchGen]() {
+            // Короткая пауза 20 мс на опустошение буфера вывода перед запуском следующего трека
+            QTimer::singleShot(20, this, [this, switchGen]() {
+                if (switchGen != m_manualSwitchGeneration) return;
+                m_playbackQueue.playNext(false);
+            });
         });
     } else {
+        m_isSwitchingTrack = false;
         m_playbackQueue.playNext(false);
     }
 }
@@ -646,7 +708,9 @@ void AudioPlayer::playNext()
 void AudioPlayer::playPrevious()
 {
     cancelCrossfade();
+    ++m_manualSwitchGeneration;
     if (m_playbackQueue.isEmpty()) {
+        m_isSwitchingTrack = false;
         return;
     }
 
@@ -657,11 +721,18 @@ void AudioPlayer::playPrevious()
 
     m_isFadingToPause = false;
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qBound(100, m_crossfadeMs / 4, 200) : 110;
-        fadeVolume(0.0f, fadeTime, [this]() {
-            m_playbackQueue.playPrevious();
+        m_isSwitchingTrack = true;
+        const quint64 switchGen = m_manualSwitchGeneration;
+        const int fadeTime = qMin(m_switchFadeMs, 110);
+        fadeVolume(0.0f, fadeTime, [this, switchGen]() {
+            // Короткая пауза 20 мс на опустошение буфера вывода перед переключением на предыдущий трек
+            QTimer::singleShot(20, this, [this, switchGen]() {
+                if (switchGen != m_manualSwitchGeneration) return;
+                m_playbackQueue.playPrevious();
+            });
         });
     } else {
+        m_isSwitchingTrack = false;
         m_playbackQueue.playPrevious();
     }
 }
@@ -812,27 +883,39 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
     m_watchdogStallCount = 0;
     m_watchdogRecoveryCount = 0;
     m_pendingFadeInOnReady = false;
-    const bool needDspTap = m_eqDsp.isEnabled() || m_wasapiExclusive.load(std::memory_order_acquire);
+    const bool needDspTap = shouldTapAudioOutput();
     if (m_player) {
         m_player->setAudioBufferOutput(nullptr);
         if (m_player->playbackState() != QMediaPlayer::StoppedState) {
             m_player->stop();
         }
+        m_player->setSource(QUrl());
     }
-    flushEqualizerBuffersOnly(needDspTap);
+    if (m_memoryAudioBuffer && m_memoryAudioBuffer->isOpen()) {
+        m_memoryAudioBuffer->close();
+    }
+    m_memoryAudioBytes.clear();
+    if (m_isMemoryLoaded || m_memoryBufferMb > 0.0) {
+        m_isMemoryLoaded = false;
+        m_memoryBufferMb = 0.0;
+        emit memoryPlayStatusChanged();
+    }
+    flushEqualizerBuffersOnly(false); // Неблокирующий асинхронный сброс через m_dspFlushGeneration (0 мс лага GUI)
     m_eqFallbackBypass.store(false, std::memory_order_release);
 
     const bool isDsdFile = !isRemote && (localFilePath.endsWith(QLatin1String(".dsf"), Qt::CaseInsensitive)
                                       || localFilePath.endsWith(QLatin1String(".dff"), Qt::CaseInsensitive));
     if (isDsdFile) {
-        if (m_player) {
-            m_player->setSource(QUrl());
-        }
-        if (!m_dsdDecoder.open(localFilePath, 88200)) {
+        if (!m_dsdDecoder.open(localFilePath, 88200, m_memoryPlayEnabled)) {
             handlePlaybackFailure(localFilePath, tr("Не удалось открыть DSD-файл"));
             return;
         }
         m_isDsdTrack = true;
+        if (m_dsdDecoder.isInMemory()) {
+            m_isMemoryLoaded = true;
+            m_memoryBufferMb = static_cast<double>(m_dsdDecoder.memoryBytes()) / (1024.0 * 1024.0);
+            emit memoryPlayStatusChanged();
+        }
         if (startPosition > 0) {
             m_dsdDecoder.seekMs(startPosition);
             m_lastReportedPos = startPosition;
@@ -870,7 +953,32 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
         m_pendingAutoPlayStart = false;
     }
 
-    m_player->setSource(isRemote ? QUrl(localFilePath) : QUrl::fromLocalFile(localFilePath));
+    // Memory Play: целиком читаем локальный файл (до 512 МБ) в RAM для исключения дисковых микролагов
+    bool loadedInMemory = false;
+    if (m_memoryPlayEnabled && !isRemote) {
+        constexpr qint64 kMaxMemoryPlayBytes = 512LL * 1024 * 1024;
+        QFile memFile(localFilePath);
+        if (memFile.exists() && memFile.size() > 0 && memFile.size() <= kMaxMemoryPlayBytes
+            && memFile.open(QIODevice::ReadOnly)) {
+            m_memoryAudioBytes = memFile.readAll();
+            memFile.close();
+            if (!m_memoryAudioBytes.isEmpty() && m_memoryAudioBuffer) {
+                m_memoryAudioBuffer->setBuffer(&m_memoryAudioBytes);
+                if (m_memoryAudioBuffer->open(QIODevice::ReadOnly)) {
+                    m_player->setSourceDevice(m_memoryAudioBuffer, QUrl::fromLocalFile(localFilePath));
+                    loadedInMemory = true;
+                    m_isMemoryLoaded = true;
+                    m_memoryBufferMb = static_cast<double>(m_memoryAudioBytes.size()) / (1024.0 * 1024.0);
+                    emit memoryPlayStatusChanged();
+                } else {
+                    m_memoryAudioBytes.clear();
+                }
+            }
+        }
+    }
+    if (!loadedInMemory) {
+        m_player->setSource(isRemote ? QUrl(localFilePath) : QUrl::fromLocalFile(localFilePath));
+    }
     m_player->setPlaybackRate(m_playbackRate);
 
     if (startPosition > 0) {
@@ -901,7 +1009,7 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
             m_isFadingToPause = false;
             m_player->play();
             emit isPlayingChanged();
-            const int fadeInMs = m_crossfadeMs > 0 ? qBound(120, m_crossfadeMs / 4, 260) : 130;
+            const int fadeInMs = m_switchFadeMs;
             const auto st = m_player->mediaStatus();
             if (st == QMediaPlayer::LoadedMedia || st == QMediaPlayer::BufferedMedia) {
                 m_pendingFadeInOnReady = false;
@@ -914,14 +1022,15 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
                     }
                 });
             }
-            // Предзагружаем следующий трек в фоне через 400 мс для бесшовного ручного переключения
-            QTimer::singleShot(400, this, [this, loadSeq]() {
+            // Предзагружаем следующий трек в фоне через 950 мс, чтобы при быстром прокликивании не нагружать декодеры
+            QTimer::singleShot(950, this, [this, loadSeq]() {
                 if (m_trackLoadSeq == loadSeq && !m_standbyPreloaded && !m_isCrossfading && isPlaying()) {
                     preloadNextTrack();
                 }
             });
         }
     } else {
+        m_isSwitchingTrack = false;
         m_player->pause();
     }
 }
@@ -984,6 +1093,8 @@ void AudioPlayer::saveSession()
     settings.setValue(QStringLiteral("session/shuffle"), m_playbackQueue.isShuffle());
     settings.setValue(QStringLiteral("session/repeatMode"), static_cast<int>(m_playbackQueue.repeatMode()));
     settings.setValue(QStringLiteral("session/queueIndex"), m_playbackQueue.currentIndex());
+    // Во время работы чистый выход = false; true пишется только в aboutToQuit / ~AudioPlayer
+    settings.setValue(QStringLiteral("session/cleanShutdown"), m_cleanShutdownFlag);
     settings.sync();
 }
 
@@ -1003,6 +1114,12 @@ void AudioPlayer::restoreSession()
     }
 
     QSettings settings;
+    // Если процесс был снят принудительно («Снять задачу» / сбой), cleanShutdown останется false
+    const bool cleanShutdown = settings.value(QStringLiteral("session/cleanShutdown"), false).toBool();
+    m_cleanShutdownFlag = false;
+    settings.setValue(QStringLiteral("session/cleanShutdown"), false);
+    settings.sync();
+
     const QString lastFile = !rootObj.value(QStringLiteral("lastFilePath")).toString().isEmpty()
         ? rootObj.value(QStringLiteral("lastFilePath")).toString()
         : settings.value(QStringLiteral("session/lastFilePath")).toString();
@@ -1011,8 +1128,9 @@ void AudioPlayer::restoreSession()
         : settings.value(QStringLiteral("session/lastPosition"), 0).toLongLong();
     const bool wasPlaying = rootObj.contains(QStringLiteral("wasPlaying"))
         ? rootObj.value(QStringLiteral("wasPlaying")).toBool()
-        : settings.value(QStringLiteral("session/wasPlaying"), true).toBool();
-    const bool autoResume = wasPlaying || (lastPos > 0);
+        : settings.value(QStringLiteral("session/wasPlaying"), false).toBool();
+    // Автозапуск только после штатного закрытия во время игры; после снятия задачи — держим на паузе
+    const bool autoResume = cleanShutdown && wasPlaying;
     const bool shuffle = rootObj.contains(QStringLiteral("shuffle"))
         ? rootObj.value(QStringLiteral("shuffle")).toBool()
         : settings.value(QStringLiteral("session/shuffle"), false).toBool();
@@ -1117,7 +1235,7 @@ void AudioPlayer::playTrack(const QString &localFilePath)
 
     // Плавное затухание текущего трека при ручном клике на другой трек в списке
     if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
-        const int fadeTime = m_crossfadeMs > 0 ? qMin(m_crossfadeMs, 300) : 120;
+        const int fadeTime = m_switchFadeMs;
         fadeVolume(0.0f, fadeTime, [this, localFilePath]() {
             openFile(QUrl::fromLocalFile(localFilePath));
         });
@@ -1276,6 +1394,13 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
     m_isHiRes = false;
 
     // Нативный разбор метаданных DSD (.dsf / .dff) без TagLib
+    m_hasTrackRg = false;
+    m_hasAlbumRg = false;
+    m_trackRgDb = 0.0;
+    m_trackRgPeak = 0.0;
+    m_albumRgDb = 0.0;
+    m_albumRgPeak = 0.0;
+
     const QString extLowerMeta = fileInfo.suffix().toLower();
     if (extLowerMeta == QStringLiteral("dsf") || extLowerMeta == QStringLiteral("dff")) {
         const DsdMetadata dsdMeta = DsdDecoder::readMetadata(localFilePath);
@@ -1296,6 +1421,7 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
             m_currentFormatInfo = QStringLiteral("%1 MHz • 1-bit • %2")
                 .arg(QString::number(mhz, 'f', 2), m_audioCodec);
         }
+        recomputeReplayGainState();
         emit currentFormatInfoChanged();
         emit audioCodecChanged();
         emit trackTitleChanged();
@@ -1408,8 +1534,14 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                 }
             }
 
-            // Извлечение метаданных нормализации громкости ReplayGain / EBU R128
+            // Извлечение раздельных метаданных нормализации громкости Track / Album (ReplayGain / EBU R128)
             m_hasReplayGain = false;
+            m_hasTrackRg = false;
+            m_hasAlbumRg = false;
+            m_trackRgDb = 0.0;
+            m_trackRgPeak = 0.0;
+            m_albumRgDb = 0.0;
+            m_albumRgPeak = 0.0;
             m_replayGainDb = 0.0;
             m_replayGainFactor = 1.0f;
 
@@ -1423,52 +1555,49 @@ void AudioPlayer::readMetadata(const QString &localFilePath)
                     return QString();
                 };
 
-                QString gainStr = getPropStr("REPLAYGAIN_TRACK_GAIN");
-                if (gainStr.isEmpty()) {
-                    gainStr = getPropStr("R128_TRACK_GAIN");
-                }
-                if (gainStr.isEmpty()) {
-                    gainStr = getPropStr("REPLAYGAIN_ALBUM_GAIN");
-                }
-                if (gainStr.isEmpty()) {
-                    gainStr = getPropStr("R128_ALBUM_GAIN");
-                }
-
-                const QString peakStr = getPropStr("REPLAYGAIN_TRACK_PEAK").isEmpty()
-                    ? getPropStr("REPLAYGAIN_ALBUM_PEAK")
-                    : getPropStr("REPLAYGAIN_TRACK_PEAK");
-
-                if (!gainStr.isEmpty()) {
-                    QString clean = gainStr;
+                auto parseGainDb = [](const QString &raw, bool &okOut) -> double {
+                    QString clean = raw;
                     clean.remove(QStringLiteral("dB"), Qt::CaseInsensitive);
                     clean = clean.trimmed();
                     bool ok = false;
-                    double dbVal = clean.toDouble(&ok);
+                    double val = clean.toDouble(&ok);
+                    if (ok && std::abs(val) > 40.0 && !clean.contains(QLatin1Char('.'))) {
+                        val /= 256.0; // Q7.8 формат целых значений R128
+                    }
+                    okOut = ok;
+                    return val;
+                };
+
+                const QString trackStr = !getPropStr("REPLAYGAIN_TRACK_GAIN").isEmpty()
+                    ? getPropStr("REPLAYGAIN_TRACK_GAIN") : getPropStr("R128_TRACK_GAIN");
+                const QString albumStr = !getPropStr("REPLAYGAIN_ALBUM_GAIN").isEmpty()
+                    ? getPropStr("REPLAYGAIN_ALBUM_GAIN") : getPropStr("R128_ALBUM_GAIN");
+
+                if (!trackStr.isEmpty()) {
+                    bool ok = false;
+                    const double dbVal = parseGainDb(trackStr, ok);
                     if (ok) {
-                        // Преобразование формата Q7.8 для R128 целых чисел (например -256)
-                        if (std::abs(dbVal) > 40.0 && !clean.contains(QLatin1Char('.'))) {
-                            dbVal = dbVal / 256.0;
-                        }
-
-                        m_hasReplayGain = true;
-                        m_replayGainDb = dbVal;
-
-                        // Коэффициент усиления ReplayGain: 10^(dB / 20)
-                        double factor = std::pow(10.0, dbVal / 20.0);
-
-                        // Защита от клиппинга (Anti-clipping protection)
-                        bool peakOk = false;
-                        const double peakVal = peakStr.trimmed().toDouble(&peakOk);
-                        if (peakOk && peakVal > 0.0) {
-                            if (factor * peakVal > 1.0) {
-                                factor = 1.0 / peakVal;
-                            }
-                        }
-
-                        m_replayGainFactor = static_cast<float>(qBound(0.1, factor, 3.16));
+                        m_hasTrackRg = true;
+                        m_trackRgDb = dbVal;
                     }
                 }
+                if (!albumStr.isEmpty()) {
+                    bool ok = false;
+                    const double dbVal = parseGainDb(albumStr, ok);
+                    if (ok) {
+                        m_hasAlbumRg = true;
+                        m_albumRgDb = dbVal;
+                    }
+                }
+
+                bool peakOk = false;
+                const double tPeak = getPropStr("REPLAYGAIN_TRACK_PEAK").trimmed().toDouble(&peakOk);
+                if (peakOk && tPeak > 0.0) m_trackRgPeak = tPeak;
+                peakOk = false;
+                const double aPeak = getPropStr("REPLAYGAIN_ALBUM_PEAK").trimmed().toDouble(&peakOk);
+                if (peakOk && aPeak > 0.0) m_albumRgPeak = aPeak;
             }
+            recomputeReplayGainState();
         }
     }
 
@@ -1713,6 +1842,52 @@ void AudioPlayer::setCrossfadeMs(int ms)
     }
 }
 
+void AudioPlayer::setSkipCrossfadeSameAlbum(bool enabled)
+{
+    if (m_skipCrossfadeSameAlbum != enabled) {
+        m_skipCrossfadeSameAlbum = enabled;
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/skipCrossfadeSameAlbum"), m_skipCrossfadeSameAlbum);
+        emit skipCrossfadeSameAlbumChanged();
+    }
+}
+
+void AudioPlayer::setPauseFadeMs(int ms)
+{
+    const int clamped = qBound(0, ms, 1000);
+    if (m_pauseFadeMs != clamped) {
+        m_pauseFadeMs = clamped;
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/pauseFadeMs"), m_pauseFadeMs);
+        emit pauseFadeMsChanged();
+    }
+}
+
+void AudioPlayer::setSwitchFadeMs(int ms)
+{
+    const int clamped = qBound(0, ms, 1000);
+    if (m_switchFadeMs != clamped) {
+        m_switchFadeMs = clamped;
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/switchFadeMs"), m_switchFadeMs);
+        emit switchFadeMsChanged();
+    }
+}
+
+int AudioPlayer::effectiveAutoCrossfadeMs() const
+{
+    if (m_crossfadeMs <= 0) {
+        return 0;
+    }
+    if (m_skipCrossfadeSameAlbum
+        && !m_album.trimmed().isEmpty()
+        && !m_standbyAlbum.trimmed().isEmpty()
+        && m_album.trimmed().compare(m_standbyAlbum.trimmed(), Qt::CaseInsensitive) == 0) {
+        return 0;
+    }
+    return m_crossfadeMs;
+}
+
 void AudioPlayer::fadeVolume(float targetVolume, int durationMs, std::function<void()> onFinished)
 {
     m_fadeAnim.stop();
@@ -1820,7 +1995,7 @@ void AudioPlayer::play()
     m_isFadingToPause = false;
     m_eqPlayingFlag.store(true, std::memory_order_release);
     const float target = effectiveVolume();
-    const int fadeTime = m_crossfadeMs > 0 ? qBound(120, m_crossfadeMs / 4, 280) : 120;
+    const int fadeTime = m_pauseFadeMs;
 
     // Всегда стартуем воспроизведение с нулевой громкости для мягкого, бесшовного нарастания звука
     if (m_isCrossfading && m_standbyPlayer && m_standbyPlayer->playbackState() != QMediaPlayer::PlayingState) {
@@ -1882,6 +2057,7 @@ void AudioPlayer::stop()
     }
 
     cancelCrossfade();
+    m_isSwitchingTrack = false;
     m_pendingAutoPlayStart = false;
     m_pendingFadeInOnReady = false;
     m_isFadingToPause = false;
@@ -1910,6 +2086,7 @@ void AudioPlayer::stop()
 
 void AudioPlayer::handlePlaybackFailure(const QString &filePath, const QString &errorString)
 {
+    m_isSwitchingTrack = false;
     m_pendingRestorePosition = 0;
     m_pendingAutoPlay = false;
     emit trackPlaybackError(filePath, errorString.isEmpty() ? tr("Не удалось воспроизвести файл") : errorString);
@@ -1938,6 +2115,7 @@ void AudioPlayer::handlePlaybackFailure(const QString &filePath, const QString &
 
 void AudioPlayer::pause()
 {
+    m_isSwitchingTrack = false;
     if (m_isDsdTrack) {
         if (m_dsdPlaying) {
             m_dsdPlaying = false;
@@ -1974,7 +2152,7 @@ void AudioPlayer::pause()
         m_isFadingToPause = true;
         emit isPlayingChanged(); // Мгновенный отклик иконки кнопки в интерфейсе (пауза)
 
-        const int fadeTime = m_crossfadeMs > 0 ? qBound(200, m_crossfadeMs, 500) : 250;
+        const int fadeTime = m_pauseFadeMs;
         fadeVolume(0.0f, fadeTime, [this]() {
             if (m_player && m_isFadingToPause) {
                 m_eqPlayingFlag.store(false, std::memory_order_release);
@@ -2167,6 +2345,44 @@ float AudioPlayer::effectiveVolume() const
     return qBound(0.0f, m_userVolume * preamp * gain, 1.0f);
 }
 
+void AudioPlayer::recomputeReplayGainState()
+{
+    bool useAlbum = (m_replayGainMode == 1);
+    bool chosen = false;
+    double dbVal = m_replayGainFallbackPreampDb;
+    double peakVal = 0.0;
+
+    if (useAlbum) {
+        if (m_hasAlbumRg) {
+            chosen = true;
+            dbVal = m_albumRgDb;
+            peakVal = (m_albumRgPeak > 0.0) ? m_albumRgPeak : m_trackRgPeak;
+        } else if (m_hasTrackRg) {
+            chosen = true;
+            dbVal = m_trackRgDb;
+            peakVal = m_trackRgPeak;
+        }
+    } else {
+        if (m_hasTrackRg) {
+            chosen = true;
+            dbVal = m_trackRgDb;
+            peakVal = (m_trackRgPeak > 0.0) ? m_trackRgPeak : m_albumRgPeak;
+        } else if (m_hasAlbumRg) {
+            chosen = true;
+            dbVal = m_albumRgDb;
+            peakVal = m_albumRgPeak;
+        }
+    }
+
+    m_hasReplayGain = chosen;
+    m_replayGainDb = dbVal;
+    double factor = std::pow(10.0, dbVal / 20.0);
+    if (chosen && peakVal > 0.0 && (factor * peakVal) > 1.0) {
+        factor = 1.0 / peakVal;
+    }
+    m_replayGainFactor = static_cast<float>(qBound(0.1, factor, 3.16));
+}
+
 void AudioPlayer::setReplayGainEnabled(bool enabled)
 {
     if (m_replayGainEnabled != enabled) {
@@ -2175,6 +2391,44 @@ void AudioPlayer::setReplayGainEnabled(bool enabled)
         settings.setValue(QStringLiteral("audio/replayGainEnabled"), enabled);
         emit replayGainEnabledChanged();
         updateEffectiveVolume();
+    }
+}
+
+void AudioPlayer::setReplayGainMode(int mode)
+{
+    const int clamped = qBound(0, mode, 1);
+    if (m_replayGainMode != clamped) {
+        m_replayGainMode = clamped;
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/replayGainMode"), clamped);
+        recomputeReplayGainState();
+        emit replayGainModeChanged();
+        emit replayGainChanged();
+        updateEffectiveVolume();
+    }
+}
+
+void AudioPlayer::setReplayGainFallbackPreampDb(double db)
+{
+    const double clamped = qBound(-12.0, db, 6.0);
+    if (std::abs(m_replayGainFallbackPreampDb - clamped) > 0.01) {
+        m_replayGainFallbackPreampDb = clamped;
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/replayGainFallbackPreampDb"), clamped);
+        recomputeReplayGainState();
+        emit replayGainFallbackPreampChanged();
+        emit replayGainChanged();
+        updateEffectiveVolume();
+    }
+}
+
+void AudioPlayer::setMemoryPlayEnabled(bool enabled)
+{
+    if (m_memoryPlayEnabled != enabled) {
+        m_memoryPlayEnabled = enabled;
+        QSettings settings;
+        settings.setValue(QStringLiteral("audio/memoryPlayEnabled"), enabled);
+        emit memoryPlayEnabledChanged();
     }
 }
 
@@ -2190,6 +2444,21 @@ void AudioPlayer::setVolume(float volume)
         if (!m_isFadingToPause && m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
             m_fadeAnim.stop();
             updateEffectiveVolume();
+        }
+        // Пересчитываем кривую адаптивной тонкомпенсации при изменении громкости
+        if (m_cachedLoudnessEnabled) {
+            m_eqDsp.setAdvancedDsp(
+                m_cachedLimiterEnabled,
+                m_cachedCrossfeedEnabled,
+                m_cachedCrossfeedLevel,
+                m_cachedPeqSpecs,
+                m_cachedAutoEqPreampDb,
+                true,
+                static_cast<double>(m_userVolume),
+                m_cachedNightModeEnabled,
+                m_cachedTubeWarmthLevel,
+                m_cachedSubHarmonicLevel
+            );
         }
         emit volumeChanged(m_userVolume);
 
@@ -2364,6 +2633,36 @@ void AudioPlayer::showInExplorer(const QString &localFilePath)
     const QString nativePath = QDir::toNativeSeparators(localFilePath);
     // Открываем проводник с фокусом и выделением файла
     QProcess::startDetached(QStringLiteral("explorer.exe"), { QStringLiteral("/select,"), nativePath });
+}
+
+QUrl AudioPlayer::makeExportPngUrl(const QString &baseName) const
+{
+    QString baseDir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (baseDir.isEmpty()) {
+        baseDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    }
+    if (baseDir.isEmpty()) {
+        baseDir = QDir::homePath();
+    }
+    const QString exportDir = baseDir + QStringLiteral("/Pulse");
+    QDir().mkpath(exportDir);
+
+    QString sanitized = baseName.trimmed();
+    sanitized.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]+")), QStringLiteral("_"));
+    if (sanitized.isEmpty()) {
+        sanitized = QStringLiteral("Pulse_Export");
+    }
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
+    const QString fullPath = QStringLiteral("%1/%2_%3.png").arg(exportDir, sanitized, stamp);
+    return QUrl::fromLocalFile(fullPath);
+}
+
+QString AudioPlayer::urlToLocalFile(const QUrl &url) const
+{
+    if (url.isLocalFile()) {
+        return url.toLocalFile();
+    }
+    return url.toString();
 }
 
 QVariantMap AudioPlayer::getTrackProperties(const QString &localFilePath)
@@ -2838,6 +3137,7 @@ void AudioPlayer::setupActivePlayerConnections()
     m_playerConnections.append(connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState state) {
         m_eqPlayingFlag.store(state == QMediaPlayer::PlayingState, std::memory_order_release);
         if (state == QMediaPlayer::PlayingState) {
+            m_isSwitchingTrack = false;
             m_consecutivePlaybackFailures = 0;
             m_wasPlayingBeforeQuit = true;
             m_activePlayTimer.restart();
@@ -2873,6 +3173,9 @@ void AudioPlayer::setupActivePlayerConnections()
 
     // Отслеживание позиции и триггер бесшовного перехода (Gapless / Crossfade)
     m_playerConnections.append(connect(m_player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
+        if (m_isReleasingFileForWrite) {
+            return;
+        }
         if (m_pendingRestorePosition > 0) {
             applyPendingRestorePosition();
             return;
@@ -2896,7 +3199,7 @@ void AudioPlayer::setupActivePlayerConnections()
         const qint64 trackDur = duration();
         if (trackDur > 3000 && !m_isCrossfading && !m_playbackQueue.isEmpty()) {
             const qint64 remainingMs = trackDur - position;
-            const qint64 xfadeDuration = m_crossfadeMs;
+            const qint64 xfadeDuration = effectiveAutoCrossfadeMs();
 
             // 1. Предзагрузка следующего трека на standby player
             const qint64 preloadWindow = (xfadeDuration > 0) ? (xfadeDuration + 2500) : 2500;
@@ -2959,7 +3262,7 @@ void AudioPlayer::setupActivePlayerConnections()
             }
             if (m_pendingFadeInOnReady) {
                 m_pendingFadeInOnReady = false;
-                const int fadeInMs = m_crossfadeMs > 0 ? qBound(120, m_crossfadeMs / 4, 260) : 130;
+                const int fadeInMs = m_switchFadeMs;
                 fadeVolume(effectiveVolume(), fadeInMs);
             }
             if (m_pendingAutoPlayStart && m_pendingRestorePosition <= 0
@@ -3039,11 +3342,12 @@ void AudioPlayer::preloadNextTrack()
     }
 
     m_standbyFilePath = nextFilePath;
+    m_standbyAlbum = item.value(QStringLiteral("album")).toString().trimmed();
     m_standbyQueueIndex = nextIdx;
     m_standbyPreloaded = true;
 
-    // Вычисляем ReplayGain для следующего трека
-    m_standbyReplayGainFactor = 1.0f;
+    // Вычисляем ReplayGain (Track / Album + fallback Preamp) и альбом для следующего трека
+    m_standbyReplayGainFactor = static_cast<float>(qBound(0.1, std::pow(10.0, m_replayGainFallbackPreampDb / 20.0), 3.16));
 #ifdef Q_OS_WIN
     const std::wstring wideNextPath = QDir::toNativeSeparators(nextFilePath).toStdWString();
     TagLib::FileRef f(wideNextPath.c_str());
@@ -3051,13 +3355,28 @@ void AudioPlayer::preloadNextTrack()
     const QByteArray utf8NextPath = nextFilePath.toUtf8();
     TagLib::FileRef f(utf8NextPath.constData());
 #endif
-    if (!f.isNull() && f.file() && f.file()->properties().contains("REPLAYGAIN_TRACK_GAIN")) {
-        const QString gainStr = QString::fromStdString(f.file()->properties()["REPLAYGAIN_TRACK_GAIN"].front().to8Bit(true));
-        const QString numStr = gainStr.split(QLatin1Char(' ')).first();
-        bool ok = false;
-        const double gainDb = numStr.toDouble(&ok);
-        if (ok) {
-            m_standbyReplayGainFactor = static_cast<float>(std::pow(10.0, gainDb / 20.0));
+    if (!f.isNull()) {
+        if (m_standbyAlbum.isEmpty() && f.tag()) {
+            m_standbyAlbum = QString::fromStdWString(f.tag()->album().toWString()).trimmed();
+        }
+        if (f.file()) {
+            const auto &pm = f.file()->properties();
+            const char *primaryKey = (m_replayGainMode == 1) ? "REPLAYGAIN_ALBUM_GAIN" : "REPLAYGAIN_TRACK_GAIN";
+            const char *secondaryKey = (m_replayGainMode == 1) ? "REPLAYGAIN_TRACK_GAIN" : "REPLAYGAIN_ALBUM_GAIN";
+            QString gainStr;
+            if (pm.contains(primaryKey) && !pm[primaryKey].isEmpty()) {
+                gainStr = QString::fromStdString(pm[primaryKey].front().to8Bit(true));
+            } else if (pm.contains(secondaryKey) && !pm[secondaryKey].isEmpty()) {
+                gainStr = QString::fromStdString(pm[secondaryKey].front().to8Bit(true));
+            }
+            if (!gainStr.isEmpty()) {
+                const QString numStr = gainStr.split(QLatin1Char(' ')).first();
+                bool ok = false;
+                const double gainDb = numStr.toDouble(&ok);
+                if (ok) {
+                    m_standbyReplayGainFactor = static_cast<float>(qBound(0.1, std::pow(10.0, gainDb / 20.0), 3.16));
+                }
+            }
         }
     }
 
@@ -3090,6 +3409,7 @@ void AudioPlayer::startCrossfade(qint64 durationMs)
             m_player->setAudioBufferOutput(nullptr);
         }
         if (m_eqWorkerObj) {
+            // Неблокирующий сброс: GUI-поток не ждёт закрытия WASAPI (join рендер-потока + COM) при старте кроссфейда
             QMetaObject::invokeMethod(m_eqWorkerObj, [this]() {
                 flushWorkerBuffersOnly();
                 if (m_wasapiEngine && m_wasapiEngine->isOpen()) {
@@ -3097,7 +3417,7 @@ void AudioPlayer::startCrossfade(qint64 durationMs)
                     m_wasapiEngineDevice = QAudioDevice{};
                     m_wasapiEngineFormat = QAudioFormat{};
                 }
-            }, Qt::BlockingQueuedConnection);
+            }, Qt::QueuedConnection);
         }
         if (m_audioOutput) {
             m_audioOutput->setVolume(effectiveVolume());
@@ -3149,7 +3469,7 @@ void AudioPlayer::finishCrossfade()
     if (m_standbyPlayer) {
         m_standbyPlayer->setAudioBufferOutput(nullptr);
     }
-    const bool needDspTap = m_eqDsp.isEnabled() || m_wasapiExclusive.load(std::memory_order_acquire);
+    const bool needDspTap = shouldTapAudioOutput();
     if (m_player) {
         m_player->setAudioBufferOutput(needDspTap ? m_audioBufferOutput : nullptr);
     }
@@ -3159,6 +3479,7 @@ void AudioPlayer::finishCrossfade()
     m_eqCrossfadingFlag.store(false, std::memory_order_release);
     m_standbyPreloaded = false;
     m_standbyFilePath.clear();
+    m_standbyAlbum.clear();
     m_standbyQueueIndex = -1;
 
     setupActivePlayerConnections();
@@ -3181,7 +3502,7 @@ void AudioPlayer::performGaplessTransition()
 
     const QString incomingPath = m_standbyFilePath;
     const float incomingGainFactor = m_standbyReplayGainFactor;
-    const bool needDspTap = m_eqDsp.isEnabled() || m_wasapiExclusive.load(std::memory_order_acquire);
+    const bool needDspTap = shouldTapAudioOutput();
     const float standbyGain = m_replayGainEnabled ? incomingGainFactor : 1.0f;
     const float targetVol = isDspOutputActive()
         ? 0.0f
@@ -3206,6 +3527,7 @@ void AudioPlayer::performGaplessTransition()
     m_replayGainFactor = incomingGainFactor;
     m_standbyPreloaded = false;
     m_standbyFilePath.clear();
+    m_standbyAlbum.clear();
     m_standbyQueueIndex = -1;
     m_eqFallbackBypass.store(false, std::memory_order_release);
 
@@ -3226,9 +3548,16 @@ void AudioPlayer::performGaplessTransition()
     emit positionChanged(position());
     m_playbackQueue.playNext(true);
     m_isTransitionHandoff = false;
+    m_isSwitchingTrack = false;
 
     updateEffectiveVolume();
     emit isPlayingChanged();
+    const quint64 seq = ++m_trackLoadSeq;
+    QTimer::singleShot(950, this, [this, seq]() {
+        if (m_trackLoadSeq == seq && !m_standbyPreloaded && !m_isCrossfading && isPlaying()) {
+            preloadNextTrack();
+        }
+    });
 }
 
 void AudioPlayer::cancelCrossfade()
@@ -3247,6 +3576,7 @@ void AudioPlayer::cancelCrossfade()
     }
     m_standbyPreloaded = false;
     m_standbyFilePath.clear();
+    m_standbyAlbum.clear();
     m_standbyQueueIndex = -1;
     updateEffectiveVolume();
 }
@@ -3316,17 +3646,20 @@ bool AudioPlayer::wasapiExclusive() const
 
 void AudioPlayer::setWasapiExclusive(bool enabled)
 {
+    // Принудительно оставляем WASAPI Shared, чтобы не монополизировать аудиоустройство Windows
+    Q_UNUSED(enabled);
+    enabled = false;
     if (m_wasapiExclusive.load(std::memory_order_acquire) == enabled) {
         return;
     }
     m_wasapiExclusive.store(enabled, std::memory_order_release);
     if (m_player && !m_isDsdTrack) {
-        const bool needTap = m_eqDsp.isEnabled() || enabled;
-        m_player->setAudioBufferOutput(needTap ? m_audioBufferOutput : nullptr);
+        m_player->setAudioBufferOutput(shouldTapAudioOutput() ? m_audioBufferOutput : nullptr);
     }
     m_eqFallbackBypass.store(false, std::memory_order_release);
     resetEqualizerBuffers();
     if (!enabled) {
+        m_actualResampledRate.store(0, std::memory_order_release);
         setActiveOutputModeText(QString());
     }
     updateEffectiveVolume();
@@ -3351,6 +3684,78 @@ void AudioPlayer::setWasapiBufferMs(int ms)
     emit wasapiBufferMsChanged();
 }
 
+int AudioPlayer::outputSampleRate() const
+{
+    return m_outputSampleRate.load(std::memory_order_acquire);
+}
+
+void AudioPlayer::setOutputSampleRate(int sampleRate)
+{
+    // Допускаются: 0 (следовать треку), -1 (авто), либо стандартные частоты 44.1..384 кГц
+    const int normalized = (sampleRate == -1 || sampleRate == 0)
+        ? sampleRate
+        : qBound(44100, sampleRate, 384000);
+    if (m_outputSampleRate.load(std::memory_order_acquire) == normalized) {
+        return;
+    }
+    m_outputSampleRate.store(normalized, std::memory_order_release);
+    if (m_player && !m_isDsdTrack) {
+        m_player->setAudioBufferOutput(shouldTapAudioOutput() ? m_audioBufferOutput : nullptr);
+    }
+    m_eqFallbackBypass.store(false, std::memory_order_release);
+    resetEqualizerBuffers();
+    if (normalized <= 0 && !m_wasapiExclusive.load(std::memory_order_acquire)) {
+        m_actualResampledRate.store(0, std::memory_order_release);
+        setActiveOutputModeText(QString());
+    }
+    updateEffectiveVolume();
+    emit outputSampleRateChanged();
+}
+
+int AudioPlayer::outputSampleFormat() const
+{
+    return m_outputSampleFormat.load(std::memory_order_acquire);
+}
+
+void AudioPlayer::setOutputSampleFormat(int sampleFormat)
+{
+    const int clamped = qBound(0, sampleFormat, 4);
+    if (m_outputSampleFormat.load(std::memory_order_acquire) == clamped) {
+        return;
+    }
+    m_outputSampleFormat.store(clamped, std::memory_order_release);
+    if (m_wasapiExclusive.load(std::memory_order_acquire)) {
+        resetEqualizerBuffers();
+    }
+    emit outputSampleFormatChanged();
+}
+
+bool AudioPlayer::ditherEnabled() const
+{
+    return m_ditherEnabled.load(std::memory_order_acquire);
+}
+
+void AudioPlayer::setDitherEnabled(bool enabled)
+{
+    if (m_ditherEnabled.load(std::memory_order_acquire) == enabled) {
+        return;
+    }
+    m_ditherEnabled.store(enabled, std::memory_order_release);
+    if (m_eqWorkerObj) {
+        QMetaObject::invokeMethod(m_eqWorkerObj, [this, enabled]() {
+            if (m_wasapiEngine && m_wasapiEngine->isOpen()) {
+                m_wasapiEngine->setDitherEnabled(enabled);
+            }
+        }, Qt::QueuedConnection);
+    }
+    emit ditherEnabledChanged();
+}
+
+int AudioPlayer::actualResampledRate() const
+{
+    return m_actualResampledRate.load(std::memory_order_acquire);
+}
+
 QString AudioPlayer::activeOutputModeText() const
 {
     return m_activeOutputModeText;
@@ -3364,11 +3769,32 @@ void AudioPlayer::setActiveOutputModeText(const QString &text)
     }
 }
 
+bool AudioPlayer::shouldTapAudioOutput() const
+{
+    return m_eqDsp.isAnyDspActive()
+        || m_wasapiExclusive.load(std::memory_order_acquire)
+        || (m_outputSampleRate.load(std::memory_order_acquire) > 0)
+        || m_spectrumActive.load(std::memory_order_acquire);
+}
+
 bool AudioPlayer::isDspOutputActive() const
 {
-    return (m_eqDsp.isEnabled() || m_wasapiExclusive.load(std::memory_order_acquire))
+    return shouldTapAudioOutput()
         && !m_eqCrossfadingFlag.load(std::memory_order_acquire)
         && !m_eqFallbackBypass.load(std::memory_order_acquire);
+}
+
+void AudioPlayer::syncAudioBufferTap(bool wasTapping)
+{
+    const bool nowTapping = shouldTapAudioOutput();
+    if (wasTapping != nowTapping) {
+        if (m_player && !m_isDsdTrack) {
+            m_player->setAudioBufferOutput(nowTapping ? m_audioBufferOutput : nullptr);
+        }
+        m_eqFallbackBypass.store(false, std::memory_order_release);
+        resetEqualizerBuffers();
+    }
+    updateEffectiveVolume();
 }
 
 void AudioPlayer::updateEqualizer(bool enabled,
@@ -3379,7 +3805,7 @@ void AudioPlayer::updateEqualizer(bool enabled,
                                   double balance,
                                   bool mono)
 {
-    const bool wasEnabled = m_eqDsp.isEnabled();
+    const bool wasTapping = shouldTapAudioOutput();
 
     std::vector<double> gainVec;
     gainVec.reserve(gains.size());
@@ -3390,24 +3816,21 @@ void AudioPlayer::updateEqualizer(bool enabled,
     // При уже включённом эквалайзере меняем только целевые коэффициенты — плавное сглаживание
     // внутри AudioEqualizerDsp перестроит фильтры без сброса буферов и без щелчков.
     m_eqDsp.configure(enabled, preampDb, gainVec, bassDb, trebleDb, balance, mono);
-
-    if (enabled != wasEnabled) {
-        if (m_player && !m_isDsdTrack) {
-            const bool needTap = enabled || m_wasapiExclusive.load(std::memory_order_acquire);
-            m_player->setAudioBufferOutput(needTap ? m_audioBufferOutput : nullptr);
-        }
-        m_eqFallbackBypass.store(false, std::memory_order_release);
-        resetEqualizerBuffers();
-    }
-    updateEffectiveVolume();
+    syncAudioBufferTap(wasTapping);
 }
 
 void AudioPlayer::updateAdvancedDsp(bool limiterEnabled,
                                     bool crossfeedEnabled,
                                     double crossfeedLevel,
                                     const QString &autoEqRaw,
-                                    double autoEqPreampDb)
+                                    double autoEqPreampDb,
+                                    bool loudnessEnabled,
+                                    bool nightModeEnabled,
+                                    double tubeWarmthLevel,
+                                    double subHarmonicLevel)
 {
+    const bool wasTapping = shouldTapAudioOutput();
+
     std::vector<AudioEqualizerDsp::PeqBandSpec> specs;
     if (!autoEqRaw.isEmpty()) {
         const QStringList items = autoEqRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts);
@@ -3424,7 +3847,31 @@ void AudioPlayer::updateAdvancedDsp(bool limiterEnabled,
             }
         }
     }
-    m_eqDsp.setAdvancedDsp(limiterEnabled, crossfeedEnabled, crossfeedLevel, specs, autoEqPreampDb);
+
+    m_cachedLimiterEnabled = limiterEnabled;
+    m_cachedCrossfeedEnabled = crossfeedEnabled;
+    m_cachedCrossfeedLevel = crossfeedLevel;
+    m_cachedAutoEqRaw = autoEqRaw;
+    m_cachedAutoEqPreampDb = autoEqPreampDb;
+    m_cachedLoudnessEnabled = loudnessEnabled;
+    m_cachedNightModeEnabled = nightModeEnabled;
+    m_cachedTubeWarmthLevel = std::clamp(tubeWarmthLevel, 0.0, 1.0);
+    m_cachedSubHarmonicLevel = std::clamp(subHarmonicLevel, 0.0, 1.0);
+    m_cachedPeqSpecs = specs;
+
+    m_eqDsp.setAdvancedDsp(
+        limiterEnabled,
+        crossfeedEnabled,
+        crossfeedLevel,
+        specs,
+        autoEqPreampDb,
+        loudnessEnabled,
+        static_cast<double>(m_userVolume),
+        nightModeEnabled,
+        m_cachedTubeWarmthLevel,
+        m_cachedSubHarmonicLevel
+    );
+    syncAudioBufferTap(wasTapping);
 }
 
 void AudioPlayer::checkPlaybackWatchdog()
@@ -3489,7 +3936,11 @@ void AudioPlayer::flushWorkerBuffersOnly()
         m_eqFlushTimer->stop();
     }
     m_eqPendingPcmData.clear();
+    m_workerNeedsFadeIn = true;
+    m_workerFadeInDoneFrames = 0;
+    m_workerFadeInTotalFrames = 0;
     m_eqDsp.reset();
+    m_audioResampler.reset();
     if (m_eqAudioSink && m_eqAudioSink->state() != QAudio::StoppedState) {
         m_eqAudioSink->reset();
     }
@@ -3520,12 +3971,20 @@ void AudioPlayer::resetWorkerAudioSink()
         m_eqFlushTimer->stop();
     }
     m_eqPendingPcmData.clear();
+    m_workerNeedsFadeIn = true;
+    m_workerFadeInDoneFrames = 0;
+    m_workerFadeInTotalFrames = 0;
     m_eqDsp.reset();
+    m_audioResampler.reset();
+    m_autoRateCachedDevId.clear();
+    m_autoRateCachedIn = 0;
+    m_autoRateCachedOut = 0;
     if (m_wasapiEngine && m_wasapiEngine->isOpen()) {
         m_wasapiEngine->close();
     }
     m_wasapiEngineDevice = QAudioDevice{};
     m_wasapiEngineFormat = QAudioFormat{};
+    m_wasapiEnginePrefFormat = 0;
     if (m_eqAudioSink) {
         m_eqAudioSink->stop();
         m_eqAudioSink->reset();
@@ -3629,35 +4088,157 @@ void AudioPlayer::flushPendingEqAudio()
 void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, const QAudioFormat &fmt, const QAudioDevice &dev)
 {
     const int channels = fmt.channelCount();
-    const int frames = fmt.framesForBytes(pcmBytes.size());
-    if (frames <= 0 || channels <= 0) {
+    const int inFrames = fmt.framesForBytes(pcmBytes.size());
+    if (inFrames <= 0 || channels <= 0) {
         return;
     }
 
     sampleBufferBeat(pcmBytes, fmt);
 
+    const bool useExclusive = m_wasapiExclusive.load(std::memory_order_acquire) && m_wasapiEngine;
+    const int reqRate = m_outputSampleRate.load(std::memory_order_acquire);
+    const int prefFmt = m_outputSampleFormat.load(std::memory_order_acquire);
+    const bool useDither = m_ditherEnabled.load(std::memory_order_acquire);
+
+    // Определяем целевую частоту дискретизации (0: как в треке, -1: автоподбор под ЦАП, >0: фиксированная)
+    int targetRate = fmt.sampleRate();
+    if (reqRate > 0) {
+        targetRate = reqRate;
+    } else if (reqRate == -1 && useExclusive) {
+        if (m_autoRateCachedDevId != dev.id() || m_autoRateCachedIn != fmt.sampleRate() || m_autoRateCachedOut <= 0) {
+            m_autoRateCachedDevId = dev.id();
+            m_autoRateCachedIn = fmt.sampleRate();
+            m_autoRateCachedOut = WasapiExclusiveEngine::findBestSupportedSampleRate(dev, fmt.sampleRate(), channels);
+        }
+        if (m_autoRateCachedOut > 0) {
+            targetRate = m_autoRateCachedOut;
+        }
+    }
+
+    auto convertToFloatPtr = [&](const QByteArray &bytes, const QAudioFormat &srcFmt, int frameCount) -> const float * {
+        if (srcFmt.sampleFormat() == QAudioFormat::Float) {
+            return reinterpret_cast<const float *>(bytes.constData());
+        }
+        const int totalSamples = frameCount * channels;
+        m_dsdPcmScratch.resize(totalSamples * static_cast<int>(sizeof(float)));
+        float *dst = reinterpret_cast<float *>(m_dsdPcmScratch.data());
+        if (srcFmt.sampleFormat() == QAudioFormat::Int16) {
+            const qint16 *src = reinterpret_cast<const qint16 *>(bytes.constData());
+            for (int i = 0; i < totalSamples; ++i) dst[i] = src[i] / 32768.0f;
+        } else if (srcFmt.sampleFormat() == QAudioFormat::Int32) {
+            const qint32 *src = reinterpret_cast<const qint32 *>(bytes.constData());
+            for (int i = 0; i < totalSamples; ++i) dst[i] = static_cast<float>(src[i] / 2147483648.0);
+        } else {
+            std::memset(dst, 0, static_cast<size_t>(totalSamples) * sizeof(float));
+        }
+        return dst;
+    };
+
+    const float *floatPtr = nullptr;
+    int outFrames = inFrames;
+    QAudioFormat effectiveFmt = fmt;
+    const QByteArray *sinkBytesPtr = &pcmBytes;
+    QByteArray resampledByteView;
+
+    if (targetRate != fmt.sampleRate()) {
+        const float *inFloat = convertToFloatPtr(pcmBytes, fmt, inFrames);
+        m_audioResampler.configure(fmt.sampleRate(), targetRate, channels);
+        outFrames = m_audioResampler.process(inFloat, inFrames, m_resampleOutputScratch);
+        if (outFrames <= 0) {
+            return;
+        }
+        floatPtr = m_resampleOutputScratch.data();
+        effectiveFmt.setSampleRate(targetRate);
+        effectiveFmt.setSampleFormat(QAudioFormat::Float);
+        resampledByteView = QByteArray::fromRawData(
+            reinterpret_cast<const char *>(m_resampleOutputScratch.data()),
+            outFrames * channels * static_cast<int>(sizeof(float)));
+        sinkBytesPtr = &resampledByteView;
+    }
+
+    const int resampledFlag = (effectiveFmt.sampleRate() != fmt.sampleRate()) ? effectiveFmt.sampleRate() : 0;
+
+    // Покадровый raised-cosine fade-in (35 мс) после старта/сброса/переключения трека:
+    // гарантирует нулевую амплитуду на первых семплах и убирает щелчки декодера и фильтров DSP.
+    if (m_workerNeedsFadeIn) {
+        m_workerNeedsFadeIn = false;
+        m_workerFadeInDoneFrames = 0;
+        m_workerFadeInTotalFrames = qMax(1, (effectiveFmt.sampleRate() * 35) / 1000);
+    }
+    if (m_workerFadeInDoneFrames < m_workerFadeInTotalFrames) {
+        const float *srcFloat = floatPtr ? floatPtr : convertToFloatPtr(pcmBytes, fmt, inFrames);
+        const int totalSamples = outFrames * channels;
+        m_workerFadeScratch.resize(static_cast<size_t>(totalSamples));
+        constexpr float kPi = 3.14159265358979323846f;
+        for (int f = 0; f < outFrames; ++f) {
+            float gain = 1.0f;
+            if (m_workerFadeInDoneFrames < m_workerFadeInTotalFrames) {
+                const float t = static_cast<float>(m_workerFadeInDoneFrames)
+                              / static_cast<float>(m_workerFadeInTotalFrames);
+                gain = 0.5f * (1.0f - std::cos(kPi * t));
+                ++m_workerFadeInDoneFrames;
+            }
+            const int base = f * channels;
+            for (int c = 0; c < channels; ++c) {
+                m_workerFadeScratch[static_cast<size_t>(base + c)] = srcFloat[base + c] * gain;
+            }
+        }
+        floatPtr = m_workerFadeScratch.data();
+        // Формат вывода (effectiveFmt) намеренно НЕ меняем: иначе после окончания fade-in
+        // формат «прыгнет» обратно и Shared-sink / WASAPI Exclusive будут переоткрыты (щелчок).
+        // Для целочисленных источников возвращаем затухающий сигнал в исходный формат.
+        const auto outSf = effectiveFmt.sampleFormat();
+        if (outSf == QAudioFormat::Int16) {
+            m_workerFadeBytes.resize(totalSamples * static_cast<int>(sizeof(qint16)));
+            qint16 *dst16 = reinterpret_cast<qint16 *>(m_workerFadeBytes.data());
+            for (int i = 0; i < totalSamples; ++i) {
+                dst16[i] = static_cast<qint16>(qBound(-32768.0f, std::round(m_workerFadeScratch[static_cast<size_t>(i)] * 32768.0f), 32767.0f));
+            }
+            sinkBytesPtr = &m_workerFadeBytes;
+        } else if (outSf == QAudioFormat::Int32) {
+            m_workerFadeBytes.resize(totalSamples * static_cast<int>(sizeof(qint32)));
+            qint32 *dst32 = reinterpret_cast<qint32 *>(m_workerFadeBytes.data());
+            for (int i = 0; i < totalSamples; ++i) {
+                const double v = static_cast<double>(m_workerFadeScratch[static_cast<size_t>(i)]) * 2147483648.0;
+                dst32[i] = static_cast<qint32>(qBound(-2147483648.0, std::round(v), 2147483647.0));
+            }
+            sinkBytesPtr = &m_workerFadeBytes;
+        } else {
+            resampledByteView = QByteArray::fromRawData(
+                reinterpret_cast<const char *>(m_workerFadeScratch.data()),
+                totalSamples * static_cast<int>(sizeof(float)));
+            sinkBytesPtr = &resampledByteView;
+        }
+    }
+
     // 1. Попытка прямого битового вывода через WASAPI Exclusive (если включён пользователем)
-    if (m_wasapiExclusive.load(std::memory_order_acquire) && m_wasapiEngine) {
+    if (useExclusive) {
         const bool needReopen = !m_wasapiEngine->isOpen()
                              || m_wasapiEngineDevice.id() != dev.id()
-                             || m_wasapiEngineFormat != fmt;
+                             || m_wasapiEngineFormat != effectiveFmt
+                             || m_wasapiEnginePrefFormat != prefFmt;
         bool wasapiReady = !needReopen;
         if (needReopen) {
             QString errText;
-            wasapiReady = m_wasapiEngine->open(dev, fmt.sampleRate(), channels,
-                                               m_wasapiBufferMs.load(std::memory_order_acquire), &errText);
+            wasapiReady = m_wasapiEngine->open(
+                dev, effectiveFmt.sampleRate(), channels,
+                m_wasapiBufferMs.load(std::memory_order_acquire), &errText,
+                false, static_cast<WasapiExclusiveEngine::PreferredFormat>(prefFmt), useDither);
             if (wasapiReady) {
                 m_wasapiEngineDevice = dev;
-                m_wasapiEngineFormat = fmt;
+                m_wasapiEngineFormat = effectiveFmt;
+                m_wasapiEnginePrefFormat = prefFmt;
                 m_wasapiEngine->setVolume(m_currentDspFadeVolume.load(std::memory_order_acquire));
                 const QString modeText = QStringLiteral("WASAPI Exclusive • %1")
                     .arg(m_wasapiEngine->negotiatedFormatText());
+                m_actualResampledRate.store(resampledFlag, std::memory_order_release);
                 QMetaObject::invokeMethod(this, [this, modeText]() {
                     setActiveOutputModeText(modeText);
                 }, Qt::QueuedConnection);
             } else {
                 qWarning() << "AudioPlayer: WASAPI Exclusive unavailable, falling back to Shared:" << errText;
                 const QString fallbackText = tr("WASAPI Shared (эксклюзивный режим недоступен)");
+                m_actualResampledRate.store(0, std::memory_order_release);
                 QMetaObject::invokeMethod(this, [this, fallbackText]() {
                     setActiveOutputModeText(fallbackText);
                 }, Qt::QueuedConnection);
@@ -3665,43 +4246,37 @@ void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, con
         }
 
         if (wasapiReady) {
-            // Конвертируем Float / Int16 / Int32 в Float32 для кольца WasapiExclusiveEngine
-            const float *floatPtr = nullptr;
-            const int totalSamples = frames * channels;
-            if (fmt.sampleFormat() == QAudioFormat::Float) {
-                floatPtr = reinterpret_cast<const float *>(pcmBytes.constData());
-            } else {
-                m_dsdPcmScratch.resize(totalSamples * static_cast<int>(sizeof(float)));
-                float *dst = reinterpret_cast<float *>(m_dsdPcmScratch.data());
-                if (fmt.sampleFormat() == QAudioFormat::Int16) {
-                    const qint16 *src = reinterpret_cast<const qint16 *>(pcmBytes.constData());
-                    for (int i = 0; i < totalSamples; ++i) dst[i] = src[i] / 32768.0f;
-                } else if (fmt.sampleFormat() == QAudioFormat::Int32) {
-                    const qint32 *src = reinterpret_cast<const qint32 *>(pcmBytes.constData());
-                    for (int i = 0; i < totalSamples; ++i) dst[i] = static_cast<float>(src[i] / 2147483648.0);
-                }
-                floatPtr = dst;
+            if (!floatPtr) {
+                floatPtr = convertToFloatPtr(pcmBytes, fmt, inFrames);
             }
             if (floatPtr) {
-                m_wasapiEngine->writeFloatFrames(floatPtr, frames);
+                m_wasapiEngine->writeFloatFrames(floatPtr, outFrames);
                 return;
             }
         }
     }
 
     // 2. Стандартный путь Shared QAudioSink (при выключенном Exclusive или авто-фоллбэке)
-    if (!dev.isFormatSupported(fmt)) {
-        if (!m_eqFallbackBypass.exchange(true, std::memory_order_acq_rel)) {
-            qWarning() << "AudioPlayer: EQ audio format not supported by device, bypassing DSP:" << fmt;
-            resetWorkerAudioSink();
-            QMetaObject::invokeMethod(this, [this]() {
-                updateEffectiveVolume();
-            }, Qt::QueuedConnection);
+    QAudioFormat sinkFmt = effectiveFmt;
+    const QByteArray *writeBytes = sinkBytesPtr;
+    if (!dev.isFormatSupported(sinkFmt)) {
+        // Если выбранная вручную частота не поддерживается Shared-выходом, пробуем исходный формат потока
+        if (sinkFmt != fmt && dev.isFormatSupported(fmt)) {
+            sinkFmt = fmt;
+            writeBytes = &pcmBytes;
+        } else {
+            if (!m_eqFallbackBypass.exchange(true, std::memory_order_acq_rel)) {
+                qWarning() << "AudioPlayer: EQ audio format not supported by device, bypassing DSP:" << sinkFmt;
+                resetWorkerAudioSink();
+                QMetaObject::invokeMethod(this, [this]() {
+                    updateEffectiveVolume();
+                }, Qt::QueuedConnection);
+            }
+            return;
         }
-        return;
     }
 
-    if (!m_eqAudioSink || m_eqAudioSinkFormat != fmt || m_eqSinkDeviceId != dev.id()) {
+    if (!m_eqAudioSink || m_eqAudioSinkFormat != sinkFmt || m_eqSinkDeviceId != dev.id()) {
         if (m_eqAudioSink) {
             m_eqAudioSink->stop();
             m_eqAudioSink->reset();
@@ -3710,15 +4285,21 @@ void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, con
         m_eqPendingPcmData.clear();
         m_eqSinkDevice = nullptr;
 
-        m_eqAudioSink = std::make_unique<QAudioSink>(dev, fmt);
+        m_eqAudioSink = std::make_unique<QAudioSink>(dev, sinkFmt);
         // Буфер 160 мс в отдельном потоке балансирует плавность без длинного «хвоста» при смене трека
-        const qint64 targetBytes = fmt.bytesForDuration(160000);
+        const qint64 targetBytes = sinkFmt.bytesForDuration(160000);
         if (targetBytes > 0) {
             m_eqAudioSink->setBufferSize(static_cast<qsizetype>(targetBytes));
         }
         m_eqAudioSink->setVolume(m_currentDspFadeVolume.load(std::memory_order_acquire));
         m_eqSinkDevice = m_eqAudioSink->start();
         m_eqLastSinkWriteTimer.restart();
+
+        // Короткая тишина (25 мс) при открытии Shared QAudioSink предотвращает стартовый щелчок драйвера
+        const qint64 preRollBytes = sinkFmt.bytesForDuration(25000);
+        if (preRollBytes > 0) {
+            m_eqPendingPcmData.append(QByteArray(static_cast<int>(preRollBytes), 0));
+        }
 
         if (!m_eqSinkDevice || m_eqAudioSink->error() == QAudio::OpenError || m_eqAudioSink->error() == QAudio::FatalError) {
             qWarning() << "AudioPlayer: failed to start QAudioSink for EQ DSP, bypassing:" << m_eqAudioSink->error();
@@ -3731,16 +4312,32 @@ void AudioPlayer::writeFloatBufferToWasapiOrSink(const QByteArray &pcmBytes, con
             return;
         }
 
-        m_eqAudioSinkFormat = fmt;
+        m_eqAudioSinkFormat = sinkFmt;
         m_eqSinkDeviceId = dev.id();
+
+        if (!useExclusive) {
+            const int sharedResampled = (sinkFmt.sampleRate() != fmt.sampleRate()) ? sinkFmt.sampleRate() : 0;
+            m_actualResampledRate.store(sharedResampled, std::memory_order_release);
+            if (sharedResampled > 0) {
+                const QString sharedModeText = QStringLiteral("WASAPI Shared • %1 кГц (ресемплинг)")
+                    .arg(QString::number(sharedResampled / 1000.0, 'f', 1));
+                QMetaObject::invokeMethod(this, [this, sharedModeText]() {
+                    setActiveOutputModeText(sharedModeText);
+                }, Qt::QueuedConnection);
+            } else {
+                QMetaObject::invokeMethod(this, [this]() {
+                    setActiveOutputModeText(QString());
+                }, Qt::QueuedConnection);
+            }
+        }
     }
 
-    m_eqPendingPcmData.append(pcmBytes);
-    const qint64 maxPendingBytes = qMax<qint64>(fmt.bytesForDuration(2000000), 524288);
+    m_eqPendingPcmData.append(*writeBytes);
+    const qint64 maxPendingBytes = qMax<qint64>(sinkFmt.bytesForDuration(2000000), 524288);
     if (m_eqPendingPcmData.size() > maxPendingBytes) {
         const qint64 excess = m_eqPendingPcmData.size() - maxPendingBytes;
-        const qint64 alignedExcess = (fmt.bytesPerFrame() > 0)
-            ? (excess - (excess % fmt.bytesPerFrame()))
+        const qint64 alignedExcess = (sinkFmt.bytesPerFrame() > 0)
+            ? (excess - (excess % sinkFmt.bytesPerFrame()))
             : excess;
         if (alignedExcess > 0) {
             m_eqPendingPcmData.remove(0, static_cast<int>(alignedExcess));
@@ -3787,8 +4384,12 @@ void AudioPlayer::pumpDsdAudio()
         dev = QMediaDevices::defaultAudioOutput();
     }
 
+    const int reqRate = m_outputSampleRate.load(std::memory_order_acquire);
+    const int prefFmt = m_outputSampleFormat.load(std::memory_order_acquire);
     const bool canTryDop = m_wasapiExclusive.load(std::memory_order_acquire)
                         && !m_eqDsp.isEnabled()
+                        && reqRate <= 0
+                        && (prefFmt == 0 || prefFmt == 2)
                         && m_dsdDecoder.dopSampleRate() > 0;
     const int channels = m_dsdDecoder.metadata().channels;
 
@@ -3953,13 +4554,17 @@ void AudioPlayer::handleAudioBufferReceived(const QAudioBuffer &buffer)
     }
 
     QByteArray processedPcm;
-    if (m_eqDsp.isEnabled()) {
+    if (m_eqDsp.isAnyDspActive()) {
         if (!m_eqDsp.processAudioBuffer(buffer, processedPcm) || processedPcm.isEmpty()) {
             return;
         }
     } else {
-        // Режим WASAPI Exclusive без эквалайзера (чистый bit-perfect проброс)
+        // Режим WASAPI Exclusive или анализатор спектра без активного DSP
         processedPcm = QByteArray(buffer.constData<const char>(), buffer.byteCount());
+    }
+
+    if (m_spectrumActive.load(std::memory_order_acquire)) {
+        computeSpectrumFromPcm(processedPcm, fmt);
     }
 
     writeFloatBufferToWasapiOrSink(processedPcm, fmt, dev);
@@ -3971,6 +4576,208 @@ void AudioPlayer::setVisualizerActive(bool active)
         m_visualizerActive = active;
         emit visualizerActiveChanged();
         updateTimersState();
+    }
+}
+
+void AudioPlayer::setSpectrumActive(bool active)
+{
+    if (m_spectrumActive.load(std::memory_order_acquire) == active) {
+        return;
+    }
+    const bool wasTapping = shouldTapAudioOutput();
+    m_spectrumActive.store(active, std::memory_order_release);
+    if (!active) {
+        m_fftNeedsClear.store(true, std::memory_order_release);
+        {
+            QMutexLocker qLock(&m_fftQueueMutex);
+            m_fftQueue.clear();
+        }
+        m_fftLastFrame.fill(0.0f);
+        for (int i = 0; i < kSpectrumBandCount; ++i) {
+            m_spectrumSmoothed[i] = 0.0;
+        }
+        if (m_spectrumBandsVariant.size() == kSpectrumBandCount) {
+            for (int i = 0; i < kSpectrumBandCount; ++i) {
+                m_spectrumBandsVariant[i] = 0.0;
+            }
+            emit spectrumBandsChanged();
+        }
+    }
+    syncAudioBufferTap(wasTapping);
+    updateTimersState();
+    emit spectrumActiveChanged();
+}
+
+QVariantList AudioPlayer::spectrumBands() const
+{
+    if (m_spectrumBandsVariant.size() != kSpectrumBandCount) {
+        QVariantList empty;
+        empty.reserve(kSpectrumBandCount);
+        for (int i = 0; i < kSpectrumBandCount; ++i) {
+            empty.append(0.0);
+        }
+        return empty;
+    }
+    return m_spectrumBandsVariant;
+}
+
+void AudioPlayer::computeSpectrumFromPcm(const QByteArray &pcmBytes, const QAudioFormat &fmt)
+{
+    if (m_fftNeedsClear.exchange(false, std::memory_order_acq_rel)) {
+        m_fftRing.fill(0.0f);
+        m_fftRingPos = 0;
+    }
+    const int channels = fmt.channelCount();
+    const int frames = fmt.framesForBytes(pcmBytes.size());
+    const int sampleRate = fmt.sampleRate() > 0 ? fmt.sampleRate() : 44100;
+    if (frames <= 0 || channels <= 0) {
+        return;
+    }
+
+    constexpr int kN = kFftSize; // 2048 сэмплов (~23 Гц/бин при 48 кГц)
+    constexpr int kHalf = kN / 2;
+    constexpr float kTwoPi = 6.283185307179586f;
+    // Шаг скользящего окна ровно ~16.6 мс (1 кадр на 60 Гц обновление UI), чтобы спектр не дрыгался между крупными буферами
+    const int hopFrames = qBound(512, sampleRate / 60, 1024);
+    const auto sf = fmt.sampleFormat();
+
+    auto sampleAt = [&](int i) -> float {
+        const int base = i * channels;
+        if (sf == QAudioFormat::Float) {
+            const float *p = reinterpret_cast<const float *>(pcmBytes.constData());
+            return (channels >= 2) ? 0.5f * (p[base] + p[base + 1]) : p[base];
+        }
+        if (sf == QAudioFormat::Int16) {
+            const qint16 *p = reinterpret_cast<const qint16 *>(pcmBytes.constData());
+            return ((channels >= 2) ? 0.5f * (p[base] + p[base + 1]) : static_cast<float>(p[base])) / 32768.0f;
+        }
+        if (sf == QAudioFormat::Int32) {
+            const qint32 *p = reinterpret_cast<const qint32 *>(pcmBytes.constData());
+            return static_cast<float>(((channels >= 2) ? 0.5 * (p[base] + p[base + 1]) : static_cast<double>(p[base])) / 2147483648.0);
+        }
+        return 0.0f;
+    };
+
+    const float normScale = 4.0f / static_cast<float>(kN);
+    const float fMin = 28.0f;
+    const float fMax = qMin(18000.0f, static_cast<float>(sampleRate) * 0.47f);
+    const float freqRatio = fMax / fMin;
+
+    auto emitFftSlice = [&]() {
+        std::array<float, kN> re{};
+        std::array<float, kN> im{};
+        for (int i = 0; i < kN; ++i) {
+            const int idx = (m_fftRingPos + i) % kN;
+            const float w = 0.5f * (1.0f - std::cos(kTwoPi * static_cast<float>(i) / static_cast<float>(kN - 1)));
+            re[i] = m_fftRing[idx] * w;
+        }
+
+        for (int i = 1, j = 0; i < kN; ++i) {
+            int bit = kN >> 1;
+            for (; j & bit; bit >>= 1) {
+                j ^= bit;
+            }
+            j ^= bit;
+            if (i < j) {
+                std::swap(re[i], re[j]);
+            }
+        }
+
+        for (int len = 2; len <= kN; len <<= 1) {
+            const float ang = -kTwoPi / static_cast<float>(len);
+            const float wStepRe = std::cos(ang);
+            const float wStepIm = std::sin(ang);
+            const int halfLen = len >> 1;
+            for (int i = 0; i < kN; i += len) {
+                float wRe = 1.0f;
+                float wIm = 0.0f;
+                for (int j = 0; j < halfLen; ++j) {
+                    const int even = i + j;
+                    const int odd = even + halfLen;
+                    const float tRe = re[odd] * wRe - im[odd] * wIm;
+                    const float tIm = re[odd] * wIm + im[odd] * wRe;
+                    re[odd] = re[even] - tRe;
+                    im[odd] = im[even] - tIm;
+                    re[even] += tRe;
+                    im[even] += tIm;
+                    const float nextWRe = wRe * wStepRe - wIm * wStepIm;
+                    wIm = wRe * wStepIm + wIm * wStepRe;
+                    wRe = nextWRe;
+                }
+            }
+        }
+
+        std::array<float, kHalf> mags{};
+        for (int k = 1; k < kHalf; ++k) {
+            mags[k] = std::sqrt(re[k] * re[k] + im[k] * im[k]) * normScale;
+        }
+        mags[0] = mags[1] * 0.5f;
+
+        std::array<float, kSpectrumBandCount> rawBands{};
+        for (int b = 0; b < kSpectrumBandCount; ++b) {
+            const float t0 = static_cast<float>(b) / static_cast<float>(kSpectrumBandCount);
+            const float t1 = static_cast<float>(b + 1) / static_cast<float>(kSpectrumBandCount);
+            const float fLow = fMin * std::pow(freqRatio, t0);
+            const float fHigh = fMin * std::pow(freqRatio, t1);
+            const float binLowF = fLow * static_cast<float>(kN) / static_cast<float>(sampleRate);
+            const float binHighF = fHigh * static_cast<float>(kN) / static_cast<float>(sampleRate);
+
+            float magVal = 0.0f;
+            int count = 0;
+            const int kStart = qBound(1, static_cast<int>(std::floor(binLowF)), kHalf - 2);
+            const int kEnd = qBound(kStart, static_cast<int>(std::ceil(binHighF)), kHalf - 1);
+
+            if ((binHighF - binLowF) < 1.2f) {
+                const float centerF = qBound(1.0f, 0.5f * (binLowF + binHighF), static_cast<float>(kHalf - 2));
+                const int k0 = static_cast<int>(centerF);
+                const float frac = centerF - static_cast<float>(k0);
+                magVal = mags[k0] * (1.0f - frac) + mags[k0 + 1] * frac;
+            } else {
+                float rmsSq = 0.0f;
+                float peakBin = 0.0f;
+                for (int k = kStart; k <= kEnd; ++k) {
+                    const float m = mags[k];
+                    rmsSq += m * m;
+                    if (m > peakBin) peakBin = m;
+                    ++count;
+                }
+                const float rmsBin = (count > 0) ? std::sqrt(rmsSq / static_cast<float>(count)) : 0.0f;
+                magVal = 0.70f * peakBin + 0.30f * rmsBin;
+            }
+
+            const float db = 20.0f * std::log10(magVal + 1e-5f);
+            const float tilt = t0 * 9.0f;
+            rawBands[b] = qBound(0.0f, (db + tilt + 68.0f) / 44.0f, 1.0f);
+        }
+
+        std::array<float, kSpectrumBandCount> smoothedBands{};
+        for (int b = 0; b < kSpectrumBandCount; ++b) {
+            const float left = rawBands[qMax(0, b - 1)];
+            const float center = rawBands[b];
+            const float right = rawBands[qMin(kSpectrumBandCount - 1, b + 1)];
+            smoothedBands[b] = 0.18f * left + 0.64f * center + 0.18f * right;
+        }
+
+        QMutexLocker qLock(&m_fftQueueMutex);
+        if (m_fftQueue.size() >= 24) {
+            m_fftQueue.pop_front();
+        }
+        m_fftQueue.push_back(smoothedBands);
+    };
+
+    int sinceEmit = 0;
+    bool emitted = false;
+    for (int i = 0; i < frames; ++i) {
+        m_fftRing[m_fftRingPos] = sampleAt(i);
+        m_fftRingPos = (m_fftRingPos + 1) % kN;
+        if (++sinceEmit >= hopFrames) {
+            sinceEmit = 0;
+            emitFftSlice();
+            emitted = true;
+        }
+    }
+    if (!emitted) {
+        emitFftSlice();
     }
 }
 
@@ -3987,25 +4794,63 @@ void AudioPlayer::updateTimersState()
 {
     const bool shouldRun = isPlaying() && !m_windowMinimized;
     if (shouldRun) {
-        if (m_meterTimer && !m_meterTimer->isActive()) {
-            m_meterTimer->start();
+        if (m_meterTimer) {
+            const int desiredMs = (m_spectrumActive.load(std::memory_order_acquire) || m_visualizerActive) ? 16 : 33;
+            if (m_meterTimer->interval() != desiredMs) {
+                m_meterTimer->setInterval(desiredMs);
+            }
+            if (!m_meterTimer->isActive()) {
+                m_meterTimer->start();
+            }
         }
     } else {
         if (m_meterTimer && m_meterTimer->isActive()) {
             m_meterTimer->stop();
         }
         m_dspPeak.store(0.0f, std::memory_order_relaxed);
+        m_dspPeakLeft.store(0.0f, std::memory_order_relaxed);
+        m_dspPeakRight.store(0.0f, std::memory_order_relaxed);
+        m_dspTruePeak.store(0.0f, std::memory_order_relaxed);
         m_dspBassPeak.store(0.0f, std::memory_order_relaxed);
         m_dspBassLp = 0.0f;
-        if (m_audioLevel != 0.0) {
+        if (m_audioLevel != 0.0 || m_audioPeakHoldLeft != 0.0 || m_audioPeakHoldRight != 0.0) {
             m_audioLevel = 0.0;
             m_audioLevelLeft = 0.0;
             m_audioLevelRight = 0.0;
+            m_audioPeakHoldLeft = 0.0;
+            m_audioPeakHoldRight = 0.0;
+            m_peakHoldFramesLeft = 0;
+            m_peakHoldFramesRight = 0;
+            m_truePeakDb = -60.0;
+            m_truePeakHoldDb = -60.0;
+            m_truePeakHoldFrames = 0;
             emit audioLevelChanged();
         }
         if (m_beatLevel != 0.0) {
             m_beatLevel = 0.0;
             emit beatLevelChanged();
+        }
+        bool specReset = false;
+        {
+            QMutexLocker qLock(&m_fftQueueMutex);
+            m_fftQueue.clear();
+        }
+        m_fftLastFrame.fill(0.0f);
+        for (int i = 0; i < kSpectrumBandCount; ++i) {
+            if (m_spectrumSmoothed[i] > 0.001) {
+                m_spectrumSmoothed[i] = 0.0;
+                specReset = true;
+            }
+        }
+        if (specReset && m_spectrumBandsVariant.size() == kSpectrumBandCount) {
+            for (int i = 0; i < kSpectrumBandCount; ++i) {
+                m_spectrumBandsVariant[i] = 0.0;
+            }
+            emit spectrumBandsChanged();
+        }
+        if (m_limiterReductionDb != 0.0) {
+            m_limiterReductionDb = 0.0;
+            emit limiterReductionChanged();
         }
     }
 }
@@ -4030,39 +4875,64 @@ void AudioPlayer::sampleBufferBeat(const QByteArray &pcmBytes, const QAudioForma
         return;
     }
 
-    // Берём до 48 равномерных отсчётов на буфер — нулевые аллокации и <0.001% CPU
-    const int step = qMax(1, frames / 48);
-    float peak = 0.0f;
+    // Берём до 96 равномерных отсчётов на буфер — нулевые аллокации и <0.002% CPU
+    const int step = qMax(1, frames / 96);
+    float peakL = 0.0f;
+    float peakR = 0.0f;
+    float truePeak = 0.0f;
     float bassPeak = 0.0f;
     const auto sf = fmt.sampleFormat();
 
-    auto sampleAt = [&](int frameIdx) -> float {
-        const int base = frameIdx * channels;
+    auto channelSampleAt = [&](int frameIdx, int ch) -> float {
+        const int base = frameIdx * channels + qMin(ch, channels - 1);
         if (sf == QAudioFormat::Float) {
-            const float *p = reinterpret_cast<const float *>(pcmBytes.constData());
-            return (channels >= 2) ? 0.5f * (p[base] + p[base + 1]) : p[base];
+            return reinterpret_cast<const float *>(pcmBytes.constData())[base];
         } else if (sf == QAudioFormat::Int16) {
-            const qint16 *p = reinterpret_cast<const qint16 *>(pcmBytes.constData());
-            return ((channels >= 2) ? 0.5f * (p[base] + p[base + 1]) : static_cast<float>(p[base])) / 32768.0f;
+            return static_cast<float>(reinterpret_cast<const qint16 *>(pcmBytes.constData())[base]) / 32768.0f;
         } else if (sf == QAudioFormat::Int32) {
-            const qint32 *p = reinterpret_cast<const qint32 *>(pcmBytes.constData());
-            return static_cast<float>(((channels >= 2) ? 0.5 * (p[base] + p[base + 1]) : static_cast<double>(p[base])) / 2147483648.0);
+            return static_cast<float>(reinterpret_cast<const qint32 *>(pcmBytes.constData())[base] / 2147483648.0);
         }
         return 0.0f;
     };
 
     for (int i = 0; i < frames; i += step) {
-        const float s = sampleAt(i);
-        const float a = std::fabs(s);
-        if (a > peak) peak = a;
+        const float l = channelSampleAt(i, 0);
+        const float r = (channels >= 2) ? channelSampleAt(i, 1) : l;
+        const float al = std::fabs(l);
+        const float ar = std::fabs(r);
+        if (al > peakL) peakL = al;
+        if (ar > peakR) peakR = ar;
+        if (al > truePeak) truePeak = al;
+        if (ar > truePeak) truePeak = ar;
+
+        // Быстрая оценка межсемплового True-Peak (Catmull-Rom на t=0.5) для L и R
+        if (i >= 1 && i + 2 < frames) {
+            for (int c = 0; c < qMin(channels, 2); ++c) {
+                const float y0 = channelSampleAt(i - 1, c);
+                const float y1 = (c == 0) ? l : r;
+                const float y2 = channelSampleAt(i + 1, c);
+                const float y3 = channelSampleAt(i + 2, c);
+                const float mid = std::fabs(0.5625f * (y1 + y2) - 0.0625f * (y0 + y3));
+                if (mid > truePeak) truePeak = mid;
+            }
+        }
+
+        const float mono = 0.5f * (l + r);
         // Простейший low-pass фильтр (~150 Гц) для выделения бочки и баса
-        m_dspBassLp += 0.14f * (s - m_dspBassLp);
+        m_dspBassLp += 0.14f * (mono - m_dspBassLp);
         const float ba = std::fabs(m_dspBassLp);
         if (ba > bassPeak) bassPeak = ba;
     }
 
+    const float peak = qMax(peakL, peakR);
     const float prevPeak = m_dspPeak.load(std::memory_order_relaxed);
     m_dspPeak.store(qMax(peak, prevPeak * 0.65f), std::memory_order_relaxed);
+    const float prevL = m_dspPeakLeft.load(std::memory_order_relaxed);
+    m_dspPeakLeft.store(qMax(peakL, prevL * 0.65f), std::memory_order_relaxed);
+    const float prevR = m_dspPeakRight.load(std::memory_order_relaxed);
+    m_dspPeakRight.store(qMax(peakR, prevR * 0.65f), std::memory_order_relaxed);
+    const float prevTp = m_dspTruePeak.load(std::memory_order_relaxed);
+    m_dspTruePeak.store(qMax(truePeak, prevTp * 0.72f), std::memory_order_relaxed);
     const float prevBass = m_dspBassPeak.load(std::memory_order_relaxed);
     m_dspBassPeak.store(qMax(bassPeak, prevBass * 0.65f), std::memory_order_relaxed);
 }
@@ -4075,10 +4945,16 @@ void AudioPlayer::updateAudioMeter()
     }
 
     float peak = 0.0f;
+    float peakL = 0.0f;
+    float peakR = 0.0f;
+    float truePeak = 0.0f;
     float bassEnergy = 0.0f;
 
     if (isDspOutputActive() || m_isDsdTrack) {
         peak = m_dspPeak.exchange(m_dspPeak.load(std::memory_order_relaxed) * 0.80f, std::memory_order_relaxed);
+        peakL = m_dspPeakLeft.exchange(m_dspPeakLeft.load(std::memory_order_relaxed) * 0.80f, std::memory_order_relaxed);
+        peakR = m_dspPeakRight.exchange(m_dspPeakRight.load(std::memory_order_relaxed) * 0.80f, std::memory_order_relaxed);
+        truePeak = m_dspTruePeak.exchange(m_dspTruePeak.load(std::memory_order_relaxed) * 0.82f, std::memory_order_relaxed);
         bassEnergy = m_dspBassPeak.exchange(m_dspBassPeak.load(std::memory_order_relaxed) * 0.80f, std::memory_order_relaxed);
     } else {
 #ifdef Q_OS_WIN
@@ -4103,6 +4979,9 @@ void AudioPlayer::updateAudioMeter()
             float p = 0.0f;
             if (SUCCEEDED(meter->GetPeakValue(&p))) {
                 peak = p;
+                peakL = p;
+                peakR = p;
+                truePeak = p;
                 bassEnergy = p;
             }
         }
@@ -4118,18 +4997,109 @@ void AudioPlayer::updateAudioMeter()
     targetBeat = qMax(targetBeat, qBound(0.0f, energy * 0.55f, 1.0f));
 
     const double nextLevel = qBound(0.0, static_cast<double>(peak), 1.0);
+    const double nextL = qBound(0.0, static_cast<double>(peakL), 1.0);
+    const double nextR = qBound(0.0, static_cast<double>(peakR), 1.0);
+    const double tpDb = qBound(-60.0, 20.0 * std::log10(qMax(1e-3, static_cast<double>(truePeak))), 3.0);
+
+    // Пик-холд на ~1.2 с (36 кадров при ~30 Гц) с плавным спадом
+    auto updateHold = [](double cur, double &hold, int &holdFrames) {
+        if (cur >= hold) {
+            hold = cur;
+            holdFrames = 36;
+        } else if (holdFrames > 0) {
+            --holdFrames;
+        } else {
+            hold = qMax(cur, hold * 0.92);
+        }
+    };
+    double nextHoldL = m_audioPeakHoldLeft;
+    double nextHoldR = m_audioPeakHoldRight;
+    updateHold(nextL, nextHoldL, m_peakHoldFramesLeft);
+    updateHold(nextR, nextHoldR, m_peakHoldFramesRight);
+
+    double nextTpHold = m_truePeakHoldDb;
+    if (tpDb >= nextTpHold) {
+        nextTpHold = tpDb;
+        m_truePeakHoldFrames = 45;
+    } else if (m_truePeakHoldFrames > 0) {
+        --m_truePeakHoldFrames;
+    } else {
+        nextTpHold = qMax(tpDb, nextTpHold - 0.6);
+    }
+
     const double nextBeat = (targetBeat > m_beatLevel)
         ? (0.40 * m_beatLevel + 0.60 * static_cast<double>(targetBeat))
         : (m_beatLevel * 0.82);
 
-    if (qAbs(nextLevel - m_audioLevel) > 0.01) {
+    if (qAbs(nextLevel - m_audioLevel) > 0.006
+        || qAbs(nextL - m_audioLevelLeft) > 0.006
+        || qAbs(nextR - m_audioLevelRight) > 0.006
+        || qAbs(nextHoldL - m_audioPeakHoldLeft) > 0.004
+        || qAbs(nextHoldR - m_audioPeakHoldRight) > 0.004
+        || qAbs(tpDb - m_truePeakDb) > 0.15
+        || qAbs(nextTpHold - m_truePeakHoldDb) > 0.15) {
         m_audioLevel = nextLevel;
-        m_audioLevelLeft = nextLevel;
-        m_audioLevelRight = nextLevel;
+        m_audioLevelLeft = nextL;
+        m_audioLevelRight = nextR;
+        m_audioPeakHoldLeft = nextHoldL;
+        m_audioPeakHoldRight = nextHoldR;
+        m_truePeakDb = tpDb;
+        m_truePeakHoldDb = nextTpHold;
         emit audioLevelChanged();
     }
     if (qAbs(nextBeat - m_beatLevel) > 0.01) {
         m_beatLevel = nextBeat;
         emit beatLevelChanged();
+    }
+
+    // Обновление живого 32-полосного FFT-спектра при открытом эквалайзере
+    if (m_spectrumActive.load(std::memory_order_acquire)) {
+        if (m_spectrumBandsVariant.size() != kSpectrumBandCount) {
+            m_spectrumBandsVariant.reserve(kSpectrumBandCount);
+            for (int i = 0; i < kSpectrumBandCount; ++i) {
+                m_spectrumBandsVariant.append(0.0);
+            }
+        }
+        bool gotQueueFrame = false;
+        {
+            QMutexLocker qLock(&m_fftQueueMutex);
+            if (!m_fftQueue.empty()) {
+                // Если накопилось слишком много кадров из-за паузы UI, берём более свежий
+                while (m_fftQueue.size() > 14) {
+                    m_fftQueue.pop_front();
+                }
+                m_fftLastFrame = m_fftQueue.front();
+                m_fftQueue.pop_front();
+                gotQueueFrame = true;
+            }
+        }
+        bool specChanged = false;
+        for (int i = 0; i < kSpectrumBandCount; ++i) {
+            if (!gotQueueFrame) {
+                m_fftLastFrame[i] *= 0.94f;
+            }
+            const double target = static_cast<double>(m_fftLastFrame[i]);
+            const double prev = m_spectrumSmoothed[i];
+            const double nextVal = (target > prev)
+                ? (prev * 0.55 + target * 0.45)
+                : (prev * 0.88 + target * 0.12);
+            const double clampedVal = (nextVal < 0.002) ? 0.0 : qBound(0.0, nextVal, 1.0);
+            if (qAbs(clampedVal - prev) > 0.002) {
+                m_spectrumSmoothed[i] = clampedVal;
+                m_spectrumBandsVariant[i] = clampedVal;
+                specChanged = true;
+            }
+        }
+        if (specChanged) {
+            emit spectrumBandsChanged();
+        }
+    }
+
+    // Телеметрия срабатывания пик-лимитера (Gain Reduction в дБ)
+    const double grDb = static_cast<double>(m_eqDsp.limiterReductionDb());
+    const double nextGr = (grDb < 0.05) ? 0.0 : grDb;
+    if (qAbs(nextGr - m_limiterReductionDb) > 0.04 || ((nextGr == 0.0) != (m_limiterReductionDb == 0.0))) {
+        m_limiterReductionDb = nextGr;
+        emit limiterReductionChanged();
     }
 }

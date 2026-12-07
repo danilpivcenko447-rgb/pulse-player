@@ -50,7 +50,7 @@ Card {
             Layout.fillWidth: true
             Layout.preferredHeight: width
             radius: Theme.radiusLarge
-            color: Theme.surfaceContainerHighest
+            color: Theme.liquidGlass ? Qt.rgba(1, 1, 1, 0.06) : Theme.surfaceContainerHighest
             clip: true
             opacity: root.coverHidden ? 0.0 : 1.0
 

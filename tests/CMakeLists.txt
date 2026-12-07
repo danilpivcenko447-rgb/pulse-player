@@ -131,6 +131,7 @@ add_player_test(test_dsd
 add_player_test(test_wasapi
     test_wasapi.cpp
     ${CMAKE_SOURCE_DIR}/src/wasapiexclusiveengine.cpp
+    ${CMAKE_SOURCE_DIR}/src/audioresampler.cpp
 )
 if(WIN32)
     target_link_libraries(test_wasapi PRIVATE avrt ole32)

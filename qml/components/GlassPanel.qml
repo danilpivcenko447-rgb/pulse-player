@@ -66,6 +66,11 @@ Item {
     // надёжно отслеживает отложенное C++-позиционирование Qt Quick Popup/Dialog (QQuickPopupPositioner),
     // анимации scale (enter/exit) и сдвиг родительских контейнеров при ресайзе окна.
     property rect resolvedSourceRect: Qt.rect(0, 0, 1, 1)
+    property rect paddedSourceRect: Qt.rect(0, 0, 1, 1)
+    property real blurPadLeft: 0
+    property real blurPadTop: 0
+    property real blurPadRight: 0
+    property real blurPadBottom: 0
 
     function syncSourceRect() {
         if (!root.useCapture || !root.effectiveBackdrop) {
@@ -85,11 +90,29 @@ Item {
         const sw = Math.max(1, Math.min(bw - sx, rawW - Math.max(0, -tl.x)));
         const sh = Math.max(1, Math.min(bh - sy, rawH - Math.max(0, -tl.y)));
         const nextRect = Qt.rect(sx, sy, sw, sh);
+
+        // Захватываем небольшой запас фона вокруг панели, чтобы MultiEffect не размывал пустую границу в чёрную кайму
+        const wantPad = root.useRefractionShader ? 18 : 0;
+        const pL = Math.min(wantPad, sx);
+        const pT = Math.min(wantPad, sy);
+        const pR = Math.min(wantPad, Math.max(0, bw - (sx + sw)));
+        const pB = Math.min(wantPad, Math.max(0, bh - (sy + sh)));
+        const nextPadded = Qt.rect(sx - pL, sy - pT, sw + pL + pR, sh + pT + pB);
+
         if (Math.abs(resolvedSourceRect.x - nextRect.x) > 0.25
                 || Math.abs(resolvedSourceRect.y - nextRect.y) > 0.25
                 || Math.abs(resolvedSourceRect.width - nextRect.width) > 0.25
-                || Math.abs(resolvedSourceRect.height - nextRect.height) > 0.25) {
+                || Math.abs(resolvedSourceRect.height - nextRect.height) > 0.25
+                || Math.abs(blurPadLeft - pL) > 0.25
+                || Math.abs(blurPadTop - pT) > 0.25
+                || Math.abs(blurPadRight - pR) > 0.25
+                || Math.abs(blurPadBottom - pB) > 0.25) {
+            blurPadLeft = pL;
+            blurPadTop = pT;
+            blurPadRight = pR;
+            blurPadBottom = pB;
             resolvedSourceRect = nextRect;
+            paddedSourceRect = nextPadded;
             snapshot.scheduleUpdate();
             if (root.useRefractionShader) {
                 blurredSnapshot.scheduleUpdate();
@@ -179,18 +202,46 @@ Item {
         function onYChanged() { root.syncSourceRect(); }
     }
 
+    // При смене трека / палитры обложки фон перекрашивается плавно (~500 мс) —
+    // обновляем статический снимок GlassPanel (live: false), чтобы не оставался цвет прошлого трека
+    Connections {
+        target: Theme
+        ignoreUnknownSignals: true
+        function onPrimaryChanged() {
+            if (root.useCapture && !root.live) {
+                polishSyncTimer.remaining = 38;
+                if (!polishSyncTimer.running) polishSyncTimer.restart();
+            }
+        }
+        function onSurfaceChanged() {
+            if (root.useCapture && !root.live) {
+                polishSyncTimer.remaining = 38;
+                if (!polishSyncTimer.running) polishSyncTimer.restart();
+            }
+        }
+        function onBackgroundChanged() {
+            if (root.useCapture && !root.live) {
+                polishSyncTimer.remaining = 38;
+                if (!polishSyncTimer.running) polishSyncTimer.restart();
+            }
+        }
+    }
+
     // 1. Захват области под панелью с понижением разрешения (BitChord: 0.33x для высокой производительности)
     ShaderEffectSource {
         id: snapshot
-        anchors.fill: parent
+        x: -root.blurPadLeft
+        y: -root.blurPadTop
+        width: root.width + root.blurPadLeft + root.blurPadRight
+        height: root.height + root.blurPadTop + root.blurPadBottom
         sourceItem: root.effectiveBackdrop
-        sourceRect: root.resolvedSourceRect
+        sourceRect: root.useRefractionShader ? root.paddedSourceRect : root.resolvedSourceRect
         visible: false
         live: root.useCapture && root.live
         recursive: false
         textureSize: Qt.size(
-            Math.max(48, Math.round(root.width * root.resolutionScale)),
-            Math.max(24, Math.round(root.height * root.resolutionScale))
+            Math.max(48, Math.round(width * root.resolutionScale)),
+            Math.max(24, Math.round(height * root.resolutionScale))
         )
     }
 
@@ -225,10 +276,13 @@ Item {
         layer.enabled: root.useCapture && !root.useRefractionShader
     }
 
-    // 4. Размытие и насыщенность (MultiEffect поверх 0.33x снимка)
+    // 4. Размытие и насыщенность (MultiEffect поверх расширенного 0.33x снимка без тёмной каймы на краях)
     MultiEffect {
         id: blurEffect
-        anchors.fill: parent
+        x: -root.blurPadLeft
+        y: -root.blurPadTop
+        width: root.width + root.blurPadLeft + root.blurPadRight
+        height: root.height + root.blurPadTop + root.blurPadBottom
         source: snapshot
         visible: root.useCapture
         blurEnabled: true
@@ -240,11 +294,12 @@ Item {
         maskSource: root.useRefractionShader ? null : maskShape
     }
 
-    // Живой захват выхода MultiEffect для GLSL-шейдера
+    // Живой захват центральной области MultiEffect для GLSL-шейдера
     ShaderEffectSource {
         id: blurredSnapshot
         anchors.fill: parent
         sourceItem: blurEffect
+        sourceRect: Qt.rect(root.blurPadLeft, root.blurPadTop, Math.max(1, root.width), Math.max(1, root.height))
         visible: false
         hideSource: root.useRefractionShader
         live: root.useCapture && root.live && root.useRefractionShader

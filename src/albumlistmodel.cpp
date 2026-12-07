@@ -6,8 +6,32 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
+
+namespace {
+// Запрос к публичным API обложек по HTTP/1.1 с браузерным User-Agent (без сбоев HTTP/2 Schannel в Windows)
+QNetworkRequest makeCoverApiRequest(const QUrl &url, int timeoutMs = 10000)
+{
+    QNetworkRequest req(url);
+    req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    req.setRawHeader("Accept", "application/json, image/*;q=0.9, */*;q=0.8");
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    req.setTransferTimeout(timeoutMs);
+    return req;
+}
+
+QString cleanCoverSearchPart(QString s)
+{
+    static const QRegularExpression bracketNoise(
+        QStringLiteral("\\s*[\\(\\[](?:deluxe[^\\)\\]]*|remaster[^\\)\\]]*|bonus[^\\)\\]]*|explicit|clean|official[^\\)\\]]*|single)[\\)\\]]"),
+        QRegularExpression::CaseInsensitiveOption);
+    s.remove(bracketNoise);
+    return s.simplified();
+}
+} // namespace
 
 AlbumListModel::AlbumListModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -352,6 +376,9 @@ void AlbumListModel::processNextCoverFetch()
         return;
     }
     if (m_coverQueue.isEmpty()) {
+        if (m_coverFound > 0) {
+            DatabaseManager::instance().notifyDatabaseUpdated();
+        }
         finishCoverFetch(QStringLiteral("Готово: найдено %1 из %2 обложек").arg(m_coverFound).arg(m_coverTotal));
         return;
     }
@@ -362,22 +389,107 @@ void AlbumListModel::processNextCoverFetch()
                              .arg(m_coverProcessed).arg(m_coverTotal).arg(m_coverFound);
     emit coverFetchStateChanged();
 
-    QString term = album.title.trimmed();
-    const QString artist = album.artist.trimmed();
-    if (!artist.isEmpty() && artist != QStringLiteral("Неизвестный исполнитель")) {
-        term = artist + QLatin1Char(' ') + term;
+    const QString rawAlbumTitle = album.title.trimmed();
+    const bool isUnknownAlbum = rawAlbumTitle.isEmpty()
+        || rawAlbumTitle.compare(QStringLiteral("Неизвестный альбом"), Qt::CaseInsensitive) == 0
+        || rawAlbumTitle.compare(QStringLiteral("Unknown Album"), Qt::CaseInsensitive) == 0
+        || rawAlbumTitle.compare(QStringLiteral("Spotify"), Qt::CaseInsensitive) == 0;
+
+    QString cleanArtist = album.artist.trimmed();
+    if (cleanArtist.compare(QStringLiteral("Неизвестный исполнитель"), Qt::CaseInsensitive) == 0
+        || cleanArtist.compare(QStringLiteral("Unknown Artist"), Qt::CaseInsensitive) == 0) {
+        cleanArtist.clear();
+    }
+
+    QString searchTerm;
+    if (isUnknownAlbum) {
+        // Для треков без тега альбома берём название и артиста первого трека этого альбома
+        const QVariantList tracks = getTracksForAlbum(album.id);
+        if (!tracks.isEmpty()) {
+            const QVariantMap firstTrack = tracks.first().toMap();
+            const QString trTitle = cleanCoverSearchPart(firstTrack.value(QStringLiteral("title")).toString());
+            QString trArtist = firstTrack.value(QStringLiteral("artist")).toString().trimmed();
+            if (trArtist.compare(QStringLiteral("Неизвестный исполнитель"), Qt::CaseInsensitive) == 0
+                || trArtist.compare(QStringLiteral("Unknown Artist"), Qt::CaseInsensitive) == 0) {
+                trArtist = cleanArtist;
+            }
+            searchTerm = (!trArtist.isEmpty() ? (trArtist + QLatin1Char(' ') + trTitle) : trTitle).simplified();
+        } else {
+            searchTerm = cleanArtist;
+        }
+    } else {
+        const QString cleanTitle = cleanCoverSearchPart(rawAlbumTitle);
+        searchTerm = (!cleanArtist.isEmpty() ? (cleanArtist + QLatin1Char(' ') + cleanTitle) : cleanTitle).simplified();
+    }
+
+    if (searchTerm.isEmpty()) {
+        processNextCoverFetch();
+        return;
+    }
+
+    // Этап 1: Поиск обложки в каталоге Deezer (быстрый ответ по HTTP/1.1, отличное покрытие русскоязычных и мировых релизов)
+    QUrl deezerUrl(isUnknownAlbum
+        ? QStringLiteral("https://api.deezer.com/search")
+        : QStringLiteral("https://api.deezer.com/search/album"));
+    QUrlQuery dzQuery;
+    dzQuery.addQueryItem(QStringLiteral("q"), searchTerm);
+    dzQuery.addQueryItem(QStringLiteral("limit"), QStringLiteral("5"));
+    deezerUrl.setQuery(dzQuery);
+
+    QNetworkReply *reply = m_nam->get(makeCoverApiRequest(deezerUrl, 8000));
+    m_activeCoverReply = reply;
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, album, searchTerm, isUnknownAlbum]() {
+        if (m_activeCoverReply == reply) {
+            m_activeCoverReply = nullptr;
+        }
+        reply->deleteLater();
+
+        if (!m_fetchingCovers) {
+            return;
+        }
+
+        QString artworkUrl;
+        if (reply->error() == QNetworkReply::NoError) {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            const QJsonArray data = doc.object().value(QStringLiteral("data")).toArray();
+            for (const QJsonValue &val : data) {
+                const QJsonObject item = val.toObject();
+                const QJsonObject albObj = isUnknownAlbum ? item.value(QStringLiteral("album")).toObject() : item;
+                QString cand = albObj.value(QStringLiteral("cover_xl")).toString();
+                if (cand.isEmpty()) cand = albObj.value(QStringLiteral("cover_big")).toString();
+                if (cand.isEmpty()) cand = albObj.value(QStringLiteral("cover_medium")).toString();
+                if (!cand.isEmpty()) {
+                    artworkUrl = cand;
+                    break;
+                }
+            }
+        }
+
+        if (!artworkUrl.isEmpty()) {
+            downloadAndSaveAlbumCover(album, artworkUrl);
+            return;
+        }
+
+        // Этап 2: Фолбэк на каталог Apple iTunes
+        tryItunesCoverFallback(album, searchTerm, isUnknownAlbum);
+    });
+}
+
+void AlbumListModel::tryItunesCoverFallback(const AlbumRecord &album, const QString &searchTerm, bool isUnknownAlbum)
+{
+    if (!m_fetchingCovers) {
+        return;
     }
 
     QUrl url(QStringLiteral("https://itunes.apple.com/search"));
     QUrlQuery query;
-    query.addQueryItem(QStringLiteral("entity"), QStringLiteral("album"));
-    query.addQueryItem(QStringLiteral("limit"), QStringLiteral("3"));
-    query.addQueryItem(QStringLiteral("term"), term);
+    query.addQueryItem(QStringLiteral("entity"), isUnknownAlbum ? QStringLiteral("song") : QStringLiteral("album"));
+    query.addQueryItem(QStringLiteral("limit"), QStringLiteral("5"));
+    query.addQueryItem(QStringLiteral("term"), searchTerm);
     url.setQuery(query);
 
-    QNetworkRequest req(url);
-    req.setTransferTimeout(10000);
-    QNetworkReply *reply = m_nam->get(req);
+    QNetworkReply *reply = m_nam->get(makeCoverApiRequest(url, 10000));
     m_activeCoverReply = reply;
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, album]() {
@@ -390,20 +502,17 @@ void AlbumListModel::processNextCoverFetch()
             return;
         }
 
-        if (reply->error() != QNetworkReply::NoError) {
-            processNextCoverFetch();
-            return;
-        }
-
-        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
-        const QJsonArray results = doc.object().value(QStringLiteral("results")).toArray();
         QString artworkUrl;
-        for (const QJsonValue &val : results) {
-            const QString u = val.toObject().value(QStringLiteral("artworkUrl100")).toString();
-            if (!u.isEmpty()) {
-                artworkUrl = u;
-                artworkUrl.replace(QStringLiteral("100x100bb"), QStringLiteral("1200x1200bb"));
-                break;
+        if (reply->error() == QNetworkReply::NoError) {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            const QJsonArray results = doc.object().value(QStringLiteral("results")).toArray();
+            for (const QJsonValue &val : results) {
+                const QString u = val.toObject().value(QStringLiteral("artworkUrl100")).toString();
+                if (!u.isEmpty()) {
+                    artworkUrl = u;
+                    artworkUrl.replace(QStringLiteral("100x100bb"), QStringLiteral("1000x1000bb"));
+                    break;
+                }
             }
         }
 
@@ -412,30 +521,56 @@ void AlbumListModel::processNextCoverFetch()
             return;
         }
 
-        QNetworkRequest imgReq{QUrl(artworkUrl)};
-        imgReq.setTransferTimeout(12000);
-        QNetworkReply *imgReply = m_nam->get(imgReq);
-        m_activeCoverReply = imgReply;
+        downloadAndSaveAlbumCover(album, artworkUrl);
+    });
+}
 
-        connect(imgReply, &QNetworkReply::finished, this, [this, imgReply, album]() {
-            if (m_activeCoverReply == imgReply) {
-                m_activeCoverReply = nullptr;
-            }
-            imgReply->deleteLater();
+void AlbumListModel::downloadAndSaveAlbumCover(const AlbumRecord &album, const QString &artworkUrl)
+{
+    QNetworkReply *imgReply = m_nam->get(makeCoverApiRequest(QUrl(artworkUrl), 12000));
+    m_activeCoverReply = imgReply;
 
-            if (!m_fetchingCovers) {
-                return;
-            }
+    connect(imgReply, &QNetworkReply::finished, this, [this, imgReply, album]() {
+        if (m_activeCoverReply == imgReply) {
+            m_activeCoverReply = nullptr;
+        }
+        imgReply->deleteLater();
 
-            if (imgReply->error() == QNetworkReply::NoError) {
-                const QByteArray bytes = imgReply->readAll();
-                const QString key = album.artist + QStringLiteral("_") + album.title;
+        if (!m_fetchingCovers) {
+            return;
+        }
+
+        if (imgReply->error() == QNetworkReply::NoError) {
+            const QByteArray bytes = imgReply->readAll();
+            if (bytes.size() >= 512) {
+                const QString key = QStringLiteral("%1_%2_%3").arg(album.id).arg(album.artist, album.title);
                 const QString savedPath = DatabaseManager::instance().saveCoverThumbnail(key, bytes);
-                if (!savedPath.isEmpty() && DatabaseManager::instance().updateAlbumCover(album.id, savedPath)) {
-                    ++m_coverFound;
+                if (!savedPath.isEmpty()) {
+                    // Обновляем БД без полного beginResetModel, чтобы сетка альбомов не прыгала вверх
+                    m_ignoreNextDatabaseUpdate = true;
+                    const bool updated = DatabaseManager::instance().updateAlbumCover(album.id, savedPath);
+                    m_ignoreNextDatabaseUpdate = false;
+
+                    if (updated) {
+                        ++m_coverFound;
+                        for (int i = 0; i < m_allAlbums.size(); ++i) {
+                            if (m_allAlbums[i].id == album.id) {
+                                m_allAlbums[i].coverCachePath = savedPath;
+                                break;
+                            }
+                        }
+                        for (int i = 0; i < m_filteredAlbums.size(); ++i) {
+                            if (m_filteredAlbums[i].id == album.id) {
+                                m_filteredAlbums[i].coverCachePath = savedPath;
+                                const QModelIndex idx = index(i, 0);
+                                emit dataChanged(idx, idx, { CoverUriRole });
+                                break;
+                            }
+                        }
+                    }
                 }
             }
-            processNextCoverFetch();
-        });
+        }
+        processNextCoverFetch();
     });
 }

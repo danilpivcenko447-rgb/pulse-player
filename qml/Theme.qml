@@ -135,7 +135,8 @@ QtObject {
     readonly property real glassResolutionScale: 0.33
     readonly property int glassBlur: 36
     readonly property real glassBlurAmount: 0.85
-    readonly property real glassSaturation: 0.50
+    // 0.0 — чистое бесцветное прозрачное стекло: не усиливает цвет фона и не делает кнопку серой
+    readonly property real glassSaturation: 0.0
     readonly property real glassBrightness: 0.0
     readonly property bool glassRefraction: true
     readonly property real glassRefractionHeight: 16.0
@@ -146,54 +147,23 @@ QtObject {
     readonly property real glassShadowOffsetY: 3.0
     readonly property real glassShadowOpacity: isDark ? 0.14 : 0.08
     readonly property color glassShadowColor: Qt.rgba(0, 0, 0, isDark ? 0.25 : 0.14)
-    readonly property color glassTint: {
-        const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.98, 0.98, 0.98, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.28 : 0.18) : base;
-        return alpha(tinted, isDark ? 0.09 : 0.40);
-    }
-    readonly property color glassEdge: {
-        const base = Qt.rgba(1, 1, 1, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, 0.30) : base;
-        return alpha(tinted, isDark ? 0.10 : 0.16);
-    }
-    readonly property color glassHighlight: {
-        const base = Qt.rgba(1, 1, 1, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, 0.24) : base;
-        return alpha(tinted, isDark ? 0.22 : 0.36);
-    }
-    readonly property color glassCapsuleFill: {
-        const base = Qt.rgba(1, 1, 1, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, 0.32) : base;
-        return alpha(tinted, isDark ? 0.16 : 0.52);
-    }
-    readonly property color glassCapsuleBorder: {
-        const base = Qt.rgba(1, 1, 1, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, 0.32) : base;
-        return alpha(tinted, isDark ? 0.14 : 0.28);
-    }
-    // Нейтральное жидкое стекло для кнопок и чипов (не принимает цвет обложки, без белых окантовок)
-    readonly property color glassButtonTint: isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0.06, 0.07, 0.10, 0.08)
-    readonly property color glassButtonHover: isDark ? Qt.rgba(1, 1, 1, 0.17) : Qt.rgba(0.06, 0.07, 0.10, 0.14)
-    readonly property color glassButtonPressed: isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0.06, 0.07, 0.10, 0.20)
-    readonly property color glassFilledBg: isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0.08, 0.09, 0.12, 0.82)
-    readonly property color glassFilledHover: isDark ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(0.08, 0.09, 0.12, 0.90)
-    readonly property color glassFilledPressed: isDark ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(0.08, 0.09, 0.12, 0.68)
+    readonly property color glassTint: isDark ? Qt.rgba(1, 1, 1, 0.03) : Qt.rgba(1, 1, 1, 0.30)
+    readonly property color glassEdge: isDark ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(1, 1, 1, 0.24)
+    readonly property color glassHighlight: isDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.40)
+    readonly property color glassCapsuleFill: isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.50)
+    readonly property color glassCapsuleBorder: isDark ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.32)
+    // Бесцветное прозрачное жидкое стекло для кнопок, карточек и чипов
+    readonly property color glassButtonTint: isDark ? Qt.rgba(1, 1, 1, 0.035) : Qt.rgba(0.06, 0.07, 0.10, 0.06)
+    readonly property color glassButtonHover: isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0.06, 0.07, 0.10, 0.12)
+    readonly property color glassButtonPressed: isDark ? Qt.rgba(1, 1, 1, 0.02) : Qt.rgba(0.06, 0.07, 0.10, 0.16)
+    readonly property color glassFilledBg: isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0.08, 0.09, 0.12, 0.72)
+    readonly property color glassFilledHover: isDark ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0.08, 0.09, 0.12, 0.82)
+    readonly property color glassFilledPressed: isDark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0.08, 0.09, 0.12, 0.60)
     readonly property color glassFilledBorder: Qt.rgba(1, 1, 1, 0.0)
     readonly property color glassFilledText: Qt.rgba(1, 1, 1, 1.0)
-    readonly property color glassCardFill: {
-        const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(1, 1, 1, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.22 : 0.14) : base;
-        return alpha(tinted, isDark ? 0.08 : 0.44);
-    }
-    readonly property color glassCardHover: {
-        const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(1, 1, 1, 1);
-        const tinted = hasActiveTrack ? mix(base, primary, isDark ? 0.26 : 0.18) : base;
-        return alpha(tinted, isDark ? 0.13 : 0.58);
-    }
-    readonly property color glassCardPressed: {
-        const base = isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.95, 0.95, 0.97, 1);
-        return alpha(base, isDark ? 0.16 : 0.68);
-    }
+    readonly property color glassCardFill: isDark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(1, 1, 1, 0.36)
+    readonly property color glassCardHover: isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.48)
+    readonly property color glassCardPressed: isDark ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(0.95, 0.95, 0.97, 0.58)
     readonly property color glassCardBorder: alpha(glassEdge, isDark ? 0.09 : 0.15)
     readonly property color glassCardBevel: alpha(glassHighlight, isDark ? 0.07 : 0.16)
     readonly property color glassTextPrimary: isDark ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0.06, 0.06, 0.08, 1)

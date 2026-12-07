@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QAudioFormat>
+#include <QBuffer>
 #include <QByteArray>
 #include <QFile>
+#include <QIODevice>
 #include <QString>
 #include <array>
 #include <cstdint>
@@ -47,9 +49,11 @@ public:
     // Быстрое чтение заголовка и ID3v2-метаданных без декодирования всего файла
     static DsdMetadata readMetadata(const QString &filePath);
 
-    bool open(const QString &filePath, int maxOutputRate = 88200);
+    bool open(const QString &filePath, int maxOutputRate = 88200, bool memoryPlay = false);
     void close();
     bool isOpen() const { return m_isOpen; }
+    bool isInMemory() const { return m_inMemory; }
+    qint64 memoryBytes() const { return m_memBytes.size(); }
 
     DsdMetadata metadata() const { return m_metadata; }
     QAudioFormat outputPcmFormat() const;
@@ -90,8 +94,9 @@ private:
         quint64 id3Size{0};
     };
 
-    static ParseInfo parseContainer(QFile &file, const QString &filePath);
-    static void extractId3Tags(QFile &file, qint64 offset, quint64 size, DsdMetadata &outMeta);
+    static ParseInfo parseContainer(QIODevice &file, const QString &filePath);
+    static void extractId3Tags(QIODevice &file, qint64 offset, quint64 size, DsdMetadata &outMeta);
+    QIODevice *activeDevice();
     void buildDecimationLut(int decimationFactor, bool lsbFirst);
     bool refillDsdChannelsChunk();
 
@@ -100,7 +105,10 @@ private:
     static constexpr int kRingMask = kRingSize - 1;
 
     bool m_isOpen{false};
+    bool m_inMemory{false};
     QFile m_file;
+    QByteArray m_memBytes;
+    QBuffer m_memBuffer;
     ParseInfo m_info;
     DsdMetadata m_metadata;
 

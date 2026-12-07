@@ -136,18 +136,27 @@ public:
         }
     }
 
-    inline float process(float in, int ch)
+    inline double processDouble(double in, int ch)
     {
         ch = std::min(ch, 1);
-        const double out = m_b0 * in + m_b1 * m_x1[ch] + m_b2 * m_x2[ch]
-                           - m_a1 * m_y1[ch] - m_a2 * m_y2[ch];
+        double out = m_b0 * in + m_b1 * m_x1[ch] + m_b2 * m_x2[ch]
+                     - m_a1 * m_y1[ch] - m_a2 * m_y2[ch];
+        // Защита от денормальных чисел при тишине в 64-битном тракте
+        if (std::abs(out) < 1e-18) {
+            out = 0.0;
+        }
 
         m_x2[ch] = m_x1[ch];
         m_x1[ch] = in;
         m_y2[ch] = m_y1[ch];
         m_y1[ch] = out;
 
-        return static_cast<float>(out);
+        return out;
+    }
+
+    inline float process(float in, int ch)
+    {
+        return static_cast<float>(processDouble(static_cast<double>(in), ch));
     }
 
 private:

@@ -11,6 +11,7 @@
 #include <propsys.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -122,13 +123,38 @@ WasapiExclusiveEngine::~WasapiExclusiveEngine()
     close();
 }
 
+namespace {
+
+inline double nextUnitUniform(uint64_t &state)
+{
+    if (state == 0) {
+        state = 0x9E3779B97F4A7C15ULL;
+    }
+    state ^= state >> 12;
+    state ^= state << 25;
+    state ^= state >> 27;
+    const uint64_t val = state * 0x2545F4914F6CDD1DULL;
+    // Преобразуем старшие 53 бита в [0.0, 1.0)
+    return static_cast<double>(val >> 11) * (1.0 / 9007199254740992.0);
+}
+
+inline double nextTpdfLsb(uint64_t &state)
+{
+    return nextUnitUniform(state) - nextUnitUniform(state);
+}
+
+} // namespace
+
 void WasapiExclusiveEngine::packFloatToHardware(const float *src,
                                                 uint8_t *dst,
                                                 int sampleCount,
                                                 HardwareSampleType type,
-                                                float linearGain)
+                                                float linearGain,
+                                                bool ditherEnabled,
+                                                uint64_t *rngState)
 {
     const bool unityGain = (linearGain >= 0.9999f && linearGain <= 1.0001f);
+    const bool applyDither = ditherEnabled && (rngState != nullptr);
 
     auto scaledSample = [&](int idx) -> double {
         const double s = static_cast<double>(src[idx]) * (unityGain ? 1.0 : static_cast<double>(linearGain));
@@ -140,7 +166,8 @@ void WasapiExclusiveEngine::packFloatToHardware(const float *src,
         // Windows WASAPI 24-in-32 MSB-justified: младший байт равен 0, 24 бита в старших разрядах
         qint32 *out = reinterpret_cast<qint32 *>(dst);
         for (int i = 0; i < sampleCount; ++i) {
-            const qint32 v24 = static_cast<qint32>(std::llround(scaledSample(i) * 8388607.0));
+            const double d = applyDither ? nextTpdfLsb(*rngState) : 0.0;
+            const qint32 v24 = static_cast<qint32>(std::llround(scaledSample(i) * 8388607.0 + d));
             out[i] = static_cast<qint32>(static_cast<quint32>(std::clamp<qint32>(v24, -8388608, 8388607)) << 8);
         }
         break;
@@ -155,7 +182,8 @@ void WasapiExclusiveEngine::packFloatToHardware(const float *src,
     }
     case HardwareSampleType::Int24_Packed: {
         for (int i = 0; i < sampleCount; ++i) {
-            const qint32 v24 = static_cast<qint32>(std::clamp<qint64>(std::llround(scaledSample(i) * 8388607.0),
+            const double d = applyDither ? nextTpdfLsb(*rngState) : 0.0;
+            const qint32 v24 = static_cast<qint32>(std::clamp<qint64>(std::llround(scaledSample(i) * 8388607.0 + d),
                                                                     -8388608LL, 8388607LL));
             dst[i * 3 + 0] = static_cast<uint8_t>(v24 & 0xFF);
             dst[i * 3 + 1] = static_cast<uint8_t>((v24 >> 8) & 0xFF);
@@ -180,7 +208,8 @@ void WasapiExclusiveEngine::packFloatToHardware(const float *src,
     default: {
         qint16 *out = reinterpret_cast<qint16 *>(dst);
         for (int i = 0; i < sampleCount; ++i) {
-            const double val = std::clamp(scaledSample(i) * 32767.0, -32768.0, 32767.0);
+            const double d = applyDither ? nextTpdfLsb(*rngState) : 0.0;
+            const double val = std::clamp(scaledSample(i) * 32767.0 + d, -32768.0, 32767.0);
             out[i] = static_cast<qint16>(std::llround(val));
         }
         break;
@@ -188,12 +217,138 @@ void WasapiExclusiveEngine::packFloatToHardware(const float *src,
     }
 }
 
+void WasapiExclusiveEngine::packFloatTo16BitShibata(const float *src,
+                                                    qint16 *dst,
+                                                    int frameCount,
+                                                    int channels,
+                                                    float linearGain,
+                                                    bool ditherEnabled,
+                                                    uint64_t *rngState,
+                                                    std::array<double, 8> *errHistoryPerChannel)
+{
+    // Коэффициенты психоакустического фильтра Shibata (5-й порядок для 44.1 / 48 кГц):
+    // смещает шум квантования из области 1–6 кГц (максимум чувствительности слуха) к 15–24 кГц
+    static constexpr double kShibataCoeffs[5] = { 2.033, -2.165, 1.959, -1.590, 0.6149 };
+    const bool unityGain = (linearGain >= 0.9999f && linearGain <= 1.0001f);
+    const bool applyDither = ditherEnabled && (rngState != nullptr);
+
+    for (int f = 0; f < frameCount; ++f) {
+        const int base = f * channels;
+        for (int c = 0; c < channels; ++c) {
+            const int idx = base + c;
+            const double s = std::clamp(
+                static_cast<double>(src[idx]) * (unityGain ? 1.0 : static_cast<double>(linearGain)),
+                -1.0, 1.0);
+            const double xLsb = s * 32767.0;
+
+            if (!ditherEnabled || !errHistoryPerChannel) {
+                const double d = applyDither ? nextTpdfLsb(*rngState) : 0.0;
+                dst[idx] = static_cast<qint16>(std::clamp(std::llround(xLsb + d), -32768LL, 32767LL));
+                continue;
+            }
+
+            auto &err = errHistoryPerChannel[c];
+            double fb = 0.0;
+            for (int k = 0; k < 5; ++k) {
+                fb += kShibataCoeffs[k] * err[k];
+            }
+
+            // Обратная связь ошибки: x_shaped = x - sum(c_k * e[n-k])
+            const double xShaped = xLsb - fb;
+            const double d = applyDither ? nextTpdfLsb(*rngState) : 0.0;
+            const long long qInt = std::clamp(std::llround(xShaped + d), -32768LL, 32767LL);
+            dst[idx] = static_cast<qint16>(qInt);
+
+            // Ограничиваем ошибку квантования в [-2.0, 2.0] LSB для защиты от перегруза при клиппинге
+            const double qErr = std::clamp(static_cast<double>(qInt) - xShaped, -2.0, 2.0);
+            for (int k = 4; k > 0; --k) {
+                err[k] = err[k - 1];
+            }
+            err[0] = qErr;
+        }
+    }
+}
+
+void WasapiExclusiveEngine::setDitherEnabled(bool enabled)
+{
+    m_ditherEnabled.store(enabled, std::memory_order_release);
+}
+
+int WasapiExclusiveEngine::findBestSupportedSampleRate(const QAudioDevice &qtDevice, int desiredRate, int channels)
+{
+    if (desiredRate <= 0 || channels <= 0) {
+        return desiredRate;
+    }
+
+    const HRESULT hrCo = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IMMDeviceEnumerator *enumerator = nullptr;
+    IMMDevice *device = nullptr;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                   __uuidof(IMMDeviceEnumerator), reinterpret_cast<void **>(&enumerator))) && enumerator) {
+        device = resolveTargetDevice(enumerator, qtDevice);
+        enumerator->Release();
+    }
+
+    int bestRate = desiredRate;
+    if (device) {
+        IAudioClient *client = nullptr;
+        if (SUCCEEDED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(&client))) && client) {
+            const CandidateFormat testFmts[] = {
+                { HardwareSampleType::Int32_24Valid, 32, 24, kSubTypePcm,   "24-bit (in 32)" },
+                { HardwareSampleType::Int32_32Valid, 32, 32, kSubTypePcm,   "32-bit PCM" },
+                { HardwareSampleType::Int24_Packed,  24, 24, kSubTypePcm,   "24-bit Packed" },
+                { HardwareSampleType::Float32,       32, 32, kSubTypeFloat, "32-bit Float" },
+                { HardwareSampleType::Int16,         16, 16, kSubTypePcm,   "16-bit PCM" }
+            };
+            auto rateOk = [&](int r) -> bool {
+                for (const auto &cf : testFmts) {
+                    WAVEFORMATEXTENSIBLE wfe = buildWaveFormat(r, channels, cf);
+                    if (client->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE,
+                                                  reinterpret_cast<WAVEFORMATEX *>(&wfe), nullptr) == S_OK) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            if (!rateOk(desiredRate)) {
+                // Ищем ближайшую поддерживаемую частоту с предпочтением кратности и не ниже исходной
+                const int allRates[] = { 44100, 48000, 88200, 96000, 176400, 192000, 384000 };
+                int chosen = 0;
+                int bestScore = 100000000;
+                for (int cand : allRates) {
+                    if (!rateOk(cand)) continue;
+                    int score = std::abs(cand - desiredRate);
+                    if (cand < desiredRate) score += 200000; // Предпочитаем не занижать частоту
+                    if (cand % desiredRate == 0 || desiredRate % cand == 0) score -= 5000; // Бонус кратности
+                    if (score < bestScore) {
+                        bestScore = score;
+                        chosen = cand;
+                    }
+                }
+                if (chosen > 0) {
+                    bestRate = chosen;
+                }
+            }
+            client->Release();
+        }
+        device->Release();
+    }
+
+    if (SUCCEEDED(hrCo)) {
+        CoUninitialize();
+    }
+    return bestRate;
+}
+
 bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
                                  int sampleRate,
                                  int channels,
                                  int bufferSizeMs,
                                  QString *errorOut,
-                                 bool raw24BitPassThrough)
+                                 bool raw24BitPassThrough,
+                                 PreferredFormat preferredFormat,
+                                 bool ditherEnabled)
 {
     close();
 
@@ -205,6 +360,7 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
     m_sampleRate = sampleRate;
     m_channels = channels;
     m_rawPassThrough.store(raw24BitPassThrough, std::memory_order_release);
+    m_ditherEnabled.store(ditherEnabled, std::memory_order_release);
     m_stopRequested.store(false, std::memory_order_release);
     m_isPaused.store(false, std::memory_order_release);
 
@@ -231,7 +387,7 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
     QAudioDevice devCopy = qtDevice;
     const int clampedBufferMs = std::clamp(bufferSizeMs, 25, 400);
 
-    m_renderThread = std::thread([this, devCopy, clampedBufferMs, &initMutex, &initCv, &initDone, &initOk, &initError]() {
+    m_renderThread = std::thread([this, devCopy, clampedBufferMs, preferredFormat, &initMutex, &initCv, &initDone, &initOk, &initError]() {
         HRESULT hrCo = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
         IMMDeviceEnumerator *enumerator = nullptr;
@@ -270,14 +426,32 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
             return;
         }
 
-        // Подбираем оптимальный формат оборудования на родной частоте трека
-        const CandidateFormat candidates[] = {
-            { HardwareSampleType::Int32_24Valid, 32, 24, kSubTypePcm,   "24-bit (in 32)" },
-            { HardwareSampleType::Int32_32Valid, 32, 32, kSubTypePcm,   "32-bit PCM" },
-            { HardwareSampleType::Int24_Packed,  24, 24, kSubTypePcm,   "24-bit Packed" },
-            { HardwareSampleType::Float32,       32, 32, kSubTypeFloat, "32-bit Float" },
-            { HardwareSampleType::Int16,         16, 16, kSubTypePcm,   "16-bit PCM" }
-        };
+        // Подбираем оптимальный формат оборудования с учётом предпочтения пользователя
+        const CandidateFormat c24in32 { HardwareSampleType::Int32_24Valid, 32, 24, kSubTypePcm,   "24-bit (in 32)" };
+        const CandidateFormat c32pcm  { HardwareSampleType::Int32_32Valid, 32, 32, kSubTypePcm,   "32-bit PCM" };
+        const CandidateFormat c24pack { HardwareSampleType::Int24_Packed,  24, 24, kSubTypePcm,   "24-bit Packed" };
+        const CandidateFormat cFloat  { HardwareSampleType::Float32,       32, 32, kSubTypeFloat, "32-bit Float" };
+        const CandidateFormat c16pcm  { HardwareSampleType::Int16,         16, 16, kSubTypePcm,   "16-bit PCM" };
+
+        std::vector<CandidateFormat> candidates;
+        switch (preferredFormat) {
+        case PreferredFormat::Bit16:
+            candidates = { c16pcm, c24in32, c24pack, c32pcm, cFloat };
+            break;
+        case PreferredFormat::Bit24:
+            candidates = { c24in32, c24pack, c32pcm, cFloat, c16pcm };
+            break;
+        case PreferredFormat::Bit32:
+            candidates = { c32pcm, c24in32, cFloat, c24pack, c16pcm };
+            break;
+        case PreferredFormat::Float32:
+            candidates = { cFloat, c32pcm, c24in32, c24pack, c16pcm };
+            break;
+        case PreferredFormat::Auto:
+        default:
+            candidates = { c24in32, c32pcm, c24pack, cFloat, c16pcm };
+            break;
+        }
 
         WAVEFORMATEXTENSIBLE chosenWfe{};
         HardwareSampleType chosenType = HardwareSampleType::Unknown;
@@ -448,6 +622,13 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
         std::vector<float> tempPeriodFloat(static_cast<size_t>(bufferFrameCount) * m_channels, 0.0f);
         std::vector<int32_t> tempPeriodRaw(rawDopMode ? static_cast<size_t>(bufferFrameCount) * m_channels : 0, 0);
         bool hardwareStoppedForPause = false;
+        uint64_t ditherRng = 0x9E3779B97F4A7C15ULL;
+        std::vector<std::array<double, 8>> shibataErr(static_cast<size_t>(m_channels));
+        // Плавная защита от щелчков ЦАП/реле при старте и выходе из паузы:
+        // ~45 мс тишины после Start() + покадровое сглаживание громкости (~18 мс)
+        int silentPreRollFrames = rawDopMode ? 0 : std::max(0, (m_sampleRate * 45) / 1000);
+        float smoothedVol = 0.0f;
+        const float volStepPerFrame = 1.0f / static_cast<float>(std::max(1, (m_sampleRate * 18) / 1000));
 
         while (!m_stopRequested.load(std::memory_order_acquire)) {
             const DWORD waitRes = WaitForSingleObject(audioEvent, 40);
@@ -465,6 +646,10 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
             } else if (hardwareStoppedForPause) {
                 audioClient->Start();
                 hardwareStoppedForPause = false;
+                if (!rawDopMode) {
+                    silentPreRollFrames = std::max(0, (m_sampleRate * 25) / 1000);
+                    smoothedVol = 0.0f;
+                }
             }
 
             if (waitRes != WAIT_OBJECT_0) {
@@ -478,6 +663,12 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
                     qWarning() << "WasapiExclusiveEngine: аудиоустройство было отключено";
                     break;
                 }
+                continue;
+            }
+
+            if (silentPreRollFrames > 0) {
+                silentPreRollFrames = std::max(0, silentPreRollFrames - static_cast<int>(bufferFrameCount));
+                renderClient->ReleaseBuffer(bufferFrameCount, AUDCLNT_BUFFERFLAGS_SILENT);
                 continue;
             }
 
@@ -544,11 +735,48 @@ bool WasapiExclusiveEngine::open(const QAudioDevice &qtDevice,
                                 0,
                                 static_cast<size_t>(bufferFrameCount - framesGot) * m_channels * sizeof(float));
                 }
-                packFloatToHardware(tempPeriodFloat.data(),
-                                    reinterpret_cast<uint8_t *>(pData),
-                                    static_cast<int>(bufferFrameCount) * m_channels,
-                                    chosenType,
-                                    m_volume.load(std::memory_order_acquire));
+                const float targetVol = m_volume.load(std::memory_order_acquire);
+                const bool ditherOn = m_ditherEnabled.load(std::memory_order_acquire);
+                auto packPeriod = [&](float gainForPack) {
+                    if (chosenType == HardwareSampleType::Int16 && ditherOn) {
+                        packFloatTo16BitShibata(tempPeriodFloat.data(),
+                                                reinterpret_cast<qint16 *>(pData),
+                                                static_cast<int>(bufferFrameCount),
+                                                m_channels,
+                                                gainForPack,
+                                                true,
+                                                &ditherRng,
+                                                shibataErr.data());
+                    } else {
+                        packFloatToHardware(tempPeriodFloat.data(),
+                                            reinterpret_cast<uint8_t *>(pData),
+                                            static_cast<int>(bufferFrameCount) * m_channels,
+                                            chosenType,
+                                            gainForPack,
+                                            ditherOn,
+                                            &ditherRng);
+                    }
+                };
+                // Покадровое сглаживание громкости (если не 100% установившийся bit-perfect)
+                if (smoothedVol != targetVol) {
+                    for (int f = 0; f < static_cast<int>(bufferFrameCount); ++f) {
+                        const float diff = targetVol - smoothedVol;
+                        if (std::abs(diff) <= volStepPerFrame) {
+                            smoothedVol = targetVol;
+                        } else {
+                            smoothedVol += (diff > 0.0f) ? volStepPerFrame : -volStepPerFrame;
+                        }
+                        if (smoothedVol != 1.0f) {
+                            float *framePtr = tempPeriodFloat.data() + static_cast<size_t>(f) * m_channels;
+                            for (int c = 0; c < m_channels; ++c) {
+                                framePtr[c] *= smoothedVol;
+                            }
+                        }
+                    }
+                    packPeriod(1.0f);
+                } else {
+                    packPeriod(targetVol);
+                }
                 renderClient->ReleaseBuffer(bufferFrameCount, 0);
             }
         }

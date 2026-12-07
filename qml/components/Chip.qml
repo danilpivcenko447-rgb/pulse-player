@@ -47,7 +47,9 @@ Control {
                 Layout.alignment: Qt.AlignVCenter
                 name: control.iconName
                 size: 16
-                color: control.checked ? Theme.textPrimary : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                color: control.checked
+                    ? (Theme.liquidGlass ? Theme.glassTextPrimary : Theme.textOnAccent)
+                    : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                 visible: control.iconName !== ""
             }
 
@@ -59,7 +61,9 @@ Control {
                 font.pixelSize: Theme.fontCaption
                 font.weight: control.checked ? Font.DemiBold : Font.Normal
                 renderType: Text.NativeRendering
-                color: control.checked ? Theme.textPrimary : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
+                color: control.checked
+                    ? (Theme.liquidGlass ? Theme.glassTextPrimary : Theme.textOnAccent)
+                    : (chipMouse.containsMouse ? Theme.textPrimary : Theme.textSecondary)
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
@@ -70,7 +74,9 @@ Control {
                 Layout.alignment: Qt.AlignVCenter
                 name: "close"
                 size: 14
-                color: control.checked ? Theme.textPrimary : Theme.textTertiary
+                color: control.checked
+                    ? (Theme.liquidGlass ? Theme.glassTextPrimary : Theme.textOnAccent)
+                    : Theme.textTertiary
                 visible: control.closable
 
                 MouseArea {
@@ -83,27 +89,28 @@ Control {
     }
 
     background: Rectangle {
-        radius: Theme.radiusSmall
+        radius: Theme.radiusPill
         clip: true
         color: {
-            if (Theme.liquidGlass) {
-                return control.checked
-                    ? Theme.glassFilledBg
-                    : (chipMouse.containsMouse ? Theme.glassButtonHover : Theme.glassButtonTint);
+            if (control.checked) {
+                return Theme.liquidGlass ? Theme.glassFilledBg : Theme.accent;
             }
-            return control.checked
-                ? Theme.pillFillActive
-                : (chipMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill);
+            if (Theme.liquidGlass) {
+                return chipMouse.containsMouse ? Theme.glassButtonHover : Theme.glassButtonTint;
+            }
+            return chipMouse.containsMouse ? Theme.pillFillHover : Theme.pillFill;
         }
-        border.width: 0
-        border.color: "transparent"
+        border.width: Theme.liquidGlass ? 1 : 0
+        border.color: Theme.liquidGlass
+            ? Qt.rgba(1, 1, 1, Theme.isDark ? (control.checked ? 0.24 : (chipMouse.containsMouse ? 0.18 : 0.11)) : 0.24)
+            : "transparent"
 
         Rectangle {
             anchors.fill: parent
-            radius: parent.radius
+            radius: Theme.radiusPill
             visible: Theme.liquidGlass
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? 0.09 : 0.18) }
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, Theme.isDark ? (control.checked ? 0.12 : 0.07) : 0.20) }
                 GradientStop { position: 0.55; color: "transparent" }
             }
         }

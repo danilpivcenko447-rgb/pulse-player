@@ -291,18 +291,24 @@ Rectangle {
             color: Theme.textTertiary
         }
 
-        // Статус: ✓ На ПК или 🌐 Онлайн
+        // Статус: На ПК или Онлайн (векторные SVG-иконки вместо эмодзи)
         Rectangle {
-            implicitWidth: isLocal ? 68 : 72
+            implicitWidth: statusPillRow.implicitWidth + 14
             implicitHeight: 22
             radius: Theme.radiusPill
             color: isLocal ? Qt.rgba(29/255, 185/255, 84/255, 0.16) : Qt.rgba(52/255, 152/255, 219/255, 0.14)
 
             RowLayout {
+                id: statusPillRow
                 anchors.centerIn: parent
-                spacing: 3
+                spacing: 4
+                Icon {
+                    name: isLocal ? "check" : "public"
+                    size: 11
+                    color: isLocal ? "#1DB954" : (Theme.isDark ? "#85C1E9" : "#2980B9")
+                }
                 Text {
-                    text: isLocal ? "✓ На ПК" : "🌐 Онлайн"
+                    text: isLocal ? qsTr("На ПК") : qsTr("Онлайн")
                     font.pixelSize: 10
                     font.bold: isLocal
                     color: isLocal ? "#1DB954" : (Theme.isDark ? "#85C1E9" : "#2980B9")

@@ -10,6 +10,8 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QFile>
+#include <QDir>
+#include <QStandardPaths>
 #include <QNetworkProxyFactory>
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -54,10 +56,21 @@ static QIcon createAppIcon()
 
 int main(int argc, char *argv[])
 {
-    // Отладочный лог в файл pulse_debug.log для контроля SMTC и событий
+    // Отладочный лог пишем в AppLocalData (%LOCALAPPDATA%/Pulse), чтобы не засорять папку установки dist
+    static const QByteArray logFilePathUtf8 = []() {
+        const QString baseDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Pulse");
+        QDir().mkpath(baseDir);
+        const QString logPath = baseDir + QStringLiteral("/pulse_debug.log");
+        // Ограничиваем размер лога при старте (не более 2 МБ)
+        QFileInfo fi(logPath);
+        if (fi.exists() && fi.size() > 2 * 1024 * 1024) {
+            QFile::remove(logPath);
+        }
+        return logPath.toUtf8();
+    }();
     qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &context, const QString &msg) {
         Q_UNUSED(context);
-        FILE *f = fopen("pulse_debug.log", "a");
+        FILE *f = fopen(logFilePathUtf8.constData(), "a");
         if (f) {
             fprintf(f, "[%d] %s\n", (int)type, msg.toUtf8().constData());
             fclose(f);

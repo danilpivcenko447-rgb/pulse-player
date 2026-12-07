@@ -6,6 +6,7 @@
 #include <QUrl>
 #include <QList>
 #include <QSet>
+#include <QHash>
 #include <QTimer>
 #include <QPointer>
 #include <QColor>
@@ -78,6 +79,7 @@ class LyricsManager : public QObject
     // Варианты из онлайн-поиска для ручного выбора
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
     Q_PROPERTY(bool hasSearchResults READ hasSearchResults NOTIFY searchResultsChanged)
+    Q_PROPERTY(QString activeSearchProvider READ activeSearchProvider NOTIFY searchResultsChanged)
     Q_PROPERTY(bool isTranslated READ isTranslated NOTIFY translationChanged)
     Q_PROPERTY(QVariantList availableProviders READ availableProviders CONSTANT)
 
@@ -123,6 +125,7 @@ public:
 
     QVariantList searchResults() const;
     bool hasSearchResults() const;
+    QString activeSearchProvider() const { return m_activeSearchProvider; }
 
     /**
      * @brief Загрузить текст для трека (по цепочке приоритетов с дебаунсингом)
@@ -149,9 +152,11 @@ public:
     Q_INVOKABLE void deleteAndReSearch();
 
     /**
-     * @brief Пользовательский ручной поиск с произвольным текстом исполнителя и названия
+     * @brief Пользовательский ручной поиск с произвольным текстом исполнителя и названия (по всем базам параллельно или по конкретному провайдеру)
      */
-    Q_INVOKABLE void searchCustom(const QString &customArtist, const QString &customTitle);
+    Q_INVOKABLE void searchCustom(const QString &customArtist,
+                                  const QString &customTitle,
+                                  const QString &providerFilter = QString());
 
     /**
      * @brief Сдвиг синхронизации на +/- deltaMs (сохраняется в кэше трека)
@@ -359,10 +364,29 @@ private:
     QString m_fallbackMatchedInfo;
 
     // Провайдеры онлайн-текстов
+    void queryLrcCx(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec, bool isExplicit = false);
+    void queryNetEase(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec, bool isExplicit = false);
+    void queryQQMusic(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec, bool isExplicit = false);
     void queryLrcRed(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec, bool isExplicit = false);
     void queryKuGou(quint64 gen, const QString &filePath, const QString &artist, const QString &title, int durationSec, bool isExplicit = false);
+    void queryLyricsOvh(quint64 gen, const QString &filePath, const QString &artist, const QString &title, bool isExplicit = false);
     void queryLrclibOnly(quint64 gen, const QString &filePath, const QString &artist, const QString &title, const QString &album, int durationSec);
+    void registerSearchReply(QNetworkReply *reply);
+    void finishOneSearchProvider(quint64 gen, const QString &queryDisplay, const QString &cacheKey);
+    void sortAndCacheSearchResults(const QString &cacheKey);
     static bool parseTtmlString(const QString &ttmlContent, QList<LyricLineEntry> &outLines);
+
+    struct MemoryCacheItem {
+        QString rawText;
+        bool isSynced = false;
+        bool isInstrumental = false;
+        QString sourceName;
+        QString matchedInfo;
+        int candidateId = -1;
+    };
+    QHash<QString, MemoryCacheItem> m_memoryLyricsCache;
+    QStringList m_memoryCacheKeys;
+    void invalidateMemoryCacheForCurrentTrack();
 
     // Варианты из онлайн-поиска
     // Треки, для которых пользователь принудительно снял статус инструментала
@@ -370,6 +394,9 @@ private:
     void saveForcedNonInstrumental();
 
     QVariantList m_searchResults;
+    QString m_activeSearchProvider;
+    int m_pendingSearchProviders = 0;
+    QHash<QString, QVariantList> m_customSearchCache;
 
     // Контекст текущего трека
     QString m_currentFilePath;

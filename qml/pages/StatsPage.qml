@@ -684,7 +684,11 @@ Item {
                                 anchors.margins: 12
                                 spacing: 14
 
-                                Text { text: "🎧"; font.pixelSize: 28 }
+                                Icon {
+                                    name: "output_buds"
+                                    size: 26
+                                    color: Theme.primary
+                                }
 
                                 ColumnLayout {
                                     Layout.fillWidth: true

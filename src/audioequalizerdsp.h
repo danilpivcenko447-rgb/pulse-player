@@ -68,12 +68,20 @@ public:
                    double balance,
                    bool mono = false);
 
-    // Настройка расширенных DSP-функций (лимитер, Crossfeed для наушников и параметрические фильтры AutoEQ)
+    // Настройка расширенных DSP-функций (лимитер 2x True-Peak, Crossfeed, параметрические фильтры, тонкомпенсация, ночной режим, гармоники)
     void setAdvancedDsp(bool limiterEnabled,
                         bool crossfeedEnabled,
                         double crossfeedLevel,
                         const std::vector<PeqBandSpec> &peqBands,
-                        double peqPreampDb);
+                        double peqPreampDb,
+                        bool loudnessEnabled = false,
+                        double loudnessVolume = 1.0,
+                        bool nightModeEnabled = false,
+                        double tubeWarmthLevel = 0.0,
+                        double subHarmonicLevel = 0.0);
+
+    bool isAnyDspActive() const;
+    float limiterReductionDb() const { return m_limiterReductionDb.load(std::memory_order_acquire); }
 
     // Обработка входного QAudioBuffer с фильтрацией и записью в outBuffer для QAudioSink
     bool processAudioBuffer(const QAudioBuffer &inBuffer, QByteArray &outBuffer);
@@ -116,20 +124,44 @@ private:
     // Огибающая stereo-linked лимитера для предотвращения перегруза при подъёме баса
     std::atomic<bool> m_limiterEnabled{true};
     std::atomic<bool> m_crossfeedEnabled{false};
+    std::atomic<bool> m_loudnessEnabled{false};
+    std::atomic<bool> m_nightModeEnabled{false};
+    std::atomic<bool> m_warmthActive{false};
+    std::atomic<bool> m_subHarmonicActive{false};
+    std::atomic<float> m_limiterReductionDb{0.0f};
     double m_crossfeedLevel{0.35};
-    float m_cfLpL{0.0f};
-    float m_cfLpR{0.0f};
+    double m_loudnessVolume{1.0};
+    double m_targetLoudnessLowDb{0.0};
+    double m_targetLoudnessHighDb{0.0};
+    double m_currentLoudnessLowDb{0.0};
+    double m_currentLoudnessHighDb{0.0};
+    double m_tubeWarmthLevel{0.0};
+    double m_subHarmonicLevel{0.0};
+    double m_cfLpL{0.0};
+    double m_cfLpR{0.0};
     static constexpr int kCrossfeedBufSize = 128;
-    std::array<float, kCrossfeedBufSize> m_cfDelayL{};
-    std::array<float, kCrossfeedBufSize> m_cfDelayR{};
+    std::array<double, kCrossfeedBufSize> m_cfDelayL{};
+    std::array<double, kCrossfeedBufSize> m_cfDelayR{};
     int m_cfDelayIdx{0};
 
-    float m_limiterEnv{0.0f};
+    // Состояния генератора суб-гармоник, ламповой сатурации и 2x True-Peak детектора
+    std::array<double, 2> m_tubeDc{};
+    std::array<double, 2> m_tubeWarmthLp{};
+    std::array<double, 2> m_subLpLow{};
+    std::array<double, 2> m_subLpHigh{};
+    std::array<double, 2> m_subHarmLp{};
+    std::array<double, 2> m_subHarmDc{};
+    std::array<std::array<double, 3>, 8> m_tpHist{};
+
+    double m_limiterEnv{0.0};
+    double m_drcEnv{0.0};
     double m_sampleRate{44100.0};
 
     BiquadFilter m_filters[kNumBands];
     BiquadFilter m_bassFilter;
     BiquadFilter m_trebleFilter;
+    BiquadFilter m_loudnessLowFilter;
+    BiquadFilter m_loudnessHighFilter;
 
     // Параметрические полосы AutoEQ (EqualizerAPO)
     std::vector<PeqBandSpec> m_peqSpecs;

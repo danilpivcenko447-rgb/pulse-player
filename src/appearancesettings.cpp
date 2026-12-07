@@ -11,14 +11,15 @@ void AppearanceSettings::load()
 {
     QSettings s;
     m_visualStyle = s.value(QStringLiteral("appearance/style"), QStringLiteral("liquid")).toString();
-    m_preset = s.value(QStringLiteral("appearance/preset"), QStringLiteral("rose")).toString();
-    m_accent = QColor::fromString(s.value(QStringLiteral("appearance/accent"), QStringLiteral("#F39BC2")).toString());
-    m_companion = QColor::fromString(s.value(QStringLiteral("appearance/companion"), QStringLiteral("#CBB7F5")).toString());
-    m_darkBackground = QColor::fromString(s.value(QStringLiteral("appearance/darkBackground"), QStringLiteral("#17101D")).toString());
-    m_lightBackground = QColor::fromString(s.value(QStringLiteral("appearance/lightBackground"), QStringLiteral("#FFF3F8")).toString());
+    m_preset = s.value(QStringLiteral("appearance/preset"), QStringLiteral("graphite")).toString();
+    m_accent = QColor::fromString(s.value(QStringLiteral("appearance/accent"), QStringLiteral("#B8C4D8")).toString());
+    m_companion = QColor::fromString(s.value(QStringLiteral("appearance/companion"), QStringLiteral("#8E9BB0")).toString());
+    m_darkBackground = QColor::fromString(s.value(QStringLiteral("appearance/darkBackground"), QStringLiteral("#121316")).toString());
+    m_lightBackground = QColor::fromString(s.value(QStringLiteral("appearance/lightBackground"), QStringLiteral("#F4F5F8")).toString());
     m_animationsEnabled = s.value(QStringLiteral("appearance/animations"), true).toBool();
     m_ambientMotion = s.value(QStringLiteral("appearance/motion"), true).toBool();
-    m_glassOpacity = s.value(QStringLiteral("appearance/opacity"), 0.82).toDouble();
+    // Фиксированная оптимальная плотность стекла (ползунок прозрачности убран из UI)
+    m_glassOpacity = 0.82;
     m_animationSpeed = s.value(QStringLiteral("appearance/speed"), 1.0).toDouble();
 }
 

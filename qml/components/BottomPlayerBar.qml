@@ -447,16 +447,16 @@ GlassSurface {
             IconButton {
                 id: prevBtn
                 enabled: root.player && root.player.hasTrack
-                implicitWidth: 34
-                implicitHeight: 34
-                iconSize: 22
+                implicitWidth: 38
+                implicitHeight: 38
+                iconSize: 20
                 iconName: "skip_previous"
-                variant: "standard"
+                variant: "glass"
                 tooltipText: qsTr("Предыдущий трек (Ctrl+Left)")
                 onClicked: if (root.player) root.player.playPrevious()
             }
 
-            // Большая центральная кнопка Play / Pause — чистая белая круглая кнопка (Apple / Spotify)
+            // Большая центральная кнопка Play / Pause — Liquid Glass в стеклянном режиме
             Button {
                 id: playPauseBtn
                 Accessible.name: root.player && root.player.isPlaying ? qsTr("Пауза") : qsTr("Воспроизвести")
@@ -483,28 +483,45 @@ GlassSurface {
                         anchors.centerIn: parent
                         name: (root.player && root.player.isPlaying) ? "pause" : "play_arrow"
                         size: 26
-                        color: "#111114"
+                        color: Theme.liquidGlass ? "#FFFFFF" : "#111114"
                     }
                 }
 
-                background: Rectangle {
-                    radius: width / 2
-                    color: playPauseBtn.pressed
-                        ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
-                        : (playPauseBtn.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF")
-                    Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                background: Item {
+                    GlassPanel {
+                        anchors.fill: parent
+                        visible: Theme.liquidGlass
+                        cornerRadius: width / 2
+                        elevationShadow: false
+                        live: Theme.ambientMotion
+                        tint: playPauseBtn.pressed
+                            ? Theme.glassFilledPressed
+                            : (playPauseBtn.hovered ? Theme.glassFilledHover : Theme.glassFilledBg)
+                        fallbackTint: Theme.glassFilledBg
+                        edgeColor: Qt.rgba(1, 1, 1, playPauseBtn.hovered ? 0.30 : 0.20)
+                        highlightColor: Qt.rgba(1, 1, 1, 0.36)
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: !Theme.liquidGlass
+                        radius: width / 2
+                        color: playPauseBtn.pressed
+                            ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
+                            : (playPauseBtn.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF")
+                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                    }
                 }
             }
 
-            // Следующий трек — плоская чистая иконка без круглого фона
+            // Следующий трек
             IconButton {
                 id: nextBtn
                 enabled: root.player && root.player.hasTrack
-                implicitWidth: 34
-                implicitHeight: 34
-                iconSize: 22
+                implicitWidth: 38
+                implicitHeight: 38
+                iconSize: 20
                 iconName: "skip_next"
-                variant: "standard"
+                variant: "glass"
                 tooltipText: qsTr("Следующий трек (Ctrl+Right)")
                 onClicked: if (root.player) root.player.playNext()
             }
@@ -575,41 +592,54 @@ GlassSurface {
             }
         }
 
-        // Правая распорка с аккуратным мини-визуализатором звука
+        // Правая распорка с аккуратным мини-визуализатором звука и стерео Peak/True-Peak метром
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            Item {
+            RowLayout {
                 anchors.centerIn: parent
                 visible: !!(root.player && root.player.hasTrack)
-                implicitWidth: waveformVisualizer.implicitWidth + 16
-                implicitHeight: 28
+                spacing: 12
 
-                WaveformBars {
-                    id: waveformVisualizer
-                    anchors.centerIn: parent
-                    barCount: 12
-                    barWidth: 3
-                    barSpacing: 2
-                    maxHeight: 18
-                    playing: !!(root.player && root.player.isPlaying)
-                    barColor: Theme.primary
-                    opacity: (root.player && root.player.isPlaying) ? 0.85 : 0.25
+                Item {
+                    implicitWidth: waveformVisualizer.implicitWidth + 12
+                    implicitHeight: 28
+
+                    WaveformBars {
+                        id: waveformVisualizer
+                        anchors.centerIn: parent
+                        barCount: 10
+                        barWidth: 3
+                        barSpacing: 2
+                        maxHeight: 18
+                        playing: !!(root.player && root.player.isPlaying)
+                        barColor: Theme.primary
+                        opacity: (root.player && root.player.isPlaying) ? 0.85 : 0.25
+                        Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+                    }
+
+                    MouseArea {
+                        id: waveformMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openEqualizer()
+                    }
+
+                    ExpressiveToolTip {
+                        visible: waveformMouse.containsMouse
+                        text: qsTr("Живой визуализатор (клик — эквалайзер)")
+                    }
+                }
+
+                StereoPeakMeter {
+                    id: bottomPeakMeter
+                    visible: parent.parent.width >= 210
+                    compact: parent.parent.width < 265
+                    player: root.player
+                    opacity: (root.player && root.player.isPlaying) ? 0.95 : 0.40
                     Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
-                }
-
-                MouseArea {
-                    id: waveformMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.openEqualizer()
-                }
-
-                ExpressiveToolTip {
-                    visible: waveformMouse.containsMouse
-                    text: qsTr("Живой визуализатор (клик — эквалайзер)")
                 }
             }
         }
@@ -865,6 +895,7 @@ GlassSurface {
         id: outputPicker
         player: root.player
         wasapiManager: root.wasapiManager
+        eqManager: root.eqManager
         x: Math.min(parent.width - width - 16, Math.max(16, outputDeviceBtn.x - width / 2))
         y: -height - 12
     }

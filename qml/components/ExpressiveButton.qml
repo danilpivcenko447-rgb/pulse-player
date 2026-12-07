@@ -13,6 +13,9 @@ Button {
     property color customAccent: Theme.primary
     property string tooltipText: ""
     property real cornerRadius: height / 2
+    property Item glassBackdrop: null
+    property bool glassLive: Theme.ambientMotion
+    readonly property bool useTrueGlass: Theme.liquidGlass && control.enabled && control.variant !== "text"
 
     Accessible.name: text || tooltipText || iconName
     ExpressiveToolTip {
@@ -105,11 +108,37 @@ Button {
         implicitWidth: 96
         implicitHeight: control.implicitHeight
 
-        // Единая капсула кнопки в стиле Liquid Glass (с кромкой и верхним световым бликом)
+        // Настоящий Liquid Glass (нейтральное стекло без цвета обложки) для всех кнопок ExpressiveButton
+        GlassPanel {
+            id: trueGlassPill
+            anchors.fill: parent
+            visible: control.useTrueGlass
+            backdrop: control.glassBackdrop ? control.glassBackdrop : (Theme.pageBackdropItem ? Theme.pageBackdropItem : Theme.backdropItem)
+            cornerRadius: control.cornerRadius
+            elevationShadow: false
+            live: control.glassLive
+            tint: {
+                if (control.variant === "filled") {
+                    return control.pressed ? Theme.glassFilledPressed : (control.hovered ? Theme.glassFilledHover : Theme.glassFilledBg);
+                }
+                if (control.variant === "outlined") {
+                    return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.alpha(Theme.glassButtonTint, 0.65));
+                }
+                return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint);
+            }
+            fallbackTint: control.variant === "filled" ? Theme.glassFilledBg : Theme.glassButtonTint
+            edgeColor: control.visualFocus
+                ? Theme.primary
+                : Qt.rgba(1, 1, 1, Theme.isDark ? (control.hovered ? 0.24 : 0.14) : 0.28)
+            highlightColor: Qt.rgba(1, 1, 1, Theme.isDark ? 0.28 : 0.40)
+        }
+
+        // Запасное тело кнопки (для стандартной темы / text / disabled)
         Rectangle {
             id: mainGlassBody
             anchors.fill: parent
             radius: control.cornerRadius
+            visible: !control.useTrueGlass
             clip: true
 
             color: {

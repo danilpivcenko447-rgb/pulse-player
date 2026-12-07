@@ -237,6 +237,9 @@ public:
     bool recordDailyPlaylistHistory(const QList<int> &trackIds, const QString &dateStr);
     QSet<int> getRecentDailyPlaylistTrackIds(int daysLimit, const QDate &referenceDate = QDate::currentDate()) const;
 
+    // Обновление пути файла трека в базе данных с сохранением id, оценок, истории и плейлистов
+    bool renameTrackFilePath(int trackId, const QString &oldPath, const QString &newPath);
+
     // Принудительное оповещение об изменении данных
     void notifyDatabaseUpdated();
 

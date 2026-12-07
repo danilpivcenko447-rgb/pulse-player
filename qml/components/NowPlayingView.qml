@@ -21,10 +21,10 @@ Item {
     property var vinylArtManager: null
     signal toggleFloatingLyricsRequested()
 
-    // Плавная органическая анимация дыхания обложки альбома при воспроизведении (Apple Music style)
+    // Плавная органическая анимация дыхания обложки альбома при воспроизведении (замораживается при сворачивании и модальных окнах)
     property real coverBreathScale: 1.0
     SequentialAnimation on coverBreathScale {
-        running: !!(root.player && root.player.isPlaying && root.isOpen)
+        running: !!(root.player && root.player.isPlaying && root.isOpen && !root.player.windowMinimized && !root.hasOpenPopup() && Theme.animationsEnabled)
         loops: Animation.Infinite
         NumberAnimation { from: 1.0; to: 1.026; duration: 2800; easing.type: Easing.InOutSine }
         NumberAnimation { from: 1.026; to: 1.0; duration: 2800; easing.type: Easing.InOutSine }
@@ -37,6 +37,7 @@ Item {
     signal addToPlaylistRequested(string filePath)
     signal openTagEditorRequested(string filePath)
     signal openEqualizerRequested()
+    signal openOutputSettingsRequested()
     signal openLrcFileDialogRequested()
     signal openArtistRequested(string artist)
     signal openAlbumRequested(string album)
@@ -112,11 +113,6 @@ Item {
             captureGeometry();
         }
     }
-    onTransitionProgressChanged: {
-        if (transitionProgress > 0.01 && transitionProgress < 0.35) {
-            updateTargetCoverRect();
-        }
-    }
     onWidthChanged: if (isOpen) { captureGeometry(); Qt.callLater(updateTargetCoverRect); }
     onHeightChanged: if (isOpen) { captureGeometry(); Qt.callLater(updateTargetCoverRect); }
 
@@ -164,34 +160,22 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: Theme.background
             opacity: root.transitionProgress
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.mix(Theme.background, Theme.primary, 0.22) }
+                GradientStop { position: 0.55; color: Theme.background }
+                GradientStop { position: 1.0; color: Theme.mix(Theme.background, Theme.secondary, 0.18) }
+            }
         }
 
+        // Тяжёлый MeshGradientBackdrop (с MultiEffect) включаем только после завершения анимации открытия,
+        // чтобы во время 360 мс перехода не было двойного полноэкранного блюра поверх главной страницы
         MeshGradientBackdrop {
             anchors.fill: parent
             player: root.player
-            active: root.isOpen || root.transitionProgress > 0.01
-            opacity: root.transitionProgress
-        }
-
-        // Мягкое рассеянное свечение палитры обложки в нижней зоне дока (включается после окончания перехода, чтобы не фризить анимацию)
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: -40
-            width: Math.min(parent.width * 0.85, 680)
-            height: 240
-            radius: height / 2
-            color: Theme.alpha(Theme.primary, 0.28)
-            opacity: root.transitionProgress
-            visible: Theme.ambientMotion && root.transitionProgress >= 0.98
-            layer.enabled: true
-            layer.effect: MultiEffect {
-                blurEnabled: true
-                blurMax: 80
-                blur: 1.0
-            }
+            active: root.isOpen && root.transitionProgress >= 0.99 && !root.hasOpenPopup()
+            visible: root.transitionProgress >= 0.96
+            opacity: Math.max(0.0, Math.min(1.0, (root.transitionProgress - 0.96) / 0.04))
         }
     }
 
@@ -261,203 +245,16 @@ Item {
         onSelectFileRequested: root.openLrcFileDialogRequested()
     }
 
-    // Диалог подробного пути сигнала (Signal Path в стиле Roon / Poweramp)
-    Dialog {
+    // Визуальный диалог полного пути аудиосигнала (Signal Path в 1 клик)
+    AudioSignalPathDialog {
         id: signalPathDialog
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        width: Math.min(480, root.width - 40)
-        padding: 20
-
-        background: GlassSurface {
-            radius: Theme.radiusCard
-            surfaceColor: Theme.surfaceContainerHighest
-            elevationShadow: true
-        }
-
-        contentItem: ColumnLayout {
-            spacing: 12
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                Icon {
-                    name: "equalizer"
-                    size: 22
-                    color: Theme.primary
-                }
-                Text {
-                    text: qsTr("Путь сигнала (Signal Path)")
-                    font.family: Theme.fontDisplay
-                    font.pixelSize: Theme.fontTitle
-                    font.bold: true
-                    color: Theme.textPrimary
-                    Layout.fillWidth: true
-                }
-            }
-
-            // 1. Источник
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: spSourceCol.implicitHeight + 16
-                radius: Theme.radiusMedium
-                color: Theme.surfaceContainerLow
-                ColumnLayout {
-                    id: spSourceCol
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 2
-                    Text {
-                        text: qsTr("1. Источник")
-                        font.pixelSize: Theme.fontCaption
-                        font.bold: true
-                        color: Theme.primary
-                    }
-                    Text {
-                        text: (root.player && root.player.currentFormatInfo)
-                              ? root.player.currentFormatInfo
-                              : qsTr("Аудиопоток")
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.textPrimary
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-                }
-            }
-
-            // 2. Нормализация / Preamp
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: spGainCol.implicitHeight + 16
-                radius: Theme.radiusMedium
-                color: Theme.surfaceContainerLow
-                ColumnLayout {
-                    id: spGainCol
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 2
-                    Text {
-                        text: qsTr("2. Громкость и ReplayGain")
-                        font.pixelSize: Theme.fontCaption
-                        font.bold: true
-                        color: Theme.primary
-                    }
-                    Text {
-                        readonly property string rgText: (root.player && root.player.replayGainEnabled && root.player.hasReplayGain)
-                            ? qsTr("ReplayGain: %1 dB").arg(root.player.replayGainDb.toFixed(1))
-                            : qsTr("ReplayGain: Выкл")
-                        readonly property string preText: (root.eqManager && root.eqManager.enabled)
-                            ? qsTr(" • Preamp: %1 dB").arg(root.eqManager.preamp.toFixed(1))
-                            : ""
-                        text: rgText + preText
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.textPrimary
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-                }
-            }
-
-            // 3. Цифровой DSP
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: spDspCol.implicitHeight + 16
-                radius: Theme.radiusMedium
-                color: Theme.surfaceContainerLow
-                ColumnLayout {
-                    id: spDspCol
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 2
-                    Text {
-                        text: qsTr("3. Цифровая обработка (DSP)")
-                        font.pixelSize: Theme.fontCaption
-                        font.bold: true
-                        color: Theme.primary
-                    }
-                    Text {
-                        text: {
-                            if (!root.eqManager || !root.eqManager.enabled) {
-                                return qsTr("Отключена (прямой Bit-Perfect поток без изменений)");
-                            }
-                            var parts = [qsTr("10-полосный EQ: %1").arg(root.eqManager.currentPreset)];
-                            if (root.eqManager.hasAutoEq) parts.push(qsTr("AutoEQ (%1)").arg(root.eqManager.autoEqName));
-                            if (root.eqManager.crossfeedEnabled) parts.push(qsTr("Crossfeed %1%").arg(Math.round(root.eqManager.crossfeedLevel * 100)));
-                            if (root.eqManager.mono) parts.push(qsTr("Моно"));
-                            parts.push(root.eqManager.limiterEnabled ? qsTr("Лимитер: Вкл") : qsTr("Лимитер: Выкл"));
-                            return parts.join(" • ");
-                        }
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.textPrimary
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-                }
-            }
-
-            // 4. Вывод звука
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: spOutCol.implicitHeight + 16
-                radius: Theme.radiusMedium
-                color: Theme.surfaceContainerLow
-                ColumnLayout {
-                    id: spOutCol
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 2
-                    Text {
-                        text: qsTr("4. Устройство вывода")
-                        font.pixelSize: Theme.fontCaption
-                        font.bold: true
-                        color: Theme.primary
-                    }
-                    Text {
-                        text: {
-                            var dev = (root.player && root.player.currentAudioDeviceName) ? root.player.currentAudioDeviceName : qsTr("Системное устройство");
-                            var mode = (root.player && root.player.activeOutputModeText) ? root.player.activeOutputModeText : "WASAPI Shared";
-                            return dev + " — " + mode;
-                        }
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.textPrimary
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 4
-                spacing: 8
-
-                ExpressiveButton {
-                    variant: "tonal"
-                    iconName: "tune"
-                    text: qsTr("Эквалайзер")
-                    onClicked: {
-                        signalPathDialog.close();
-                        root.openEqualizerRequested();
-                    }
-                }
-                ExpressiveButton {
-                    variant: "tonal"
-                    iconName: "info"
-                    text: qsTr("Свойства файла")
-                    onClicked: {
-                        signalPathDialog.close();
-                        root.openTrackPropertiesRequested();
-                    }
-                }
-                Item { Layout.fillWidth: true }
-                ExpressiveButton {
-                    variant: "filled"
-                    text: qsTr("Закрыть")
-                    onClicked: signalPathDialog.close()
-                }
-            }
-        }
+        player: root.player
+        eqManager: root.eqManager
+        spatialManager: root.spatialManager
+        wasapiManager: root.wasapiManager
+        onOpenEqualizerRequested: root.openEqualizerRequested()
+        onOpenOutputSettingsRequested: root.openOutputSettingsRequested()
+        onOpenTrackPropertiesRequested: root.openTrackPropertiesRequested()
     }
 
     Connections {
@@ -692,6 +489,18 @@ Item {
         }
 
         MenuItem {
+            text: qsTr("Экспорт карточки «Сейчас играет» (PNG)")
+            icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/image.svg"
+            visible: !!(root.player && root.player.hasTrack)
+            onTriggered: {
+                if (!root.player || !root.player.hasTrack) return;
+                var base = (root.player.artist ? (root.player.artist + " - ") : "") + (root.player.trackTitle || "NowPlaying");
+                nowPlayingExportDialog.currentFile = root.player.makeExportPngUrl(base);
+                nowPlayingExportDialog.open();
+            }
+        }
+
+        MenuItem {
             text: qsTr("Выбрать скан винила из файла...")
             icon.source: "qrc:/qt/qml/MusicPlayer/resources/icons/image.svg"
             onTriggered: nowPlayingVinylDialog.open()
@@ -745,6 +554,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 iconName: "arrow_back"
                 variant: "glass"
+                glassBackdrop: npBackdrop
                 glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                 tooltipText: qsTr("Свернуть (Esc / Ctrl+L)")
                 Accessible.name: qsTr("Свернуть экран Сейчас играет")
@@ -774,6 +584,7 @@ Item {
                     id: headerSaveLyricsBtn
                     iconName: "save"
                     variant: "glass"
+                    glassBackdrop: npBackdrop
                     glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.hasLyrics)
                     tooltipText: qsTr("Сохранить текст в теги аудиофайла")
@@ -792,6 +603,7 @@ Item {
                     id: headerWhisperBtn
                     iconName: "auto_awesome"
                     variant: (root.whisperGenerator && root.whisperGenerator.isGenerating) ? "filled" : "glass"
+                    glassBackdrop: npBackdrop
                     glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     visible: !!root.whisperGenerator
                     tooltipText: (root.whisperGenerator && root.whisperGenerator.isGenerating)
@@ -810,6 +622,7 @@ Item {
                     id: headerSyncTuneBtn
                     iconName: "tune"
                     variant: headerOffsetPopup.opened ? "filled" : ((root.lyricsManager && root.lyricsManager.offsetMs !== 0) ? "filled" : "glass")
+                    glassBackdrop: npBackdrop
                     glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     visible: root.showLyrics && !!(root.lyricsManager && root.lyricsManager.isSynced)
                     tooltipText: qsTr("Сдвиг синхронизации караоке")
@@ -893,6 +706,7 @@ Item {
                     id: headerMoreBtn
                     iconName: "more_horiz"
                     variant: "glass"
+                    glassBackdrop: npBackdrop
                     glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     tooltipText: qsTr("Действия с треком")
                     onClicked: {
@@ -939,7 +753,7 @@ Item {
                     Item {
                         id: npCoverContainer
                         Layout.alignment: Qt.AlignHCenter
-                        readonly property real maxCoverByHeight: Math.max(120, splitLeftColumn.height - 108)
+                        readonly property real maxCoverByHeight: Math.max(120, splitLeftColumn.height - 172)
                         readonly property real maxCoverByWidth: Math.max(120, splitLeftColumn.width - 24)
                         readonly property real coverSize: Math.min(580, Math.min(maxCoverByHeight, maxCoverByWidth))
                         readonly property real coverRadius: Math.min(32, Math.max(20, Math.round(coverSize * 0.08)))
@@ -977,7 +791,7 @@ Item {
                                 anchors.fill: parent
                                 radius: npCoverContainer.coverRadius
                                 source: (root.player && root.player.coverArtUrl) ? root.player.coverArtUrl : ""
-                                sourceSize: Qt.size(Math.min(960, Math.round(npCoverContainer.coverSize * 2)), Math.min(960, Math.round(npCoverContainer.coverSize * 2)))
+                                sourceSize: Qt.size(960, 960)
                                 fillMode: Image.PreserveAspectCrop
                                 smooth: true
                                 mipmap: true
@@ -1148,6 +962,20 @@ Item {
                         }
                     }
 
+                    // Стерео Peak-Meter (L/R) с пик-холдом и True-Peak (dBTP)
+                    StereoPeakMeter {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 4
+                        Layout.preferredWidth: 220
+                        Layout.preferredHeight: 28
+                        implicitWidth: 220
+                        implicitHeight: 28
+                        visible: !!(root.player && root.player.hasTrack)
+                        player: root.player
+                        opacity: (root.player && root.player.isPlaying) ? 0.95 : 0.45
+                        Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
+                    }
+
                 }
 
                     }
@@ -1223,6 +1051,7 @@ Item {
                         IconButton {
                             iconName: "public"
                             variant: "tonal"
+                            glassBackdrop: npBackdrop
                             implicitWidth: 38
                             implicitHeight: 38
                             tooltipText: qsTr("Выбрать источник текста песни")
@@ -1270,6 +1099,7 @@ Item {
                         IconButton {
                             iconName: "translate"
                             variant: (root.lyricsManager && root.lyricsManager.isTranslated) ? "filled" : "tonal"
+                            glassBackdrop: npBackdrop
                             implicitWidth: 38
                             implicitHeight: 38
                             tooltipText: qsTr("Перевести текст на русский язык")
@@ -1282,16 +1112,18 @@ Item {
                     }
                 }
 
-                // Маска плавного затухания текста сверху и снизу (исключает резкий обрез строк по краю)
+                // Маска плавного затухания текста сверху и снизу (включается только вместе с эффектом списка)
                 Rectangle {
                     id: npLyricsFadeMask
                     anchors.fill: npLyricsListView
                     visible: false
-                    layer.enabled: true
+                    layer.enabled: npLyricsListView.layer.enabled
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: "transparent" }
-                        GradientStop { position: 0.08; color: "#FFFFFFFF" }
-                        GradientStop { position: 0.86; color: "#FFFFFFFF" }
+                        GradientStop { position: 0.07; color: "transparent" }
+                        GradientStop { position: 0.25; color: "#FFFFFFFF" }
+                        GradientStop { position: 0.70; color: "#FFFFFFFF" }
+                        GradientStop { position: 0.92; color: "transparent" }
                         GradientStop { position: 1.0; color: "transparent" }
                     }
                 }
@@ -1311,6 +1143,9 @@ Item {
                     layer.effect: MultiEffect {
                         maskEnabled: true
                         maskSource: npLyricsFadeMask
+                        // В Qt 6 MultiEffect без maskSpreadAtMin: 1.0 альфа-маска работает как жёсткий бинарный обрез (0 или 1)
+                        maskThresholdMin: 0.0
+                        maskSpreadAtMin: 1.0
                     }
                     model: root.lyricsManager ? root.lyricsManager.lines : []
                     spacing: (root.lyricsManager && root.lyricsManager.isTranslated) ? 36 : 22
@@ -1324,6 +1159,14 @@ Item {
 
                     property bool userScrolling: false
                     property bool programmaticScroll: false
+                    // Режим «жёсткой привязки»: пока вёрстка делегатов не устоялась (новый трек / показ списка),
+                    // позиция выставляется мгновенно, без анимации из старого положения (иначе текст «ползёт» с конца вверх)
+                    property bool snapMode: false
+
+                    function beginSnap() {
+                        snapMode = true;
+                        npSnapSettle.restart();
+                    }
 
                     NumberAnimation {
                         id: npLyricsScrollAnim
@@ -1331,6 +1174,18 @@ Item {
                         property: "contentY"
                         duration: Theme.duration(440)
                         easing.type: Easing.OutCubic
+                    }
+
+                    Timer {
+                        id: npSnapSettle
+                        interval: 260
+                        repeat: false
+                        onTriggered: {
+                            npLyricsListView.snapMode = false;
+                            if (npLyricsListView.visible && !npLyricsListView.userScrolling) {
+                                npLyricsListView.scrollToActiveLine(false);
+                            }
+                        }
                     }
 
                     Timer {
@@ -1358,13 +1213,16 @@ Item {
                     }
 
                     onContentYChanged: {
+                        // Пользовательской прокруткой считаем только реальный жест (перетаскивание, инерция, ползунок).
+                        // Раньше любое изменение contentY (пересчёт вёрстки, смена модели) ошибочно блокировало автоскролл на 3.5 с.
                         if (!visible || npLyricsScrollAnim.running || programmaticScroll) return;
+                        if (!(dragging || flicking || npLyricsScrollBar.pressed)) return;
                         userScrolling = true;
                         npUserScrollCooldown.restart();
                     }
 
                     onMovementStarted: {
-                        if (npLyricsScrollAnim.running || programmaticScroll) return;
+                        if (programmaticScroll) return;
                         npLyricsScrollAnim.stop();
                         userScrolling = true;
                         npUserScrollCooldown.restart();
@@ -1372,6 +1230,7 @@ Item {
 
                     function scrollToActiveLine(animate) {
                         if (!visible || !root.lyricsManager || count <= 0 || height <= 0) return;
+                        if (snapMode) animate = false;
                         const idx = root.lyricsManager.currentLineIndex;
                         const anchorY = Math.round(height * 0.38);
                         const minY = originY;
@@ -1400,7 +1259,7 @@ Item {
                         }
                         if (!currentItem) return;
                         const targetY = Math.max(minY, Math.min(maxY, currentItem.y - anchorY));
-                        if (Math.abs(contentY - targetY) < 2) return;
+                        if (Math.abs(contentY - targetY) < 4) return;
                         if (animate) {
                             npLyricsScrollAnim.stop();
                             npLyricsScrollAnim.from = contentY;
@@ -1414,7 +1273,7 @@ Item {
                         }
                     }
 
-                    ScrollBar.vertical: ScrollBar { active: npLyricsListView.moving || hovered }
+                    ScrollBar.vertical: ScrollBar { id: npLyricsScrollBar; active: npLyricsListView.moving || hovered }
 
                     // header и footer чуть больше anchorY (38%), чтобы даже самая первая и последняя строки стояли ровно по центру
                     header: Item {
@@ -1426,9 +1285,20 @@ Item {
                         height: Math.max(40, Math.round(npLyricsListView.height * 0.50))
                     }
 
-                    onVisibleChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
-                    onCountChanged: if (visible) Qt.callLater(function() { scrollToActiveLine(false); })
-                    onOriginYChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
+                    onVisibleChanged: if (visible) { beginSnap(); Qt.callLater(function() { scrollToActiveLine(false); }); }
+                    onCountChanged: if (visible) { beginSnap(); Qt.callLater(function() { scrollToActiveLine(false); }); }
+                    // Новая модель строк (смена трека) — сразу сбрасываем автоскролл и позицию, не дожидаясь lyricsChanged
+                    onModelChanged: {
+                        npUserScrollCooldown.stop();
+                        npLyricsScrollAnim.stop();
+                        userScrolling = false;
+                        beginSnap();
+                        if (visible) Qt.callLater(function() { scrollToActiveLine(false); });
+                    }
+                    // Пока вёрстка нового трека не устоялась (snapMode), пересчитываем привязку мгновенно;
+                    // во время обычного проигрывания НЕ прерываем плавную анимацию npLyricsScrollAnim!
+                    onContentHeightChanged: if (visible && snapMode && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
+                    onOriginYChanged: if (visible && snapMode && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                     onWidthChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
                     onHeightChanged: if (visible && !userScrolling) Qt.callLater(function() { scrollToActiveLine(false); })
 
@@ -1438,6 +1308,7 @@ Item {
                             npUserScrollCooldown.stop();
                             npLyricsScrollAnim.stop();
                             npLyricsListView.userScrolling = false;
+                            npLyricsListView.beginSnap();
                             Qt.callLater(function() { npLyricsListView.scrollToActiveLine(false); });
                         }
                         function onTranslationChanged() {
@@ -1517,7 +1388,8 @@ Item {
                         // ВАЖНО: точка масштабирования строго слева, чтобы строка расширялась вправо и никогда не срезала начальную букву слева
                         transformOrigin: Item.Left
                         scale: isCurrent ? 1.07 : (isHovered ? 0.99 : (lineDist === 1 ? 0.95 : (lineDist === 2 ? 0.91 : 0.88)))
-                        opacity: isCurrent ? 1.0 : (isHovered ? 0.90 : (lineDist === 1 ? 0.46 : (lineDist === 2 ? 0.26 : 0.14)))
+                        // Строки дальше 3-й от активной полностью растворяются (0.0), чтобы никогда не резались у верхнего/нижнего края
+                        opacity: isCurrent ? 1.0 : (isHovered ? 0.90 : (lineDist === 1 ? 0.50 : (lineDist === 2 ? 0.28 : (lineDist === 3 ? 0.14 : 0.0))))
 
                         Behavior on scale { NumberAnimation { duration: Theme.duration(380); easing.type: Easing.OutCubic } }
                         Behavior on opacity { NumberAnimation { duration: Theme.duration(380); easing.type: Easing.OutCubic } }
@@ -1531,13 +1403,13 @@ Item {
                             id: npLineContent
                             anchors.fill: parent
 
-                            layer.enabled: !lyricLineDelegate.isCurrent && !lyricLineDelegate.isHovered && lyricLineDelegate.lineDist <= 4
+                            layer.enabled: root.transitionProgress >= 0.99 && !lyricLineDelegate.isCurrent && !lyricLineDelegate.isHovered && lyricLineDelegate.opacity > 0.01
                             layer.effect: MultiEffect {
                                 blurEnabled: true
-                                blurMax: 16
-                                blur: lyricLineDelegate.lineDist === 1 ? 0.28 : (lyricLineDelegate.lineDist === 2 ? 0.58 : 0.85)
-                                blurMultiplier: 1.2
-            }
+                                blurMax: 24
+                                blur: lyricLineDelegate.lineDist === 1 ? 0.34 : (lyricLineDelegate.lineDist === 2 ? 0.65 : 1.0)
+                                blurMultiplier: 1.4
+                            }
 
                             // Пословное караоке для активной строки (с поддержкой переноса на 2+ строк)
                             KaraokeWordLine {
@@ -1765,16 +1637,19 @@ Item {
                     iconName: "shuffle"
                     checked: !!(root.player && root.player.shuffle)
                     variant: (root.player && root.player.shuffle) ? "filled" : "tonal"
+                    glassBackdrop: npBackdrop
                     tooltipText: qsTr("Случайный порядок")
                     onClicked: if (root.player) root.player.toggleShuffle()
                 }
 
                 IconButton {
-                    implicitWidth: 52
-                    implicitHeight: 52
-                    iconSize: 32
+                    implicitWidth: 48
+                    implicitHeight: 48
+                    iconSize: 26
                     iconName: "skip_previous"
-                    variant: "standard"
+                    variant: "glass"
+                    glassBackdrop: npBackdrop
+                    glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     iconColor: Theme.isDark ? "#FFFFFF" : Theme.textPrimary
                     tooltipText: qsTr("Предыдущий трек")
                     onClicked: if (root.player) root.player.playPrevious()
@@ -1795,25 +1670,45 @@ Item {
                             anchors.centerIn: parent
                             name: (root.player && root.player.isPlaying) ? "pause" : "play_arrow"
                             size: 34
-                            color: "#111114"
+                            color: Theme.liquidGlass ? "#FFFFFF" : "#111114"
                         }
                     }
 
-                    background: Rectangle {
-                        radius: 33
-                        color: npPlayPauseBtn.pressed
-                            ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
-                            : (npPlayPauseBtn.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF")
-                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                    background: Item {
+                        GlassPanel {
+                            anchors.fill: parent
+                            visible: Theme.liquidGlass
+                            backdrop: npBackdrop
+                            cornerRadius: 33
+                            elevationShadow: false
+                            live: Theme.ambientMotion && root.transitionProgress >= 0.99
+                            tint: npPlayPauseBtn.pressed
+                                ? Theme.glassFilledPressed
+                                : (npPlayPauseBtn.hovered ? Theme.glassFilledHover : Theme.glassFilledBg)
+                            fallbackTint: Theme.glassFilledBg
+                            edgeColor: Qt.rgba(1, 1, 1, npPlayPauseBtn.hovered ? 0.30 : 0.20)
+                            highlightColor: Qt.rgba(1, 1, 1, 0.36)
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: !Theme.liquidGlass
+                            radius: 33
+                            color: npPlayPauseBtn.pressed
+                                ? Qt.rgba(215/255, 215/255, 220/255, 1.0)
+                                : (npPlayPauseBtn.hovered ? Qt.rgba(242/255, 242/255, 246/255, 1.0) : "#FFFFFF")
+                            Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                        }
                     }
                 }
 
                 IconButton {
-                    implicitWidth: 52
-                    implicitHeight: 52
-                    iconSize: 32
+                    implicitWidth: 48
+                    implicitHeight: 48
+                    iconSize: 26
                     iconName: "skip_next"
-                    variant: "standard"
+                    variant: "glass"
+                    glassBackdrop: npBackdrop
+                    glassLive: Theme.ambientMotion && root.transitionProgress >= 0.99
                     iconColor: Theme.isDark ? "#FFFFFF" : Theme.textPrimary
                     tooltipText: qsTr("Следующий трек")
                     onClicked: if (root.player) root.player.playNext()
@@ -1826,6 +1721,7 @@ Item {
                     iconName: (root.player && root.player.repeatMode === 2) ? "repeat_one" : "repeat"
                     checked: !!(root.player && root.player.repeatMode > 0)
                     variant: (root.player && root.player.repeatMode > 0) ? "filled" : "tonal"
+                    glassBackdrop: npBackdrop
                     tooltipText: qsTr("Режим повтора")
                     onClicked: {
                         if (root.player) {
@@ -1907,6 +1803,7 @@ Item {
                     IconButton {
                         id: transportLikeBtn
                         anchors.centerIn: parent
+                        glassBackdrop: npBackdrop
                         implicitWidth: 42
                         implicitHeight: 42
                         iconSize: 20
@@ -2311,6 +2208,8 @@ Item {
         id: npOutputPicker
         player: root.player
         wasapiManager: root.wasapiManager
+        eqManager: root.eqManager
+        onOpenSignalPathRequested: signalPathDialog.open()
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
     }
@@ -2328,6 +2227,246 @@ Item {
                     root.showToast(qsTr("Скан винила успешно применён"));
                 } else {
                     root.showToast(qsTr("Не удалось применить изображение"));
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: nowPlayingExportDialog
+        title: qsTr("Экспорт карточки «Сейчас играет» в PNG")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Изображения PNG (*.png)")]
+        onAccepted: {
+            if (!root.player || !selectedFile) return;
+            const localPath = root.player.urlToLocalFile(selectedFile);
+            exportCardStage.visible = true;
+            Qt.callLater(function() {
+                const started = exportShareCard.grabToImage(function(result) {
+                    exportCardStage.visible = false;
+                    if (result && result.saveToFile(localPath)) {
+                        root.showToast(qsTr("Карточка «Сейчас играет» сохранена в PNG"));
+                    } else {
+                        root.showToast(qsTr("Не удалось сохранить карточку PNG"));
+                    }
+                }, Qt.size(900, 1125));
+                if (!started) {
+                    exportCardStage.visible = false;
+                    root.showToast(qsTr("Не удалось выполнить захват изображения"));
+                }
+            });
+        }
+    }
+
+    // Скрытый шаблон карточки «Сейчас играет» (900x1125) для экспорта в PNG (выключен до момента экспорта)
+    Item {
+        id: exportCardStage
+        visible: false
+        width: 0
+        height: 0
+        clip: true
+
+        Rectangle {
+            id: exportShareCard
+            width: 900
+            height: 1125
+            color: "#090B11"
+
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.alpha(Theme.primary, 0.42) }
+                    GradientStop { position: 0.48; color: Theme.alpha(Theme.secondary, 0.24) }
+                    GradientStop { position: 1.0; color: "#080A0F" }
+                }
+            }
+            Rectangle {
+                width: 900
+                height: 900
+                x: -180
+                y: -160
+                radius: 450
+                color: Theme.alpha(Theme.primary, 0.22)
+            }
+            Rectangle {
+                width: 780
+                height: 780
+                x: 280
+                y: 420
+                radius: 390
+                color: Theme.alpha(Theme.tertiary, 0.16)
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 28
+                radius: 38
+                color: Qt.rgba(1, 1, 1, 0.04)
+                border.width: 1.5
+                border.color: Qt.rgba(1, 1, 1, 0.14)
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 68
+                spacing: 26
+
+                Item {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 660
+                    Layout.preferredHeight: 660
+
+                    Rectangle {
+                        id: exportCoverMask
+                        anchors.fill: parent
+                        radius: 32
+                        visible: false
+                    }
+
+                    Item {
+                        anchors.fill: parent
+                        layer.enabled: true
+                        layer.effect: MultiEffect {
+                            maskEnabled: true
+                            maskSource: exportCoverMask
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            color: "#151924"
+                            visible: !(root.player && root.player.hasCover)
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "music_note"
+                                size: 150
+                                color: Theme.alpha(Theme.primary, 0.75)
+                            }
+                        }
+
+                        Image {
+                            anchors.fill: parent
+                            asynchronous: false
+                            fillMode: Image.PreserveAspectCrop
+                            source: (root.player && root.player.hasCover) ? root.player.coverArtUrl : ""
+                            visible: !!(root.player && root.player.hasCover)
+                            smooth: true
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 32
+                        color: "transparent"
+                        border.width: 1.5
+                        border.color: Qt.rgba(1, 1, 1, 0.18)
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Text {
+                        text: root.player ? (root.player.trackTitle || qsTr("Без названия")) : ""
+                        font.family: Theme.fontDisplay
+                        font.pixelSize: 44
+                        font.bold: true
+                        color: "#FFFFFF"
+                        elide: Text.ElideRight
+                        maximumLineCount: 2
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        text: root.player ? (root.player.artist || qsTr("Неизвестный исполнитель")) : ""
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 29
+                        font.bold: true
+                        color: Theme.primary
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        text: root.player ? (root.player.album || "") : ""
+                        visible: text.length > 0
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 22
+                        color: Qt.rgba(1, 1, 1, 0.68)
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1.5
+                    color: Qt.rgba(1, 1, 1, 0.12)
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 14
+
+                    Rectangle {
+                        width: 40
+                        height: 40
+                        radius: 20
+                        color: Theme.primary
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "equalizer"
+                            size: 22
+                            color: Theme.textOnAccent
+                        }
+                    }
+
+                    Column {
+                        spacing: 2
+                        Text {
+                            text: "PULSE"
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 21
+                            font.bold: true
+                            font.letterSpacing: 2.2
+                            color: "#FFFFFF"
+                        }
+                        Text {
+                            text: qsTr("СЕЙЧАС ИГРАЕТ")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 13
+                            font.letterSpacing: 1.5
+                            color: Qt.rgba(1, 1, 1, 0.56)
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        visible: !!(root.player && root.player.currentFormatInfo)
+                        height: 36
+                        implicitWidth: fmtExportTxt.implicitWidth + 28
+                        radius: 18
+                        color: Qt.rgba(1, 1, 1, 0.10)
+                        border.width: 1
+                        border.color: Qt.rgba(1, 1, 1, 0.18)
+
+                        Text {
+                            id: fmtExportTxt
+                            anchors.centerIn: parent
+                            text: root.player ? (root.player.currentFormatInfo || "") : ""
+                            font.family: Theme.fontMono
+                            font.pixelSize: 16
+                            font.bold: true
+                            color: Qt.rgba(1, 1, 1, 0.88)
+                        }
+                    }
                 }
             }
         }

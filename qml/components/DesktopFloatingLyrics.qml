@@ -165,8 +165,8 @@ Window {
 
                         Text {
                             text: (root.lyricsManager && root.lyricsManager.isInstrumental)
-                                ? qsTr("♫  Инструментальная композиция  ♫")
-                                : qsTr("♫  Инструментальный проигрыш  ♫")
+                                ? qsTr("Инструментальная композиция")
+                                : qsTr("Инструментальный проигрыш")
                             font.family: Theme.fontDisplay
                             font.pixelSize: root.fontSize - 1
                             font.bold: true

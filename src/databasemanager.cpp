@@ -130,6 +130,10 @@ QSqlDatabase DatabaseManager::getDatabase() const
         pragma.exec(QStringLiteral("PRAGMA journal_mode = WAL;"));
         pragma.exec(QStringLiteral("PRAGMA synchronous = NORMAL;"));
         pragma.exec(QStringLiteral("PRAGMA busy_timeout = 10000;"));
+        // Ускорение выборок для больших библиотек: кэш страниц 32 МБ, временные данные в ОЗУ, mmap 128 МБ
+        pragma.exec(QStringLiteral("PRAGMA cache_size = -32768;"));
+        pragma.exec(QStringLiteral("PRAGMA temp_store = MEMORY;"));
+        pragma.exec(QStringLiteral("PRAGMA mmap_size = 134217728;"));
     } else {
         qWarning() << "Failed to open SQLite database for thread" << connName << ":" << db.lastError().text();
     }
@@ -262,6 +266,9 @@ bool DatabaseManager::createTables()
         QStringLiteral("CREATE INDEX IF NOT EXISTS idx_plays_track_id ON plays(track_id);"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS idx_plays_started_at ON plays(started_at);"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS idx_playlist_tracks_playlist ON playlist_tracks(playlist_id);"),
+        // Без индекса по track_id каскадное удаление трека сканирует всю таблицу playlist_tracks / daily_playlist_history
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track ON playlist_tracks(track_id);"),
+        QStringLiteral("CREATE INDEX IF NOT EXISTS idx_daily_history_track ON daily_playlist_history(track_id);"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS idx_daily_history_date ON daily_playlist_history(generated_date);")
     };
 
@@ -1496,16 +1503,23 @@ QList<AlbumRecord> DatabaseManager::getAlbumsWithoutCovers() const
     QList<AlbumRecord> list;
     QSqlDatabase db = getDatabase();
     QSqlQuery q(db);
+    // Проверяем как пустой cover_cache_path, так и битые/удалённые файлы обложек на диске
     const QString sql = QStringLiteral(
-        "SELECT al.id, al.title, COALESCE(ar.name, '') AS artist_name "
+        "SELECT al.id, al.title, COALESCE(ar.name, '') AS artist_name, COALESCE(al.cover_cache_path, '') AS cover_path "
         "FROM albums al "
         "LEFT JOIN artists ar ON al.artist_id = ar.id "
-        "WHERE (al.cover_cache_path IS NULL OR al.cover_cache_path = '') "
-        "  AND al.title IS NOT NULL AND al.title <> '' "
+        "WHERE al.title IS NOT NULL AND al.title <> '' "
         "ORDER BY al.title COLLATE NOCASE ASC;"
     );
     if (q.exec(sql)) {
         while (q.next()) {
+            const QString coverPath = q.value(3).toString().trimmed();
+            if (!coverPath.isEmpty()) {
+                const QFileInfo fi(coverPath);
+                if (fi.exists() && fi.size() > 256) {
+                    continue;
+                }
+            }
             AlbumRecord r;
             r.id = q.value(0).toInt();
             r.title = q.value(1).toString();
@@ -2981,5 +2995,25 @@ QSet<int> DatabaseManager::getRecentDailyPlaylistTrackIds(int daysLimit, const Q
         }
     }
     return result;
+}
+
+bool DatabaseManager::renameTrackFilePath(int trackId, const QString &oldPath, const QString &newPath)
+{
+    if (newPath.trimmed().isEmpty()) {
+        return false;
+    }
+    QMutexLocker lock(&m_mutex);
+    QSqlDatabase db = getDatabase();
+    QSqlQuery q(db);
+    if (trackId > 0) {
+        q.prepare(QStringLiteral("UPDATE tracks SET file_path = :newPath WHERE id = :id;"));
+        q.bindValue(QStringLiteral(":newPath"), QDir::fromNativeSeparators(newPath));
+        q.bindValue(QStringLiteral(":id"), trackId);
+    } else {
+        q.prepare(QStringLiteral("UPDATE tracks SET file_path = :newPath WHERE file_path = :oldPath COLLATE NOCASE;"));
+        q.bindValue(QStringLiteral(":newPath"), QDir::fromNativeSeparators(newPath));
+        q.bindValue(QStringLiteral(":oldPath"), QDir::fromNativeSeparators(oldPath));
+    }
+    return q.exec();
 }
 

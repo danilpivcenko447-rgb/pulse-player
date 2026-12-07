@@ -165,13 +165,14 @@ Item {
         opacity: 0.88 * root.intensity
         clip: true
         layer.enabled: visible
-        layer.textureSize: Qt.size(256, 256)
+        layer.textureSize: Qt.size(160, 160)
         layer.effect: MultiEffect {
             blurEnabled: true
             blurMax: 48
             blurMultiplier: 1.4
             blur: 1.0
-            saturation: 0.44
+            // Без искусственной накрутки насыщенности, чтобы серые/тёмные обложки с мелкими деталями не давали розовых пятен
+            saturation: 0.0
             brightness: -0.06
         }
 

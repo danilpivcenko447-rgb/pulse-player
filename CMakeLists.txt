@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.16)
 
 project(Pulse VERSION 1.0.0 LANGUAGES CXX)
 
+# По умолчанию собираем в Release (-O3 -DNDEBUG), если тип сборки не задан явно
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 # Стандарт C++17 согласно AGENTS.md
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -149,6 +154,8 @@ qt_add_qml_module(MusicPlayer
         src/biquadfilter.h
         src/audioequalizerdsp.h
         src/audioequalizerdsp.cpp
+        src/audioresampler.h
+        src/audioresampler.cpp
         src/spatialaudiomanager.h
         src/spatialaudiomanager.cpp
         src/paletteextractor.h
@@ -177,6 +184,10 @@ qt_add_qml_module(MusicPlayer
         src/favoritesservice.cpp
         src/spotifymanager.h
         src/spotifymanager.cpp
+        src/batchtagmanager.h
+        src/batchtagmanager.cpp
+        src/abxcomparator.h
+        src/abxcomparator.cpp
     QML_FILES
         qml/Theme.qml
         qml/NavigationHistory.qml
@@ -203,8 +214,12 @@ qt_add_qml_module(MusicPlayer
         qml/components/FormatChip.qml
         qml/components/LyricsOffsetBar.qml
         qml/components/AudioOutputPicker.qml
+        qml/components/AudioSignalPathDialog.qml
+        qml/components/BatchTagDialog.qml
+        qml/components/AbxComparatorDialog.qml
         qml/components/KaraokeWordLine.qml
         qml/components/BottomPlayerBar.qml
+        qml/components/StereoPeakMeter.qml
         qml/components/NowPlayingView.qml
         qml/components/DesktopFloatingLyrics.qml
         qml/components/SpotlightDialog.qml

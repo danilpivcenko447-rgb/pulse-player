@@ -188,39 +188,6 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        visible: Theme.liquidGlass
-        spacing: 12
-
-        Text {
-            text: qsTr("Прозрачность стекла")
-            color: Theme.textPrimary
-            font.pixelSize: Theme.fontBody
-            Layout.fillWidth: true
-        }
-
-        ExpressiveSlider {
-            id: glassOpacitySlider
-            Layout.preferredWidth: Math.min(210, root.width * 0.35)
-            from: 0.60
-            to: 0.98
-            value: AppearanceSettings.glassOpacity
-            stepSize: 0.01
-            Accessible.name: qsTr("Плотность стеклянных панелей")
-            onMoved: AppearanceSettings.glassOpacity = Math.round(value * 100) / 100
-        }
-
-        Text {
-            text: Math.round(AppearanceSettings.glassOpacity * 100) + "%"
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontCaption
-            font.bold: true
-            color: Theme.textSecondary
-            Layout.preferredWidth: 38
-            horizontalAlignment: Text.AlignRight
-        }
-    }
-    RowLayout {
-        Layout.fillWidth: true
         Text { text: qsTr("Плавные анимации"); color: Theme.textPrimary; font.pixelSize: Theme.fontBody; Layout.fillWidth: true }
         ExpressiveSwitch { checked: AppearanceSettings.animationsEnabled; Accessible.name: qsTr("Плавные анимации"); onToggled: AppearanceSettings.animationsEnabled = checked }
     }

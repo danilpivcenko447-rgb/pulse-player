@@ -43,14 +43,14 @@ Item {
         }
     }
 
-    // Анимация бегущей волны при воспроизведении (60 FPS)
+    // Анимация бегущей волны при воспроизведении (~30 FPS: вдвое меньше перерисовок Canvas, скорость волны прежняя)
     Timer {
         id: waveTimer
-        interval: 16
+        interval: 33
         repeat: true
         running: root.visible && root.isPlaying && root.currentAmplitude > 0.05 && Theme.animationsEnabled
         onTriggered: {
-            root.wavePhase = (root.wavePhase + 0.07) % (Math.PI * 2);
+            root.wavePhase = (root.wavePhase + 0.14) % (Math.PI * 2);
             canvas.requestPaint();
         }
     }
@@ -95,7 +95,7 @@ Item {
                 ctx.moveTo(0, centerY);
 
                 if (amp > 0.1) {
-                    var step = 2.0;
+                    var step = 3.0;
                     for (var x = 0; x <= progX; x += step) {
                         var waveY = centerY + amp * Math.sin((x / wavelength) * (Math.PI * 2) - phase);
                         ctx.lineTo(x, waveY);

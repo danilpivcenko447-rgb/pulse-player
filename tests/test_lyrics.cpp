@@ -23,6 +23,7 @@ private slots:
     void testKaraokeHtmlFormatting();
     void testInstrumentalBreaks();
     void testEllipsisAsInstrumental();
+    void testAvailableProvidersCatalog();
 };
 
 void TestLyrics::testEmptyAndGarbageLrc()
@@ -411,6 +412,33 @@ void TestLyrics::testEllipsisAsInstrumental()
     QVERIFY(lines[1].words.isEmpty());
     QCOMPARE(lines[1].endTimeMs, 25000);
     QVERIFY(!lines[2].words.isEmpty());
+}
+
+void TestLyrics::testAvailableProvidersCatalog()
+{
+    LyricsManager mgr;
+    const QVariantList providers = mgr.availableProviders();
+    QCOMPARE(providers.size(), 10);
+
+    QSet<QString> ids;
+    for (const QVariant &v : providers) {
+        const QVariantMap m = v.toMap();
+        const QString id = m.value(QStringLiteral("id")).toString();
+        QVERIFY(!id.isEmpty());
+        QVERIFY(!m.value(QStringLiteral("name")).toString().isEmpty());
+        ids.insert(id);
+    }
+
+    QVERIFY(ids.contains(QStringLiteral("lrccx")));
+    QVERIFY(ids.contains(QStringLiteral("netease")));
+    QVERIFY(ids.contains(QStringLiteral("qqmusic")));
+    QVERIFY(ids.contains(QStringLiteral("kugou")));
+    QVERIFY(ids.contains(QStringLiteral("lrclib")));
+    QVERIFY(ids.contains(QStringLiteral("lyricsovh")));
+    QVERIFY(ids.contains(QStringLiteral("tags")));
+    QVERIFY(ids.contains(QStringLiteral("local_file")));
+    QVERIFY(ids.contains(QStringLiteral("whisper")));
+    QVERIFY(ids.contains(QStringLiteral("instrumental")));
 }
 
 QTEST_MAIN(TestLyrics)

@@ -12,15 +12,15 @@ constexpr double kMaxStepDb = 0.25;      // Макс. шаг изменения 
 constexpr double kOctaveQ = 1.41;        // 1-октавная добротность ISO-полос
 constexpr int kMaxInlineChannels = 8;
 
-inline float softLimit(float x)
+inline double softLimit(double x)
 {
-    if (x <= 0.85f && x >= -0.85f) {
+    if (x <= 0.85 && x >= -0.85) {
         return x;
     }
-    if (x > 0.85f) {
-        return 0.85f + 0.15f * std::tanh((x - 0.85f) / 0.15f);
+    if (x > 0.85) {
+        return 0.85 + 0.15 * std::tanh((x - 0.85) / 0.15);
     }
-    return -0.85f + 0.15f * std::tanh((x + 0.85f) / 0.15f);
+    return -0.85 + 0.15 * std::tanh((x + 0.85) / 0.15);
 }
 
 inline double moveToward(double current, double target, double maxStep)
@@ -154,14 +154,40 @@ void AudioEqualizerDsp::setAdvancedDsp(bool limiterEnabled,
                                        bool crossfeedEnabled,
                                        double crossfeedLevel,
                                        const std::vector<PeqBandSpec> &peqBands,
-                                       double peqPreampDb)
+                                       double peqPreampDb,
+                                       bool loudnessEnabled,
+                                       double loudnessVolume,
+                                       bool nightModeEnabled,
+                                       double tubeWarmthLevel,
+                                       double subHarmonicLevel)
 {
     m_limiterEnabled.store(limiterEnabled, std::memory_order_release);
     m_crossfeedEnabled.store(crossfeedEnabled, std::memory_order_release);
+    m_loudnessEnabled.store(loudnessEnabled, std::memory_order_release);
+    m_nightModeEnabled.store(nightModeEnabled, std::memory_order_release);
+    const double clampedWarmth = std::clamp(tubeWarmthLevel, 0.0, 1.0);
+    const double clampedSubHarm = std::clamp(subHarmonicLevel, 0.0, 1.0);
+    m_warmthActive.store(clampedWarmth > 0.001, std::memory_order_release);
+    m_subHarmonicActive.store(clampedSubHarm > 0.001, std::memory_order_release);
+
     QMutexLocker locker(&m_mutex);
     m_crossfeedLevel = std::clamp(crossfeedLevel, 0.0, 1.0);
+    m_tubeWarmthLevel = clampedWarmth;
+    m_subHarmonicLevel = clampedSubHarm;
     m_peqPreampDb = std::clamp(peqPreampDb, -15.0, 6.0);
     m_targetPreampLinear = std::pow(10.0, (m_preampDb + m_peqPreampDb) / 20.0);
+
+    m_loudnessVolume = std::clamp(loudnessVolume, 0.0, 1.0);
+    if (loudnessEnabled) {
+        // Контур Флетчера-Мэнсона: лёгкий тёплый баланс даже на 85-100% громкости и полный подъём на тихой
+        const double t = std::clamp((0.85 - m_loudnessVolume) / 0.70, 0.0, 1.0);
+        const double curve = std::pow(t, 1.05);
+        m_targetLoudnessLowDb = 2.0 + 5.5 * curve;
+        m_targetLoudnessHighDb = 1.0 + 3.2 * curve;
+    } else {
+        m_targetLoudnessLowDb = 0.0;
+        m_targetLoudnessHighDb = 0.0;
+    }
 
     m_peqSpecs.clear();
     const int count = std::min(static_cast<int>(peqBands.size()), kMaxPeqBands);
@@ -186,6 +212,15 @@ void AudioEqualizerDsp::setAdvancedDsp(bool limiterEnabled,
     }
 }
 
+bool AudioEqualizerDsp::isAnyDspActive() const
+{
+    return m_enabled.load(std::memory_order_acquire)
+        || m_loudnessEnabled.load(std::memory_order_acquire)
+        || m_nightModeEnabled.load(std::memory_order_acquire)
+        || m_warmthActive.load(std::memory_order_acquire)
+        || m_subHarmonicActive.load(std::memory_order_acquire);
+}
+
 void AudioEqualizerDsp::reset()
 {
     QMutexLocker locker(&m_mutex);
@@ -197,12 +232,25 @@ void AudioEqualizerDsp::reset()
     }
     m_bassFilter.reset();
     m_trebleFilter.reset();
-    m_cfLpL = 0.0f;
-    m_cfLpR = 0.0f;
-    m_cfDelayL.fill(0.0f);
-    m_cfDelayR.fill(0.0f);
+    m_loudnessLowFilter.reset();
+    m_loudnessHighFilter.reset();
+    m_cfLpL = 0.0;
+    m_cfLpR = 0.0;
+    m_cfDelayL.fill(0.0);
+    m_cfDelayR.fill(0.0);
     m_cfDelayIdx = 0;
-    m_limiterEnv = 0.0f;
+    m_tubeDc.fill(0.0);
+    m_tubeWarmthLp.fill(0.0);
+    m_subLpLow.fill(0.0);
+    m_subLpHigh.fill(0.0);
+    m_subHarmLp.fill(0.0);
+    m_subHarmDc.fill(0.0);
+    for (auto &hist : m_tpHist) {
+        hist.fill(0.0);
+    }
+    m_limiterEnv = 0.0;
+    m_drcEnv = 0.0;
+    m_limiterReductionDb.store(0.0f, std::memory_order_release);
     m_needsSnapOnFirstBuffer = true;
 }
 
@@ -213,6 +261,8 @@ void AudioEqualizerDsp::snapCurrentToTargetLocked()
     }
     m_currentBassDb = m_targetBassDb;
     m_currentTrebleDb = m_targetTrebleDb;
+    m_currentLoudnessLowDb = m_targetLoudnessLowDb;
+    m_currentLoudnessHighDb = m_targetLoudnessHighDb;
     m_currentPreampLinear = m_targetPreampLinear;
     m_currentLeftGain = m_targetLeftGain;
     m_currentRightGain = m_targetRightGain;
@@ -227,6 +277,8 @@ void AudioEqualizerDsp::updateAllFiltersFromCurrentLocked()
     }
     m_bassFilter.setupLowShelf(90.0, m_sampleRate, m_currentBassDb, 0.707);
     m_trebleFilter.setupHighShelf(10000.0, m_sampleRate, m_currentTrebleDb, 0.707);
+    m_loudnessLowFilter.setupLowShelf(85.0, m_sampleRate, m_currentLoudnessLowDb, 0.707);
+    m_loudnessHighFilter.setupHighShelf(10000.0, m_sampleRate, m_currentLoudnessHighDb, 0.707);
     const int peqCount = std::min(static_cast<int>(m_peqSpecs.size()), kMaxPeqBands);
     for (int i = 0; i < peqCount; ++i) {
         const auto &sp = m_peqSpecs[i];
@@ -258,6 +310,16 @@ bool AudioEqualizerDsp::stepFiltersTowardTargetLocked()
     if (std::abs(m_currentTrebleDb - m_targetTrebleDb) > 1e-4) {
         m_currentTrebleDb = moveToward(m_currentTrebleDb, m_targetTrebleDb, kMaxStepDb);
         m_trebleFilter.setupHighShelf(10000.0, m_sampleRate, m_currentTrebleDb, 0.707);
+        anyStepped = true;
+    }
+    if (std::abs(m_currentLoudnessLowDb - m_targetLoudnessLowDb) > 1e-4) {
+        m_currentLoudnessLowDb = moveToward(m_currentLoudnessLowDb, m_targetLoudnessLowDb, kMaxStepDb);
+        m_loudnessLowFilter.setupLowShelf(85.0, m_sampleRate, m_currentLoudnessLowDb, 0.707);
+        anyStepped = true;
+    }
+    if (std::abs(m_currentLoudnessHighDb - m_targetLoudnessHighDb) > 1e-4) {
+        m_currentLoudnessHighDb = moveToward(m_currentLoudnessHighDb, m_targetLoudnessHighDb, kMaxStepDb);
+        m_loudnessHighFilter.setupHighShelf(10000.0, m_sampleRate, m_currentLoudnessHighDb, 0.707);
         anyStepped = true;
     }
     return anyStepped;
@@ -300,46 +362,71 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
         snapCurrentToTargetLocked();
     }
 
-    // Коэффициенты атаки (~0.5 мс) и восстановления (~85 мс) для плавного stereo-linked лимитера
-    const float envAttack = static_cast<float>(1.0 - std::exp(-1.0 / (0.0005 * m_sampleRate)));
-    const float envRelease = static_cast<float>(1.0 - std::exp(-1.0 / (0.085 * m_sampleRate)));
+    // Коэффициенты атаки (~0.5 мс) и восстановления (~140 мс) для плавного stereo-linked лимитера
+    const double envAttack = 1.0 - std::exp(-1.0 / (0.0005 * m_sampleRate));
+    const double envRelease = 1.0 - std::exp(-1.0 / (0.140 * m_sampleRate));
     // Коэффициент плавного экспоненциального сглаживания линейных гейнов на сэмпл (~12 мс)
     const double gainAlpha = 1.0 - std::exp(-1.0 / (0.012 * m_sampleRate));
 
-    auto readSample = [&](int idx) -> float {
+    auto readSampleDouble = [&](int idx) -> double {
         if (sampleFmt == QAudioFormat::Float) {
-            return reinterpret_cast<const float *>(srcRaw)[idx];
+            return static_cast<double>(reinterpret_cast<const float *>(srcRaw)[idx]);
         }
         if (sampleFmt == QAudioFormat::Int16) {
-            return reinterpret_cast<const qint16 *>(srcRaw)[idx] / 32768.0f;
+            return static_cast<double>(reinterpret_cast<const qint16 *>(srcRaw)[idx]) / 32768.0;
         }
-        return static_cast<float>(reinterpret_cast<const qint32 *>(srcRaw)[idx] / 2147483648.0);
+        return static_cast<double>(reinterpret_cast<const qint32 *>(srcRaw)[idx]) / 2147483648.0;
     };
 
-    auto writeSample = [&](int idx, float s) {
+    auto writeSampleDouble = [&](int idx, double s) {
         if (sampleFmt == QAudioFormat::Float) {
-            reinterpret_cast<float *>(dstRaw)[idx] = s;
+            reinterpret_cast<float *>(dstRaw)[idx] = static_cast<float>(s);
         } else if (sampleFmt == QAudioFormat::Int16) {
             reinterpret_cast<qint16 *>(dstRaw)[idx] =
-                static_cast<qint16>(std::clamp(s * 32767.0f, -32768.0f, 32767.0f));
+                static_cast<qint16>(std::clamp(s * 32767.0, -32768.0, 32767.0));
         } else {
             reinterpret_cast<qint32 *>(dstRaw)[idx] =
-                static_cast<qint32>(std::clamp(static_cast<double>(s) * 2147483647.0,
-                                               -2147483648.0, 2147483647.0));
+                static_cast<qint32>(std::clamp(s * 2147483647.0, -2147483648.0, 2147483647.0));
         }
     };
 
-    std::array<float, kMaxInlineChannels> frameBuf{};
-    const bool monoDownmix = m_mono.load(std::memory_order_acquire) && channels >= 2;
-    const bool useCrossfeed = m_crossfeedEnabled.load(std::memory_order_acquire) && !monoDownmix && channels >= 2;
-    const bool useLimiter = m_limiterEnabled.load(std::memory_order_acquire);
-    const int peqCount = std::min(static_cast<int>(m_peqSpecs.size()), kMaxPeqBands);
+    // Весь звуковой конвейер (EQ/PEQ, тембр, гармоники, crossfeed, DRC, True-Peak) работает в 64-битном double
+    std::array<double, kMaxInlineChannels> frameBuf{};
+    const bool eqEnabled = m_enabled.load(std::memory_order_acquire);
+    const bool monoDownmix = eqEnabled && m_mono.load(std::memory_order_acquire) && channels >= 2;
+    const bool useCrossfeed = eqEnabled && m_crossfeedEnabled.load(std::memory_order_acquire) && !monoDownmix && channels >= 2;
+    const bool useLoudness = m_loudnessEnabled.load(std::memory_order_acquire);
+    const bool useNightMode = m_nightModeEnabled.load(std::memory_order_acquire);
+    const bool useWarmth = (m_tubeWarmthLevel > 0.001);
+    const bool useSubHarmonic = (m_subHarmonicLevel > 0.001);
+    const bool useLimiter = m_limiterEnabled.load(std::memory_order_acquire) || useNightMode;
+    const int peqCount = eqEnabled ? std::min(static_cast<int>(m_peqSpecs.size()), kMaxPeqBands) : 0;
+
+    // Огибающая ночного компрессора (атака ~8 мс, релиз ~180 мс)
+    const double drcAttack = 1.0 - std::exp(-1.0 / (0.008 * m_sampleRate));
+    const double drcRelease = 1.0 - std::exp(-1.0 / (0.180 * m_sampleRate));
+    constexpr double kDrcThreshold = 0.1585; // -16 dBFS
+    constexpr double kDrcMakeup = 2.3714;     // +7.5 dB
+    double minLimiterGainInBuffer = 1.0;
+
+    // Коэффициенты психоакустического суб-гармонического генератора (полоса основы 35..140 Гц -> саб + обертона)
+    const double subLpLowAlpha = 1.0 - std::exp(-2.0 * M_PI * 35.0 / m_sampleRate);
+    const double subLpHighAlpha = 1.0 - std::exp(-2.0 * M_PI * 140.0 / m_sampleRate);
+    const double subHarmLpAlpha = 1.0 - std::exp(-2.0 * M_PI * 240.0 / m_sampleRate);
+    const double dcBlockAlpha = 1.0 - std::exp(-2.0 * M_PI * 15.0 / m_sampleRate);
+    const double subPunchMix = 0.38 * m_subHarmonicLevel;
+    const double subMix = 0.68 * m_subHarmonicLevel;
+    const double tubeDrive = 0.45 * m_tubeWarmthLevel;
+    const double tubeComp = 1.0 - 0.06 * m_tubeWarmthLevel;
+    const double tubeCutFreq = 16000.0 - 7000.0 * m_tubeWarmthLevel;
+    const double tubeLpAlpha = 1.0 - std::exp(-2.0 * M_PI * tubeCutFreq / m_sampleRate);
+    const double tubeSilkMix = 0.28 * m_tubeWarmthLevel;
 
     // Параметры Bauer/Meier Crossfeed (~700 Гц LP + ~300 мкс межканальная задержка)
-    const float cfLpAlpha = static_cast<float>(1.0 - std::exp(-2.0 * M_PI * 700.0 / m_sampleRate));
+    const double cfLpAlpha = 1.0 - std::exp(-2.0 * M_PI * 700.0 / m_sampleRate);
     const int cfDelaySamples = std::clamp(static_cast<int>(std::round(0.0003 * m_sampleRate)), 1, kCrossfeedBufSize - 1);
-    const float cfFeed = static_cast<float>(m_crossfeedLevel * 0.42);
-    const float cfDirect = 1.0f - cfFeed * 0.45f;
+    const double cfFeed = m_crossfeedLevel * 0.42;
+    const double cfDirect = 1.0 - cfFeed * 0.45;
 
     int f = 0;
     while (f < frameCount) {
@@ -352,29 +439,57 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
             m_currentLeftGain += gainAlpha * (m_targetLeftGain - m_currentLeftGain);
             m_currentRightGain += gainAlpha * (m_targetRightGain - m_currentRightGain);
 
-            const float preamp = static_cast<float>(m_currentPreampLinear);
-            const float leftGain = static_cast<float>(m_currentLeftGain);
-            const float rightGain = static_cast<float>(m_currentRightGain);
+            const double preamp = eqEnabled ? m_currentPreampLinear : 1.0;
+            const double leftGain = eqEnabled ? m_currentLeftGain : 1.0;
+            const double rightGain = eqEnabled ? m_currentRightGain : 1.0;
 
             const int baseIdx = f * channels;
 
             for (int c = 0; c < channels; ++c) {
                 const int ch = std::min(c, 1);
-                float s = readSample(baseIdx + c) * preamp;
+                double s = readSampleDouble(baseIdx + c) * preamp;
 
-                for (int b = 0; b < kNumBands; ++b) {
-                    s = m_filters[b].process(s, ch);
+                if (eqEnabled) {
+                    for (int b = 0; b < kNumBands; ++b) {
+                        s = m_filters[b].processDouble(s, ch);
+                    }
+                    for (int p = 0; p < peqCount; ++p) {
+                        s = m_peqFilters[p].processDouble(s, ch);
+                    }
+                    s = m_bassFilter.processDouble(s, ch);
+                    s = m_trebleFilter.processDouble(s, ch);
                 }
-                for (int p = 0; p < peqCount; ++p) {
-                    s = m_peqFilters[p].process(s, ch);
+                if (useLoudness || std::abs(m_currentLoudnessLowDb) > 0.02 || std::abs(m_currentLoudnessHighDb) > 0.02) {
+                    s = m_loudnessLowFilter.processDouble(s, ch);
+                    s = m_loudnessHighFilter.processDouble(s, ch);
                 }
-                s = m_bassFilter.process(s, ch);
-                s = m_trebleFilter.process(s, ch);
+
+                // Психоакустический генератор суб-гармоник (саб-фундамент 35..140 Гц + тёплая 2-я октава)
+                if (useSubHarmonic && c < 2) {
+                    m_subLpLow[ch] += subLpLowAlpha * (s - m_subLpLow[ch]);
+                    m_subLpHigh[ch] += subLpHighAlpha * (s - m_subLpHigh[ch]);
+                    const double bassBand = m_subLpHigh[ch] - m_subLpLow[ch];
+                    const double rect = std::abs(bassBand);
+                    m_subHarmDc[ch] += dcBlockAlpha * (rect - m_subHarmDc[ch]);
+                    const double acHarm = rect - m_subHarmDc[ch];
+                    m_subHarmLp[ch] += subHarmLpAlpha * (acHarm - m_subHarmLp[ch]);
+                    s += bassBand * subPunchMix + m_subHarmLp[ch] * subMix;
+                }
+
+                // Ламповая сатурация 2-й гармоники (асимметричный триод + удаление DC только на нелинейном члене + шёлк ВЧ)
+                if (useWarmth && c < 2) {
+                    const double harm = tubeDrive * (s * s);
+                    m_tubeDc[ch] += dcBlockAlpha * (harm - m_tubeDc[ch]);
+                    const double saturated = s * tubeComp + (harm - m_tubeDc[ch]);
+                    m_tubeWarmthLp[ch] += tubeLpAlpha * (saturated - m_tubeWarmthLp[ch]);
+                    s = saturated * (1.0 - tubeSilkMix) + m_tubeWarmthLp[ch] * tubeSilkMix;
+                }
+
                 frameBuf[c] = s;
             }
 
             if (monoDownmix) {
-                const float monoSample = 0.5f * (frameBuf[0] + frameBuf[1]);
+                const double monoSample = 0.5 * (frameBuf[0] + frameBuf[1]);
                 frameBuf[0] = monoSample;
                 frameBuf[1] = monoSample;
             } else if (useCrossfeed) {
@@ -395,33 +510,70 @@ bool AudioEqualizerDsp::processAudioBuffer(const QAudioBuffer &inBuffer, QByteAr
                 frameBuf[1] *= rightGain;
             }
 
-            if (useLimiter) {
-                float framePeak = 0.0f;
+            // Ночной режим: мягкий широкополосный компрессор динамического диапазона (Ratio 3.2:1)
+            if (useNightMode) {
+                double drcPeak = 0.0;
                 for (int c = 0; c < channels; ++c) {
-                    const float absS = std::abs(frameBuf[c]);
-                    if (absS > framePeak) {
-                        framePeak = absS;
-                    }
+                    drcPeak = std::max(drcPeak, std::abs(frameBuf[c]));
+                }
+                if (drcPeak > m_drcEnv) {
+                    m_drcEnv += drcAttack * (drcPeak - m_drcEnv);
+                } else {
+                    m_drcEnv += drcRelease * (drcPeak - m_drcEnv);
+                }
+                double drcGain = kDrcMakeup;
+                if (m_drcEnv > kDrcThreshold) {
+                    drcGain *= std::pow(kDrcThreshold / m_drcEnv, 0.714);
+                }
+                for (int c = 0; c < channels; ++c) {
+                    frameBuf[c] *= drcGain;
+                }
+            }
+
+            if (useLimiter) {
+                double framePeak = 0.0;
+                for (int c = 0; c < channels; ++c) {
+                    const double x0 = frameBuf[c];
+                    const double x1 = m_tpHist[c][0];
+                    const double x2 = m_tpHist[c][1];
+                    const double x3 = m_tpHist[c][2];
+                    // True-Peak Oversampling 2x: 4-точечная симметричная интерполяция межсэмплового пика
+                    const double midPeak = (-x3 + 9.0 * x2 + 9.0 * x1 - x0) * (1.0 / 16.0);
+                    m_tpHist[c][2] = x2;
+                    m_tpHist[c][1] = x1;
+                    m_tpHist[c][0] = x0;
+
+                    framePeak = std::max({framePeak, std::abs(x0), std::abs(midPeak)});
                 }
 
-                // Плавный stereo-linked лимитер сберегает баланс сцены и убирает хрип на перегрузе
+                // Плавный stereo-linked True-Peak лимитер (порог -0.54 dBFS)
                 if (framePeak > m_limiterEnv) {
                     m_limiterEnv += envAttack * (framePeak - m_limiterEnv);
                 } else {
                     m_limiterEnv += envRelease * (framePeak - m_limiterEnv);
                 }
 
-                const float limiterGain = (m_limiterEnv > 0.85f) ? (0.85f / m_limiterEnv) : 1.0f;
+                const double limiterGain = (m_limiterEnv > 0.94) ? (0.94 / m_limiterEnv) : 1.0;
+                if (limiterGain < minLimiterGainInBuffer) {
+                    minLimiterGainInBuffer = limiterGain;
+                }
                 for (int c = 0; c < channels; ++c) {
-                    writeSample(baseIdx + c, softLimit(frameBuf[c] * limiterGain));
+                    writeSampleDouble(baseIdx + c, softLimit(frameBuf[c] * limiterGain));
                 }
             } else {
                 for (int c = 0; c < channels; ++c) {
-                    writeSample(baseIdx + c, std::clamp(frameBuf[c], -1.0f, 1.0f));
+                    writeSampleDouble(baseIdx + c, std::clamp(frameBuf[c], -1.0, 1.0));
                 }
             }
         }
     }
+
+    const float instantGrDb = (useLimiter && minLimiterGainInBuffer < 0.995)
+        ? static_cast<float>(-20.0 * std::log10(std::max(0.01, minLimiterGainInBuffer)))
+        : 0.0f;
+    const float prevGrDb = m_limiterReductionDb.load(std::memory_order_acquire);
+    const float smoothedGrDb = (instantGrDb >= prevGrDb) ? instantGrDb : std::max(0.0f, prevGrDb * 0.82f);
+    m_limiterReductionDb.store(smoothedGrDb, std::memory_order_release);
 
     return true;
 }

@@ -28,25 +28,55 @@ class WasapiManager : public QObject
     Q_PROPERTY(bool bitPerfectActive READ isBitPerfectActive NOTIFY bitPerfectActiveChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusTextChanged)
     Q_PROPERTY(QString currentDeviceHardwareInfo READ currentDeviceHardwareInfo NOTIFY currentDeviceHardwareInfoChanged)
+    Q_PROPERTY(QString sharedMixerFormatText READ sharedMixerFormatText NOTIFY currentDeviceHardwareInfoChanged)
+    Q_PROPERTY(QString activeDriverText READ activeDriverText NOTIFY statusTextChanged)
+    Q_PROPERTY(QString activeOutputFormatText READ activeOutputFormatText NOTIFY statusTextChanged)
+    Q_PROPERTY(bool exclusiveFallback READ isExclusiveFallback NOTIFY statusTextChanged)
     Q_PROPERTY(QStringList supportedSampleRates READ supportedSampleRates NOTIFY supportedSampleRatesChanged)
+    Q_PROPERTY(int targetSampleRate READ targetSampleRate WRITE setTargetSampleRate NOTIFY targetSampleRateChanged)
+    Q_PROPERTY(int targetSampleFormat READ targetSampleFormat WRITE setTargetSampleFormat NOTIFY targetSampleFormatChanged)
+    Q_PROPERTY(bool ditherEnabled READ isDitherEnabled WRITE setDitherEnabled NOTIFY ditherEnabledChanged)
+    Q_PROPERTY(QString targetSampleRateText READ targetSampleRateText NOTIFY targetSampleRateChanged)
+    Q_PROPERTY(QString targetSampleFormatText READ targetSampleFormatText NOTIFY targetSampleFormatChanged)
+    Q_PROPERTY(QString resamplerStatusText READ resamplerStatusText NOTIFY statusTextChanged)
+    Q_PROPERTY(bool deviceProfilesEnabled READ isDeviceProfilesEnabled WRITE setDeviceProfilesEnabled NOTIFY deviceProfilesEnabledChanged)
+    Q_PROPERTY(int deviceProfileVersion READ deviceProfileVersion NOTIFY deviceProfilesChanged)
 
 public:
     explicit WasapiManager(QObject *parent = nullptr);
     ~WasapiManager() override;
 
     bool isExclusiveEnabled() const { return m_exclusiveEnabled; }
-    void setExclusiveEnabled(bool enabled);
+    Q_INVOKABLE void setExclusiveEnabled(bool enabled);
 
     int bufferSizeMs() const { return m_bufferSizeMs; }
-    void setBufferSizeMs(int ms);
+    Q_INVOKABLE void setBufferSizeMs(int ms);
+
+    int targetSampleRate() const { return m_targetSampleRate; }
+    Q_INVOKABLE void setTargetSampleRate(int sampleRate);
+    int targetSampleFormat() const { return m_targetSampleFormat; }
+    Q_INVOKABLE void setTargetSampleFormat(int sampleFormat);
+    bool isDitherEnabled() const { return m_ditherEnabled; }
+    Q_INVOKABLE void setDitherEnabled(bool enabled);
+    QString targetSampleRateText() const;
+    QString targetSampleFormatText() const;
+    QString resamplerStatusText() const { return m_resamplerStatusText; }
 
     bool isBitPerfectActive() const { return m_bitPerfectActive; }
     QString statusText() const { return m_statusText; }
     QString currentDeviceHardwareInfo() const { return m_currentDeviceHardwareInfo; }
+    QString sharedMixerFormatText() const { return m_sharedMixerFormatText; }
+    QString activeDriverText() const { return m_activeDriverText; }
+    QString activeOutputFormatText() const { return m_activeOutputFormatText; }
+    bool isExclusiveFallback() const { return m_exclusiveFallback; }
     QStringList supportedSampleRates() const { return m_supportedSampleRates; }
+    bool isDeviceProfilesEnabled() const { return m_deviceProfilesEnabled; }
+    Q_INVOKABLE void setDeviceProfilesEnabled(bool enabled);
+    int deviceProfileVersion() const { return m_deviceProfileVersion; }
 
     Q_INVOKABLE void refreshDeviceInfo();
     Q_INVOKABLE bool testExclusiveFormat(int sampleRate, int bitsPerSample);
+    Q_INVOKABLE QString deviceDriverLabel(const QString &deviceId) const;
 
     AudioPlayer* player() const { return m_player; }
     void setPlayer(AudioPlayer *player);
@@ -59,18 +89,38 @@ signals:
     void statusTextChanged();
     void currentDeviceHardwareInfoChanged();
     void supportedSampleRatesChanged();
+    void targetSampleRateChanged();
+    void targetSampleFormatChanged();
+    void ditherEnabledChanged();
+    void deviceProfilesEnabledChanged();
+    void deviceProfilesChanged();
 
 public slots:
     void onTrackOrPlaybackChanged();
 
 private:
     void detectHardwareCapabilities();
+    void onAudioDeviceChanged();
+    void saveDeviceProfile(const QString &deviceId);
+    bool loadDeviceProfile(const QString &deviceId);
 
     bool m_exclusiveEnabled = false;
     int m_bufferSizeMs = 100;
+    int m_targetSampleRate = 0;   // 0: Следовать треку, -1: Авто, >0: Фикс. Гц
+    int m_targetSampleFormat = 0; // 0: Авто, 1: 16 бит, 2: 24 бит, 3: 32 бит, 4: Float32
+    bool m_ditherEnabled = true;
     bool m_bitPerfectActive = false;
+    bool m_exclusiveFallback = false;
+    bool m_deviceProfilesEnabled = true;
+    int m_deviceProfileVersion = 0;
+    QString m_activeDeviceId;
+    QString m_activeDeviceName;
     QString m_statusText;
     QString m_currentDeviceHardwareInfo;
+    QString m_sharedMixerFormatText;
+    QString m_activeDriverText;
+    QString m_activeOutputFormatText;
+    QString m_resamplerStatusText;
     QStringList m_supportedSampleRates;
 
     AudioPlayer *m_player = nullptr;

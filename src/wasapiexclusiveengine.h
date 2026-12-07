@@ -4,6 +4,7 @@
 #include <QAudioFormat>
 #include <QMutex>
 #include <QString>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <thread>
@@ -30,6 +31,14 @@ public:
         Int16          // 16-bit PCM
     };
 
+    enum class PreferredFormat {
+        Auto = 0,
+        Bit16 = 1,
+        Bit24 = 2,
+        Bit32 = 3,
+        Float32 = 4
+    };
+
     WasapiExclusiveEngine() = default;
     ~WasapiExclusiveEngine();
 
@@ -38,7 +47,10 @@ public:
               int channels,
               int bufferSizeMs,
               QString *errorOut = nullptr,
-              bool raw24BitPassThrough = false);
+              bool raw24BitPassThrough = false,
+              PreferredFormat preferredFormat = PreferredFormat::Auto,
+              bool ditherEnabled = true);
+    static int findBestSupportedSampleRate(const QAudioDevice &qtDevice, int desiredRate, int channels);
     void close();
     bool isOpen() const { return m_isOpen.load(std::memory_order_acquire); }
     bool isRawPassThrough() const { return m_rawPassThrough.load(std::memory_order_acquire); }
@@ -66,11 +78,26 @@ public:
     HardwareSampleType hardwareSampleType() const { return m_hwType; }
     QString negotiatedFormatText() const;
 
+    void setDitherEnabled(bool enabled);
+    bool ditherEnabled() const { return m_ditherEnabled.load(std::memory_order_acquire); }
+
     static void packFloatToHardware(const float *src,
                                     uint8_t *dst,
                                     int sampleCount,
                                     HardwareSampleType type,
-                                    float linearGain);
+                                    float linearGain,
+                                    bool ditherEnabled = false,
+                                    uint64_t *rngState = nullptr);
+
+    // Упаковка Float32 -> 16-bit PCM с психоакустическим Shibata Noise Shaping + TPDF дитерингом
+    static void packFloatTo16BitShibata(const float *src,
+                                        qint16 *dst,
+                                        int frameCount,
+                                        int channels,
+                                        float linearGain,
+                                        bool ditherEnabled,
+                                        uint64_t *rngState,
+                                        std::array<double, 8> *errHistoryPerChannel);
 
 private:
     void renderLoop(void *deviceHandleVoid, int bufferMs, bool *initOk, QString *initError);
@@ -79,6 +106,7 @@ private:
     std::atomic<bool> m_rawPassThrough{false};
     std::atomic<bool> m_stopRequested{false};
     std::atomic<bool> m_isPaused{false};
+    std::atomic<bool> m_ditherEnabled{true};
     std::atomic<float> m_volume{1.0f};
 
     int m_sampleRate{44100};

@@ -317,7 +317,7 @@ Popup {
                     }
                     if (root.lyricsManager && (a || t)) {
                         tabRow.currentTab = 1;
-                        root.lyricsManager.searchCustom(a, t);
+                        root.lyricsManager.searchCustom(a, t, "all");
                     }
                 }
             }
@@ -409,9 +409,13 @@ Popup {
                         if (!root.lyricsManager || !root.lyricsManager.hasLyrics) return false;
                         let src = (root.lyricsManager.sourceName || "").toLowerCase();
                         let pName = (modelData.name || "").toLowerCase();
+                        if (pId === "lrccx" && src.indexOf("lrc.cx") !== -1) return true;
+                        if (pId === "netease" && src.indexOf("netease") !== -1) return true;
+                        if (pId === "qqmusic" && src.indexOf("qqmusic") !== -1) return true;
                         if (pId === "lrcred" && (src.indexOf("lrc.red") !== -1 || src.indexOf("ttml") !== -1)) return true;
                         if (pId === "lrclib" && src.indexOf("lrclib") !== -1) return true;
                         if (pId === "kugou" && src.indexOf("kugou") !== -1) return true;
+                        if (pId === "lyricsovh" && src.indexOf("lyrics.ovh") !== -1) return true;
                         if (pId === "tags" && (src.indexOf("тег") !== -1 || src.indexOf("tag") !== -1 || src.indexOf("uslt") !== -1 || src.indexOf("flac") !== -1)) return true;
                         if (pId === "local_file" && (src.indexOf("файл рядом") !== -1 || src.indexOf("локальный") !== -1 || src.indexOf(".lrc") !== -1)) return true;
                         if (pId === "whisper" && (src.indexOf("whisper") !== -1 || src.indexOf("нейросеть") !== -1 || src.indexOf("генерац") !== -1)) return true;
@@ -441,10 +445,7 @@ Popup {
                                 titleInput.text = t;
                             }
                             var pId = (modelData.id || "");
-                            if (pId === "lrclib" || pId === "lrcred" || pId === "kugou") {
-                                tabRow.currentTab = 1;
-                                root.lyricsManager.searchCustom(a, t);
-                            } else if (pId === "tags") {
+                            if (pId === "tags") {
                                 root.lyricsManager.fetchFromProvider("tags");
                                 root.close();
                             } else if (pId === "local_file") {
@@ -457,8 +458,9 @@ Popup {
                                 root.lyricsManager.fetchFromProvider("instrumental");
                                 root.close();
                             } else {
+                                // Поиск именно по выбранному источнику (lrccx / netease / qqmusic / kugou / lrclib / lyricsovh)
                                 tabRow.currentTab = 1;
-                                root.lyricsManager.searchCustom(a, t);
+                                root.lyricsManager.searchCustom(a, t, pId);
                             }
                         }
                     }
@@ -545,129 +547,224 @@ Popup {
                     }
                 }
             }
-            // Вкладка 1: Список конкретных найденных версий трека
-            ListView {
-                id: resultsList
-                clip: true
+            // Вкладка 1: Список конкретных найденных версий трека с быстрым переключателем баз
+            ColumnLayout {
                 spacing: 8
-                boundsBehavior: Flickable.StopAtBounds
-                model: root.lyricsManager ? root.lyricsManager.searchResults : []
-                ScrollBar.vertical: ScrollBar { active: resultsList.moving || hovered }
-                delegate: Rectangle {
-                    id: resultDelegate
-                    width: resultsList.width
-                    height: 58
-                    radius: 16
-                    color: resultMouse.pressed ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
-                         : (resultMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05))
-                    border.color: resultMouse.containsMouse ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35) : Qt.rgba(1, 1, 1, 0.10)
-                    border.width: 1
-                    MouseArea {
-                        id: resultMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (root.lyricsManager) {
-                                root.lyricsManager.selectSearchResult(index);
-                            }
-                            root.close();
-                        }
-                    }
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 16
-                        spacing: 12
-                        Icon {
-                            name: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? "lyrics" : "menu_book"
-                            size: 20
-                            color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Theme.primary : Theme.textSecondary
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            spacing: 2
-                            Text {
-                                Layout.fillWidth: true
-                                text: (modelData && modelData.trackName) ? (modelData.trackName + " — " + (modelData.artistName || "")) : ""
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 13
-                                font.bold: true
-                                color: Theme.textPrimary
-                                elide: Text.ElideRight
-                            }
-                            RowLayout {
-                                spacing: 6
-                                Layout.fillWidth: true
+
+                // Панель быстрого переключения между всеми 6 онлайн-базами прямо во вкладке результатов
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 30
+                    contentWidth: filterChipsRow.implicitWidth
+                    contentHeight: 30
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Row {
+                        id: filterChipsRow
+                        spacing: 6
+                        Repeater {
+                            model: [
+                                { id: "all", label: qsTr("Все базы (6)") },
+                                { id: "lrccx", label: "LRC.cx" },
+                                { id: "netease", label: "NetEase" },
+                                { id: "qqmusic", label: "QQMusic" },
+                                { id: "kugou", label: "KuGou" },
+                                { id: "lrclib", label: "LRCLIB" },
+                                { id: "lyricsovh", label: "Lyrics.ovh" }
+                            ]
+                            delegate: Rectangle {
+                                readonly property bool isActiveFilter: !!(root.lyricsManager && (root.lyricsManager.activeSearchProvider || "all") === modelData.id)
+                                height: 28
+                                width: chipLabel.implicitWidth + 20
+                                radius: 14
+                                color: isActiveFilter
+                                    ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.24)
+                                    : (chipMa.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05))
+                                border.width: 1
+                                border.color: isActiveFilter
+                                    ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.50)
+                                    : Qt.rgba(1, 1, 1, 0.10)
+
                                 Text {
-                                    text: {
-                                        var details = [];
-                                        if (modelData && modelData.albumName) details.push(modelData.albumName);
-                                        if (modelData && modelData.source) details.push(modelData.source);
-                                        if (modelData && modelData.durationText) details.push(modelData.durationText);
-                                        return details.join(" • ");
-                                    }
+                                    id: chipLabel
+                                    anchors.centerIn: parent
+                                    text: modelData.label
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 11
-                                    color: Theme.textSecondary
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
+                                    font.bold: parent.isActiveFilter
+                                    color: parent.isActiveFilter ? Theme.primary : Theme.textSecondary
                                 }
-                                Text {
-                                    visible: modelData && modelData.diffText !== undefined && modelData.diffText !== ""
-                                    text: (modelData && modelData.diffText) ? ("(" + modelData.diffText + ")") : ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 10
-                                    color: (modelData && modelData.diff <= 3) ? Theme.primary : Theme.textTertiary
+
+                                MouseArea {
+                                    id: chipMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (!root.lyricsManager) return;
+                                        var a = artistInput.text.trim();
+                                        var t = titleInput.text.trim();
+                                        if (!a && !t && root.player && root.player.hasTrack) {
+                                            a = (root.player.artist || "").trim();
+                                            t = (root.player.trackTitle || "").trim();
+                                            artistInput.text = a;
+                                            titleInput.text = t;
+                                        }
+                                        if (a || t) {
+                                            root.lyricsManager.searchCustom(a, t, modelData.id);
+                                        }
+                                    }
                                 }
-                            }
-                        }
-                        Rectangle {
-                            Layout.preferredHeight: 20
-                            radius: 10
-                            Layout.preferredWidth: resBadge.implicitWidth + 12
-                            color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22) : Qt.rgba(1, 1, 1, 0.10)
-                            Text {
-                                id: resBadge
-                                anchors.centerIn: parent
-                                text: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? qsTr("LRC Караоке") : qsTr("Текст")
-                                font.pixelSize: 10
-                                font.bold: true
-                                color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Theme.primary : Theme.textSecondary
                             }
                         }
                     }
                 }
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    width: Math.max(0, parent.width - 32)
-                    spacing: 14
-                    visible: !resultsList.count
-                    BusyIndicator {
-                        Layout.alignment: Qt.AlignHCenter
-                        running: root.lyricsManager ? root.lyricsManager.isLoading : false
-                        visible: running
+
+                ListView {
+                    id: resultsList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 8
+                    reuseItems: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: root.lyricsManager ? root.lyricsManager.searchResults : []
+                    ScrollBar.vertical: ScrollBar { active: resultsList.moving || hovered }
+                    delegate: Rectangle {
+                        id: resultDelegate
+                        width: resultsList.width
+                        height: 58
+                        radius: 16
+                        color: resultMouse.pressed ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22)
+                             : (resultMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.05))
+                        border.color: resultMouse.containsMouse ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35) : Qt.rgba(1, 1, 1, 0.10)
+                        border.width: 1
+                        MouseArea {
+                            id: resultMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.lyricsManager) {
+                                    root.lyricsManager.selectSearchResult(index);
+                                }
+                                root.close();
+                            }
+                        }
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 16
+                            spacing: 12
+                            Icon {
+                                name: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? "lyrics" : "menu_book"
+                                size: 20
+                                color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Theme.primary : Theme.textSecondary
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 2
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: (modelData && modelData.trackName) ? (modelData.trackName + " — " + (modelData.artistName || "")) : ""
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    color: Theme.textPrimary
+                                    elide: Text.ElideRight
+                                }
+                                RowLayout {
+                                    spacing: 6
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: {
+                                            var details = [];
+                                            if (modelData && modelData.albumName) details.push(modelData.albumName);
+                                            if (modelData && modelData.source) details.push(modelData.source);
+                                            if (modelData && modelData.durationText) details.push(modelData.durationText);
+                                            return details.join(" • ");
+                                        }
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 11
+                                        color: Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        visible: modelData && modelData.diffText !== undefined && modelData.diffText !== ""
+                                        text: (modelData && modelData.diffText) ? ("(" + modelData.diffText + ")") : ""
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 10
+                                        color: (modelData && modelData.diff <= 3) ? Theme.primary : Theme.textTertiary
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                Layout.preferredHeight: 20
+                                radius: 10
+                                Layout.preferredWidth: resBadge.implicitWidth + 12
+                                color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22) : Qt.rgba(1, 1, 1, 0.10)
+                                Text {
+                                    id: resBadge
+                                    anchors.centerIn: parent
+                                    text: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? qsTr("LRC Караоке") : qsTr("Текст")
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Theme.primary : Theme.textSecondary
+                                }
+                            }
+                        }
                     }
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                        text: (root.lyricsManager && root.lyricsManager.isLoading)
-                            ? qsTr("Поиск по базам караоке (Apple Music, LRCLIB)...")
-                            : qsTr("Варианты трека не найдены в текущем поиске")
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 13
-                        color: Theme.textSecondary
-                    }
-                    ExpressiveButton {
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: !(root.lyricsManager && root.lyricsManager.isLoading) && !resultsList.count
-                        variant: "tonal"
-                        text: qsTr("Вернуться к источникам")
-                        iconName: "arrow_back"
-                        onClicked: tabRow.currentTab = 0
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        width: Math.max(0, parent.width - 32)
+                        spacing: 14
+                        visible: !resultsList.count
+                        BusyIndicator {
+                            Layout.alignment: Qt.AlignHCenter
+                            running: root.lyricsManager ? root.lyricsManager.isLoading : false
+                            visible: running
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            text: (root.lyricsManager && root.lyricsManager.isLoading)
+                                ? (root.lyricsManager.statusText || qsTr("Поиск по онлайн-базам текстов и караоке..."))
+                                : qsTr("Варианты трека не найдены в выбранной базе")
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 13
+                            color: Theme.textSecondary
+                        }
+                        RowLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 8
+                            visible: !(root.lyricsManager && root.lyricsManager.isLoading) && !resultsList.count
+
+                            ExpressiveButton {
+                                visible: !!(root.lyricsManager && root.lyricsManager.activeSearchProvider !== "all")
+                                variant: "filled"
+                                text: qsTr("Искать во всех 6 базах")
+                                iconName: "search"
+                                onClicked: {
+                                    var a = artistInput.text.trim();
+                                    var t = titleInput.text.trim();
+                                    if (root.lyricsManager && (a || t)) {
+                                        root.lyricsManager.searchCustom(a, t, "all");
+                                    }
+                                }
+                            }
+
+                            ExpressiveButton {
+                                variant: "tonal"
+                                text: qsTr("К источникам")
+                                iconName: "arrow_back"
+                                onClicked: tabRow.currentTab = 0
+                            }
+                        }
                     }
                 }
             }

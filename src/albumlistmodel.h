@@ -73,6 +73,8 @@ private slots:
 private:
     void applyFilter();
     void processNextCoverFetch();
+    void tryItunesCoverFallback(const AlbumRecord &album, const QString &searchTerm, bool isUnknownAlbum);
+    void downloadAndSaveAlbumCover(const AlbumRecord &album, const QString &artworkUrl);
     void finishCoverFetch(const QString &status);
 
     ViewMode m_mode{ViewMode::All};

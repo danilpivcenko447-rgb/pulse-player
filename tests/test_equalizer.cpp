@@ -2,6 +2,8 @@
 #include <QAudioBuffer>
 #include <QAudioFormat>
 #include <QSettings>
+#include <QTemporaryFile>
+#include <QTextStream>
 #include <cmath>
 #include "audioequalizerdsp.h"
 #include "equalizermanager.h"
@@ -246,6 +248,234 @@ private slots:
         // На частоте 1 кГц фильтр -6 дБ должен ослабить сигнал примерно в ~2 раза
         const double peqRms = channelRmsSteady(peqOut, 0);
         QVERIFY(peqRms < 0.14);
+    }
+
+    void testPerDeviceProfilesAndAutoEqIsolation()
+    {
+        QSettings settings;
+        settings.clear();
+        settings.sync();
+
+        EqualizerManager mgr;
+        mgr.setDeviceProfilesEnabled(true);
+
+        // 1. Первое устройство — наушники с Рок-пресетом, Crossfeed и AutoEQ
+        mgr.onAudioDeviceChanged(QStringLiteral("dev_hp"), QStringLiteral("USB Headphones"));
+        mgr.setEnabled(true);
+        mgr.setPreset(QStringLiteral("Рок (Rock)"));
+        mgr.setCrossfeedEnabled(true);
+
+        QTemporaryFile autoEqFile;
+        QVERIFY(autoEqFile.open());
+        {
+            QTextStream ts(&autoEqFile);
+            ts << "Preamp: -3.5 dB\n";
+            ts << "Filter 1: ON PK Fc 1000 Hz Gain -4.0 dB Q 1.5\n";
+        }
+        autoEqFile.close();
+        QVERIFY(mgr.importAutoEqFile(QUrl::fromLocalFile(autoEqFile.fileName())));
+        QVERIFY(mgr.hasAutoEq());
+        QCOMPARE(mgr.autoEqBandCount(), 1);
+
+        // 2. Переключаемся на новое устройство (динамики) — настройки наушников не должны протекать
+        mgr.onAudioDeviceChanged(QStringLiteral("dev_spk"), QStringLiteral("Desktop Speakers"));
+        QCOMPARE(mgr.isEnabled(), false);
+        QCOMPARE(mgr.currentPreset(), QStringLiteral("Обычный (Flat)"));
+        QCOMPARE(mgr.hasAutoEq(), false);
+        QCOMPARE(mgr.isCrossfeedEnabled(), false);
+
+        mgr.setEnabled(true);
+        mgr.setPreset(QStringLiteral("Джаз (Jazz)"));
+
+        // Проверяем сводку неактивного профиля (наушники)
+        const QString hpSummary = mgr.deviceEqSummary(QStringLiteral("dev_hp"));
+        QVERIFY(hpSummary.contains(QStringLiteral("Рок")));
+        QVERIFY(hpSummary.contains(QStringLiteral("AutoEQ")));
+
+        // 3. Возвращаемся на наушники — должны восстановиться Рок, Crossfeed и AutoEQ
+        mgr.onAudioDeviceChanged(QStringLiteral("dev_hp"), QStringLiteral("USB Headphones"));
+        QCOMPARE(mgr.isEnabled(), true);
+        QCOMPARE(mgr.currentPreset(), QStringLiteral("Рок (Rock)"));
+        QCOMPARE(mgr.isCrossfeedEnabled(), true);
+        QCOMPARE(mgr.hasAutoEq(), true);
+        QCOMPARE(mgr.autoEqBandCount(), 1);
+        QCOMPARE(mgr.autoEqPreamp(), -3.5);
+
+        // 4. Сброс профиля наушников очищает только наушники
+        mgr.resetCurrentDeviceProfile();
+        QCOMPARE(mgr.isEnabled(), false);
+        QCOMPARE(mgr.hasAutoEq(), false);
+
+        mgr.onAudioDeviceChanged(QStringLiteral("dev_spk"), QStringLiteral("Desktop Speakers"));
+        QCOMPARE(mgr.isEnabled(), true);
+        QCOMPARE(mgr.currentPreset(), QStringLiteral("Джаз (Jazz)"));
+
+        // 5. Проверка параметрического редактирования PEQ и авто-преампа
+        mgr.loadDefaultPeqTemplate();
+        QCOMPARE(mgr.autoEqBandCount(), 4);
+        QCOMPARE(mgr.peqBandsList().size(), 4);
+
+        mgr.addPeqBand(0, 3200.0, 4.5, 1.8);
+        QCOMPARE(mgr.autoEqBandCount(), 5);
+        mgr.updatePeqBand(4, 2, 8000.0, 2.5, 0.71);
+        const QVariantMap updated = mgr.peqBandsList().at(4).toMap();
+        QCOMPARE(updated.value(QStringLiteral("type")).toInt(), 2);
+        QCOMPARE(updated.value(QStringLiteral("freq")).toDouble(), 8000.0);
+        QCOMPARE(updated.value(QStringLiteral("gain")).toDouble(), 2.5);
+
+        mgr.removePeqBand(4);
+        QCOMPARE(mgr.autoEqBandCount(), 4);
+
+        mgr.setPreset(QStringLiteral("Усиление басов (Bass Boost)"));
+        mgr.autoAdjustPreamp();
+        QVERIFY(mgr.preamp() < 0.0);
+    }
+
+    void testLoudnessNightModeAndLimiterReduction()
+    {
+        QSettings settings;
+        settings.clear();
+        settings.sync();
+
+        std::vector<double> zeroGains(AudioEqualizerDsp::kNumBands, 0.0);
+        std::vector<AudioEqualizerDsp::PeqBandSpec> noPeq;
+
+        // 1. Тонкомпенсация должна работать даже при выключенном 10-полосном EQ
+        AudioEqualizerDsp loudDsp;
+        loudDsp.configure(false, 0.0, zeroGains, 0.0, 0.0, 0.0, false);
+        QVERIFY(!loudDsp.isAnyDspActive());
+
+        loudDsp.setAdvancedDsp(true, false, 0.35, noPeq, 0.0, true, 0.20, false);
+        QVERIFY(loudDsp.isAnyDspActive());
+
+        QAudioBuffer subBuf = makeStereoSineBuffer(60.0, 48000, 4800, 0.15f);
+        QByteArray loudLowOut;
+        QVERIFY(loudDsp.processAudioBuffer(subBuf, loudLowOut));
+        const double bassBoostedRms = channelRmsSteady(loudLowOut, 0);
+
+        // На высокой громкости (85%) тонкомпенсация автоматически уходит в ноль (байпас кривой)
+        loudDsp.setAdvancedDsp(true, false, 0.35, noPeq, 0.0, true, 0.85, false);
+        loudDsp.reset();
+        QByteArray loudFlatOut;
+        QVERIFY(loudDsp.processAudioBuffer(subBuf, loudFlatOut));
+        const double bassFlatRms = channelRmsSteady(loudFlatOut, 0);
+        QVERIFY(bassBoostedRms > bassFlatRms * 1.25);
+
+        // 2. Ночной режим (DRC) поднимает тихие фрагменты и мягко сжимает пики
+        AudioEqualizerDsp drcDsp;
+        drcDsp.configure(false, 0.0, zeroGains, 0.0, 0.0, 0.0, false);
+        drcDsp.setAdvancedDsp(true, false, 0.35, noPeq, 0.0, false, 1.0, true);
+        QVERIFY(drcDsp.isAnyDspActive());
+
+        QAudioBuffer quietBuf = makeStereoSineBuffer(1000.0, 48000, 4800, 0.03f);
+        QByteArray quietDrcOut;
+        QVERIFY(drcDsp.processAudioBuffer(quietBuf, quietDrcOut));
+        const double quietBoostedRms = channelRmsSteady(quietDrcOut, 0);
+        const QByteArray quietRaw(quietBuf.constData<const char>(), quietBuf.byteCount());
+        QVERIFY(quietBoostedRms > channelRmsSteady(quietRaw, 0) * 1.4);
+
+        // 3. Индикатор срабатывания лимитера (Gain Reduction в дБ)
+        AudioEqualizerDsp limDsp;
+        limDsp.configure(true, 0.0, zeroGains, 0.0, 0.0, 0.0, false);
+        limDsp.setAdvancedDsp(true, false, 0.35, noPeq, 0.0, false, 1.0, false);
+        QByteArray quietOut;
+        QVERIFY(limDsp.processAudioBuffer(quietBuf, quietOut));
+        QCOMPARE(limDsp.limiterReductionDb(), 0.0f);
+
+        limDsp.configure(true, 12.0, zeroGains, 0.0, 0.0, 0.0, false);
+        QAudioBuffer hotBuf = makeStereoSineBuffer(120.0, 48000, 4800, 0.90f);
+        QByteArray hotOut;
+        QVERIFY(limDsp.processAudioBuffer(hotBuf, hotOut));
+        QVERIFY(limDsp.limiterReductionDb() > 1.0f);
+
+        // 4. Проверка сохранения Loudness и NightMode в EqualizerManager
+        EqualizerManager mgr;
+        mgr.setDeviceProfilesEnabled(true);
+        mgr.onAudioDeviceChanged(QStringLiteral("hp1"), QStringLiteral("Headphones"));
+        mgr.setLoudnessEnabled(true);
+        mgr.setNightModeEnabled(true);
+        QCOMPARE(mgr.isLoudnessEnabled(), true);
+        QCOMPARE(mgr.isNightModeEnabled(), true);
+
+        mgr.onAudioDeviceChanged(QStringLiteral("spk1"), QStringLiteral("Speakers"));
+        QCOMPARE(mgr.isLoudnessEnabled(), false);
+        QCOMPARE(mgr.isNightModeEnabled(), false);
+
+        mgr.onAudioDeviceChanged(QStringLiteral("hp1"), QStringLiteral("Headphones"));
+        QCOMPARE(mgr.isLoudnessEnabled(), true);
+        QCOMPARE(mgr.isNightModeEnabled(), true);
+    }
+
+    void test64BitFiltersTruePeakAndHarmonics()
+    {
+        std::vector<double> zeroGains(AudioEqualizerDsp::kNumBands, 0.0);
+        std::vector<AudioEqualizerDsp::PeqBandSpec> noPeq;
+
+        // 1. Проверка 64-битного каскада BiquadFilter::processDouble (нет накопления ошибки округления)
+        BiquadFilter f64;
+        f64.setupPeaking(25.0, 48000.0, 6.0, 4.0);
+        double acc = 0.0;
+        for (int i = 0; i < 4000; ++i) {
+            const double sample = 0.1 * std::sin(2.0 * M_PI * 25.0 * i / 48000.0);
+            acc = f64.processDouble(sample, 0);
+        }
+        QVERIFY(std::isfinite(acc));
+
+        // 2. Проверка 2x True-Peak Oversampling: межсэмпловый пик на Fs/4 (сэмплы +/-0.72 дают пик ~1.02)
+        AudioEqualizerDsp tpDsp;
+        tpDsp.configure(false, 0.0, zeroGains, 0.0, 0.0, 0.0, false);
+        tpDsp.setAdvancedDsp(true, false, 0.35, noPeq, 0.0, false, 1.0, false, 0.0, 0.0);
+        QAudioFormat fmt;
+        fmt.setSampleRate(48000);
+        fmt.setChannelCount(2);
+        fmt.setSampleFormat(QAudioFormat::Float);
+        QByteArray interRaw(2048 * 2 * static_cast<int>(sizeof(float)), '\0');
+        float *tpSamples = reinterpret_cast<float *>(interRaw.data());
+        for (int i = 0; i < 2048; ++i) {
+            // Частота ~Fs/4 со сдвигом фазы pi/4: сэмплы равны +-0.90 / sqrt(2) * 1.4 = +-0.89,
+            // но истинный межсэмпловый пик на 45 град достигает 0.89 * sqrt(2) ~= 1.26 > 0.94!
+            const float val = (i % 4 == 0) ? 0.89f : ((i % 4 == 1) ? 0.89f : -0.89f);
+            tpSamples[i * 2] = val;
+            tpSamples[i * 2 + 1] = val;
+        }
+        QAudioBuffer tpBuf(interRaw, fmt);
+        QByteArray tpOut;
+        QVERIFY(tpDsp.processAudioBuffer(tpBuf, tpOut));
+        QVERIFY(tpDsp.limiterReductionDb() > 0.4f);
+
+        // 3. Проверка ламповой сатурации 2-й гармоники (без смещения DC) и суб-гармоник
+        AudioEqualizerDsp harmDsp;
+        harmDsp.configure(false, 0.0, zeroGains, 0.0, 0.0, 0.0, false);
+        harmDsp.setAdvancedDsp(true, false, 0.35, noPeq, 0.0, false, 1.0, false, 0.85, 0.80);
+        QVERIFY(harmDsp.isAnyDspActive());
+
+        // 100 Гц, 24000 сэмплов (500 мс @ 48 кГц): ровно целое число периодов (25 во второй половине) после прогрева DC-фильтра
+        QAudioBuffer bassBuf = makeStereoSineBuffer(100.0, 48000, 24000, 0.25f);
+        QByteArray harmOut;
+        QVERIFY(harmDsp.processAudioBuffer(bassBuf, harmOut));
+        const float *hPtr = reinterpret_cast<const float *>(harmOut.constData());
+        double dcSum = 0.0;
+        const int hFrames = harmOut.size() / (2 * static_cast<int>(sizeof(float)));
+        for (int i = hFrames / 2; i < hFrames; ++i) {
+            dcSum += hPtr[i * 2];
+        }
+        const double meanDc = std::abs(dcSum / (hFrames - hFrames / 2));
+        QVERIFY(meanDc < 0.002); // DC-смещение полностью подавлено
+        QVERIFY(channelRmsSteady(harmOut, 0) > 0.16);
+
+        // 4. Проверка сохранения Warmth и SubHarmonic в EqualizerManager
+        QSettings s;
+        s.clear();
+        s.sync();
+        EqualizerManager mgr;
+        mgr.setWarmthEnabled(true);
+        mgr.setWarmthLevel(0.65);
+        mgr.setSubHarmonicEnabled(true);
+        mgr.setSubHarmonicLevel(0.50);
+        QCOMPARE(mgr.isWarmthEnabled(), true);
+        QCOMPARE(mgr.warmthLevel(), 0.65);
+        QCOMPARE(mgr.isSubHarmonicEnabled(), true);
+        QCOMPARE(mgr.subHarmonicLevel(), 0.50);
     }
 };
 

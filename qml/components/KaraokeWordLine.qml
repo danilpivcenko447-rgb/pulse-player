@@ -63,25 +63,15 @@ Item {
                     color: wordDelegate.isPast ? root.primaryColor : root.dimColor
                 }
 
-                // 2. Слой прогрессивной активной заливки по буквам слева направо
-                // Остаётся видимым и для уже спетых слов (isPast), исключая пропадание цвета и мерцание
+                // 2. Слой прогрессивной активной заливки по буквам слева направо (субпиксельная ширина без лишних аллокаций аниматоров)
                 Item {
                     id: fillContainer
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    width: wordDelegate.isPast ? parent.width : (wordDelegate.isSinging ? Math.round(parent.width * wordDelegate.wordProgress) : 0)
+                    width: wordDelegate.isPast ? parent.width : (wordDelegate.isSinging ? (parent.width * wordDelegate.wordProgress) : 0)
                     clip: true
                     visible: wordDelegate.isSinging || wordDelegate.isPast
-
-                    // Сглаживание дискретных тиков таймера плеера во время пения
-                    Behavior on width {
-                        enabled: wordDelegate.isSinging
-                        NumberAnimation {
-                            duration: 50
-                            easing.type: Easing.Linear
-                        }
-                    }
 
                     Text {
                         anchors.left: parent.left

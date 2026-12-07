@@ -57,7 +57,7 @@ Rectangle {
     radius: Theme.radiusPill
 
     // Подложка: единое матовое стекло из токенов Theme (адаптируется под светлую и тёмную тему)
-    color: chipMouse.containsMouse ? Theme.glassCapsuleFill : Theme.glassTint
+    color: chipMouse.containsMouse ? Theme.glassButtonHover : Theme.glassButtonTint
 
     border.width: 1
     border.color: chipMouse.containsMouse ? Theme.glassHighlight : Theme.glassEdge

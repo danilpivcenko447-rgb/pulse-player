@@ -26,6 +26,10 @@ Item {
     signal showToastRequested(string message)
     signal categoryChangedByUser(int category)
     signal openSpotifyRequested()
+    signal openEqualizerRequested()
+    signal openSignalPathRequested()
+    signal openBatchTagRequested()
+    signal openAbxComparatorRequested()
 
     // Текущая выбранная категория настроек:
     // 0: Оформление, 1: Звук и плеер, 2: Тексты, 3: Система и кэш, 4: Интеграции, 5: Горячие клавиши, 6: Папки
@@ -573,6 +577,508 @@ Item {
                                     onClicked: settingsOutputPicker.open()
                                 }
                             }
+
+                            // Привязка пресета EQ/AutoEQ и переключатель профилей на каждое устройство (как в Poweramp)
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                visible: !!root.eqManager
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Профиль эквалайзера устройства")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Text {
+                                        text: {
+                                            if (!root.eqManager) return "";
+                                            if (!root.eqManager.enabled && !root.eqManager.hasAutoEq && !root.eqManager.crossfeedEnabled && !root.eqManager.loudnessEnabled && !root.eqManager.nightModeEnabled && !root.eqManager.warmthEnabled && !root.eqManager.subHarmonicEnabled) {
+                                                return qsTr("Отключён (чистый сигнал)");
+                                            }
+                                            var parts = [];
+                                            if (root.eqManager.enabled) parts.push(root.eqManager.currentPreset);
+                                            if (root.eqManager.hasAutoEq) parts.push("AutoEQ: " + root.eqManager.autoEqName);
+                                            if (root.eqManager.crossfeedEnabled) parts.push("Crossfeed");
+                                            if (root.eqManager.loudnessEnabled) parts.push(qsTr("Тонкомпенсация"));
+                                            if (root.eqManager.nightModeEnabled) parts.push(qsTr("Ночной режим"));
+                                            if (root.eqManager.warmthEnabled) parts.push(qsTr("Ламповое тепло"));
+                                            if (root.eqManager.subHarmonicEnabled) parts.push(qsTr("Суб-гармоники"));
+                                            return parts.join(" · ");
+                                        }
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: (root.eqManager && root.eqManager.enabled) ? Theme.primary : Theme.textSecondary
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    iconName: "bar_chart"
+                                    text: qsTr("ABX-тест")
+                                    tooltipText: qsTr("Слепое аудиофильское сравнение A/B/X")
+                                    onClicked: root.openAbxComparatorRequested()
+                                }
+
+                                ExpressiveButton {
+                                    variant: "tonal"
+                                    iconName: "equalizer"
+                                    text: qsTr("Настроить EQ")
+                                    onClicked: root.openEqualizerRequested()
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+                                visible: !!(root.eqManager || root.wasapiManager)
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        text: qsTr("Запоминать профиль для каждого устройства")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    Text {
+                                        text: qsTr("Отдельно сохраняет режим WASAPI, размер буфера, пресет EQ, AutoEQ и Crossfeed для колонок, наушников и ЦАП")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                }
+
+                                ExpressiveSwitch {
+                                    Accessible.name: qsTr("Запоминать профиль для каждого устройства")
+                                    checked: !!(root.eqManager ? root.eqManager.deviceProfilesEnabled : (root.wasapiManager && root.wasapiManager.deviceProfilesEnabled))
+                                    onToggled: {
+                                        if (root.eqManager) root.eqManager.deviceProfilesEnabled = checked;
+                                        if (root.wasapiManager) root.wasapiManager.deviceProfilesEnabled = checked;
+                                        root.showToastRequested(checked
+                                            ? qsTr("Авто-профили аудиоустройств включены")
+                                            : qsTr("Используется общий профиль для всех устройств"));
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                color: Theme.divider
+                            }
+
+                            // Частота дискретизации (ресемплер)
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                visible: !!root.wasapiManager
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 1
+                                    color: Theme.divider
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        text: qsTr("Частота дискретизации")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        text: root.wasapiManager ? root.wasapiManager.targetSampleRateText : qsTr("Следовать треку")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: (root.wasapiManager && root.wasapiManager.targetSampleRate !== 0) ? Theme.primary : Theme.textSecondary
+                                    }
+                                }
+
+                                Text {
+                                    text: qsTr("«Следовать треку» выводит нативную частоту файла; «Авто» подбирает поддерживаемую ЦАП при несовместимости; фиксированная частота включает полифазный ресемплер.")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { label: qsTr("Следовать треку"), rate: 0 },
+                                            { label: qsTr("Авто"), rate: -1 },
+                                            { label: qsTr("44.1 кГц"), rate: 44100 },
+                                            { label: qsTr("48 кГц"), rate: 48000 },
+                                            { label: qsTr("88.2 кГц"), rate: 88200 },
+                                            { label: qsTr("96 кГц"), rate: 96000 },
+                                            { label: qsTr("192 кГц"), rate: 192000 },
+                                            { label: qsTr("384 кГц"), rate: 384000 }
+                                        ]
+
+                                        Chip {
+                                            text: modelData.label
+                                            checked: !!(root.wasapiManager && root.wasapiManager.targetSampleRate === modelData.rate)
+                                            onClicked: {
+                                                if (root.wasapiManager) {
+                                                    root.wasapiManager.setTargetSampleRate(modelData.rate);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Формат сэмплов и TPDF-дизеринг (для WASAPI Exclusive)
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                visible: !!(root.wasapiManager && root.wasapiManager.exclusiveEnabled)
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 1
+                                    color: Theme.divider
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        text: qsTr("Формат сэмплов (разрядность)")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Text {
+                                        text: root.wasapiManager ? root.wasapiManager.targetSampleFormatText : qsTr("Авто")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: (root.wasapiManager && root.wasapiManager.targetSampleFormat !== 0) ? Theme.primary : Theme.textSecondary
+                                    }
+                                }
+
+                                Text {
+                                    text: qsTr("Приоритетный формат аппаратного вывода WASAPI Exclusive. Если ЦАП не поддерживает выбранный режим, автоматически подбирается ближайший совместимый.")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [
+                                            { label: qsTr("Авто"), fmt: 0 },
+                                            { label: qsTr("16 бит"), fmt: 1 },
+                                            { label: qsTr("24 бит"), fmt: 2 },
+                                            { label: qsTr("32 бит"), fmt: 3 },
+                                            { label: "Float32", fmt: 4 }
+                                        ]
+
+                                        Chip {
+                                            text: modelData.label
+                                            checked: !!(root.wasapiManager && root.wasapiManager.targetSampleFormat === modelData.fmt)
+                                            onClicked: {
+                                                if (root.wasapiManager) {
+                                                    root.wasapiManager.setTargetSampleFormat(modelData.fmt);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 4
+                                    spacing: 12
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("TPDF-дизеринг и Shibata Noise Shaping")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontBody
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+                                        Text {
+                                            text: qsTr("Устраняет ступенчатые искажения квантования в 24 бит и смещает шум в ультразвук (Shibata) при 16-бит выводе")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    ExpressiveSwitch {
+                                        Accessible.name: qsTr("TPDF-дизеринг")
+                                        checked: !!(root.wasapiManager && root.wasapiManager.ditherEnabled)
+                                        onToggled: if (root.wasapiManager) root.wasapiManager.setDitherEnabled(checked)
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                color: Theme.divider
+                                visible: !!root.wasapiManager
+                            }
+
+                            // Инспектор аудиотракта и аппаратных возможностей (в едином стиле Pulse)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: pathInspectorCol.implicitHeight + 24
+                                radius: Theme.radiusMedium
+                                visible: !!root.wasapiManager
+                                color: Theme.surfaceContainerLow
+
+                                ColumnLayout {
+                                    id: pathInspectorCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 12
+                                    spacing: 10
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Text {
+                                            text: qsTr("Диагностика аудиотракта")
+                                            font.family: Theme.fontDisplay
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: Theme.primary
+                                            Layout.fillWidth: true
+                                        }
+
+                                        ExpressiveButton {
+                                            variant: "tonal"
+                                            implicitHeight: 28
+                                            cornerRadius: 9
+                                            iconName: "equalizer"
+                                            iconSize: 14
+                                            text: qsTr("Поток аудио")
+                                            onClicked: root.openSignalPathRequested()
+                                        }
+
+                                        IconButton {
+                                            iconName: "refresh"
+                                            iconSize: 15
+                                            implicitWidth: 28
+                                            implicitHeight: 28
+                                            variant: "tonal"
+                                            tooltipText: qsTr("Обновить параметры устройства")
+                                            onClicked: {
+                                                if (root.wasapiManager) {
+                                                    root.wasapiManager.refreshDeviceInfo();
+                                                    root.showToastRequested(qsTr("Параметры аудиоустройства обновлены"));
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // 1. Источник
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Text {
+                                            text: qsTr("Источник:")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            Layout.preferredWidth: 104
+                                        }
+                                        Text {
+                                            text: (root.player && root.player.hasTrack && root.player.currentFormatInfo)
+                                                ? root.player.currentFormatInfo
+                                                : qsTr("Воспроизведите трек для определения потока")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: !!(root.player && root.player.hasTrack)
+                                            color: (root.player && root.player.hasTrack) ? Theme.textPrimary : Theme.textSecondary
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    // 2. Обработка DSP
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Text {
+                                            text: qsTr("Обработка:")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            Layout.preferredWidth: 104
+                                        }
+                                        Text {
+                                            text: {
+                                                var parts = [];
+                                                if (root.eqManager && (root.eqManager.enabled || root.eqManager.loudnessEnabled || root.eqManager.nightModeEnabled || root.eqManager.warmthEnabled || root.eqManager.subHarmonicEnabled)) {
+                                                    if (root.eqManager.enabled) parts.push(qsTr("EQ (%1)").arg(root.eqManager.currentPreset));
+                                                    if (root.eqManager.hasAutoEq) parts.push(qsTr("AutoEQ"));
+                                                    if (root.eqManager.crossfeedEnabled) parts.push(qsTr("Crossfeed"));
+                                                    if (root.eqManager.loudnessEnabled) parts.push(qsTr("Тонкомпенсация"));
+                                                    if (root.eqManager.nightModeEnabled) parts.push(qsTr("Ночной режим"));
+                                                    if (root.eqManager.warmthEnabled) parts.push(qsTr("Лампа"));
+                                                    if (root.eqManager.subHarmonicEnabled) parts.push(qsTr("Суб-гармоники"));
+                                                    if (root.eqManager.limiterEnabled) parts.push(qsTr("True-Peak лимитер"));
+                                                } else {
+                                                    parts.push(qsTr("Без EQ (чистый сигнал)"));
+                                                }
+                                                if (root.player && root.player.memoryPlayEnabled) {
+                                                    parts.push(root.player.isMemoryLoaded
+                                                        ? qsTr("Memory Play (%1 МБ)").arg(root.player.memoryBufferMb.toFixed(1))
+                                                        : qsTr("Memory Play"));
+                                                }
+                                                if (root.player && root.player.replayGainEnabled && root.player.hasReplayGain) {
+                                                    parts.push(qsTr("ReplayGain %1 dB").arg(root.player.replayGainDb.toFixed(1)));
+                                                }
+                                                if (root.wasapiManager && root.wasapiManager.resamplerStatusText) {
+                                                    parts.push(root.wasapiManager.resamplerStatusText);
+                                                }
+                                                return parts.join(" · ");
+                                            }
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textPrimary
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    // 3. Аудиовыход
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Text {
+                                            text: qsTr("Аудиовыход:")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            Layout.preferredWidth: 104
+                                        }
+                                        Text {
+                                            text: root.wasapiManager ? root.wasapiManager.activeOutputFormatText : ""
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: (root.wasapiManager && root.wasapiManager.exclusiveFallback)
+                                                ? "#FF9800"
+                                                : ((root.wasapiManager && root.wasapiManager.exclusiveEnabled) ? Theme.primary : Theme.textPrimary)
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    // Поддерживаемые частоты ЦАП (Exclusive)
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        visible: !!(root.wasapiManager && root.wasapiManager.supportedSampleRates && root.wasapiManager.supportedSampleRates.length > 0)
+
+                                        Text {
+                                            text: qsTr("Поддерживаемые частоты Exclusive (PCM 16/24-бит):")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                        }
+
+                                        Flow {
+                                            Layout.fillWidth: true
+                                            spacing: 6
+
+                                            Repeater {
+                                                model: root.wasapiManager ? root.wasapiManager.supportedSampleRates : []
+                                                delegate: Rectangle {
+                                                    implicitWidth: rateLabel.implicitWidth + 16
+                                                    implicitHeight: 24
+                                                    radius: Theme.radiusSmall
+                                                    color: Theme.alpha(Theme.primary, Theme.isDark ? 0.14 : 0.10)
+                                                    border.width: 1
+                                                    border.color: Theme.alpha(Theme.primary, 0.28)
+
+                                                    Text {
+                                                        id: rateLabel
+                                                        anchors.centerIn: parent
+                                                        text: modelData
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: 11
+                                                        font.bold: true
+                                                        color: Theme.primary
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Предупреждение про системные эффекты Windows в режиме Shared
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        visible: !!(root.wasapiManager && !root.wasapiManager.exclusiveEnabled)
+
+                                        Icon {
+                                            name: "info"
+                                            size: 14
+                                            color: Theme.textSecondary
+                                            Layout.alignment: Qt.AlignTop
+                                            Layout.topMargin: 2
+                                        }
+
+                                        Text {
+                                            text: qsTr("Глобальные звуковые эффекты Windows (Dolby Atmos, Windows Sonic и т.п.) и системный микшер обычно пересчитывают поток в стандартный формат (%1).").arg(root.wasapiManager && root.wasapiManager.sharedMixerFormatText ? root.wasapiManager.sharedMixerFormatText : "48 кГц")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: 11
+                                            color: Theme.textSecondary
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -920,6 +1426,41 @@ Item {
                                     value: player ? player.crossfadeMs : 0
                                     onMoved: if (player) player.crossfadeMs = Math.round(value / 1000) * 1000
                                 }
+
+                                // Без кроссфейда внутри одного альбома (как в Poweramp)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 6
+                                    spacing: 12
+                                    visible: !!(player && player.crossfadeMs > 0)
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("Без кроссфейда внутри одного альбома")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontBody
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+                                        Text {
+                                            text: qsTr("Если следующий трек из того же альбома, сохраняет бесшовный переход (Gapless 0 с), не накладывая композиции друг на друга")
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    ExpressiveSwitch {
+                                        Accessible.name: qsTr("Без кроссфейда внутри одного альбома")
+                                        checked: !!(player && player.skipCrossfadeSameAlbum)
+                                        onToggled: if (player) player.skipCrossfadeSameAlbum = checked
+                                    }
+                                }
                             }
 
                             Rectangle {
@@ -928,7 +1469,193 @@ Item {
                                 color: Theme.divider
                             }
 
-                            // Нормализация громкости (ReplayGain)
+                            // Настраиваемая плавность фейдов при Play/Pause и переключении треков
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        text: qsTr("Плавность Play / Pause")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        text: player ? (player.pauseFadeMs === 0 ? qsTr("Мгновенно (0 мс)") : qsTr("%1 мс").arg(player.pauseFadeMs)) : "220 мс"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: Theme.primary
+                                    }
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Repeater {
+                                        model: [0, 120, 220, 350, 500]
+                                        Chip {
+                                            text: modelData === 0 ? qsTr("0 мс") : qsTr("%1 мс").arg(modelData)
+                                            checked: !!(player && player.pauseFadeMs === modelData)
+                                            onClicked: if (player) player.pauseFadeMs = modelData
+                                        }
+                                    }
+                                }
+
+                                ExpressiveSlider {
+                                    Layout.fillWidth: true
+                                    from: 0
+                                    to: 800
+                                    stepSize: 20
+                                    value: player ? player.pauseFadeMs : 220
+                                    onMoved: if (player) player.pauseFadeMs = Math.round(value / 20) * 20
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 4
+                                    Text {
+                                        text: qsTr("Плавность ручного переключения треков")
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        Layout.fillWidth: true
+                                    }
+                                    Text {
+                                        text: player ? (player.switchFadeMs === 0 ? qsTr("Мгновенно (0 мс)") : qsTr("%1 мс").arg(player.switchFadeMs)) : "160 мс"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: Theme.primary
+                                    }
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Repeater {
+                                        model: [0, 100, 160, 280, 450]
+                                        Chip {
+                                            text: modelData === 0 ? qsTr("0 мс") : qsTr("%1 мс").arg(modelData)
+                                            checked: !!(player && player.switchFadeMs === modelData)
+                                            onClicked: if (player) player.switchFadeMs = modelData
+                                        }
+                                    }
+                                }
+
+                                ExpressiveSlider {
+                                    Layout.fillWidth: true
+                                    from: 0
+                                    to: 800
+                                    stepSize: 20
+                                    value: player ? player.switchFadeMs : 160
+                                    onMoved: if (player) player.switchFadeMs = Math.round(value / 20) * 20
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                color: Theme.divider
+                            }
+
+                            // Нормализация громкости (ReplayGain: Track / Album + Fallback Preamp)
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 12
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            text: qsTr("Нормализация громкости (ReplayGain / EBU R128)")
+                                            font.pixelSize: Theme.fontBody
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+                                        Text {
+                                            text: qsTr("Выравнивает громкость по тегам Track/Album и задаёт Preamp для треков без тегов")
+                                            font.pixelSize: Theme.fontCaption
+                                            color: Theme.textSecondary
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+
+                                    ExpressiveSwitch {
+                                        Accessible.name: qsTr("Нормализация громкости")
+                                        checked: player.replayGainEnabled
+                                        onToggled: player.replayGainEnabled = checked
+                                    }
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    visible: player.replayGainEnabled
+
+                                    Chip {
+                                        text: qsTr("По треку (Track)")
+                                        checked: player.replayGainMode === 0
+                                        onClicked: player.setReplayGainMode(0)
+                                    }
+
+                                    Chip {
+                                        text: qsTr("По альбому (Album)")
+                                        checked: player.replayGainMode === 1
+                                        onClicked: player.setReplayGainMode(1)
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+                                    visible: player.replayGainEnabled
+
+                                    Text {
+                                        text: qsTr("Preamp без тегов:")
+                                        font.pixelSize: Theme.fontCaption
+                                        color: Theme.textSecondary
+                                    }
+
+                                    ExpressiveSlider {
+                                        Layout.fillWidth: true
+                                        from: -12.0
+                                        to: 6.0
+                                        stepSize: 0.5
+                                        value: player.replayGainFallbackPreampDb
+                                        onMoved: player.setReplayGainFallbackPreampDb(Math.round(value * 2) / 2)
+                                    }
+
+                                    Text {
+                                        text: (player.replayGainFallbackPreampDb > 0 ? "+" : "") + player.replayGainFallbackPreampDb.toFixed(1) + " dB"
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        font.family: Theme.fontMono
+                                        color: Theme.primary
+                                        Layout.preferredWidth: 56
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                color: Theme.divider
+                            }
+
+                            // Memory Play (Предзагрузка аудиофайла в RAM)
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 12
@@ -937,23 +1664,40 @@ Item {
                                     Layout.fillWidth: true
                                     spacing: 2
 
-                                    Text {
-                                        text: qsTr("Нормализация громкости (ReplayGain / EBU R128)")
-                                        font.pixelSize: Theme.fontBody
-                                        font.bold: true
-                                        color: Theme.textPrimary
+                                    RowLayout {
+                                        spacing: 8
+                                        Text {
+                                            text: qsTr("Memory Play (Буферизация трека в RAM)")
+                                            font.pixelSize: Theme.fontBody
+                                            font.bold: true
+                                            color: Theme.textPrimary
+                                        }
+                                        Text {
+                                            visible: player.memoryPlayEnabled && player.isMemoryLoaded
+                                            text: qsTr("• %1 МБ в ОЗУ").arg(player.memoryBufferMb.toFixed(1))
+                                            font.pixelSize: Theme.fontCaption
+                                            font.bold: true
+                                            color: Theme.primary
+                                        }
                                     }
                                     Text {
-                                        text: qsTr("Автоматически выравнивает громкость разнородных записей по стандарту EBU R128")
+                                        text: qsTr("Загружает весь трек (FLAC/DSD/WAV до 512 МБ) в оперативную память при старте, исключая задержки диска при воспроизведении")
                                         font.pixelSize: Theme.fontCaption
                                         color: Theme.textSecondary
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
                                     }
                                 }
 
                                 ExpressiveSwitch {
-                                    Accessible.name: qsTr("Нормализация громкости")
-                                    checked: player.replayGainEnabled
-                                    onToggled: player.replayGainEnabled = checked
+                                    Accessible.name: qsTr("Memory Play")
+                                    checked: player.memoryPlayEnabled
+                                    onToggled: {
+                                        player.setMemoryPlayEnabled(checked);
+                                        root.showToastRequested(checked
+                                            ? qsTr("Memory Play включён — со следующего трека загрузка пойдёт в RAM")
+                                            : qsTr("Memory Play отключён"));
+                                    }
                                 }
                             }
 
@@ -1206,7 +1950,7 @@ Item {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: qsTr("lrc.red (Apple Music • пословное TTML)")
+                                        text: qsTr("LRC.cx, NetEase Music и QQMusic (быстрое облачное караоке .lrc)")
                                         font.pixelSize: Theme.fontSizeCaption
                                         color: Theme.textPrimary
                                     }
@@ -2382,6 +3126,14 @@ Item {
                             }
 
                             ExpressiveButton {
+                                variant: "tonal"
+                                iconName: "edit"
+                                text: qsTr("Пакетные теги")
+                                tooltipText: qsTr("Массовое редактирование тегов (RegExp) и переименование папок/файлов")
+                                onClicked: root.openBatchTagRequested()
+                            }
+
+                            ExpressiveButton {
                                 variant: "filled"
                                 iconName: "add"
                                 text: qsTr("Добавить папку")
@@ -2535,6 +3287,8 @@ Item {
         id: settingsOutputPicker
         player: root.player
         wasapiManager: root.wasapiManager
+        eqManager: root.eqManager
+        onOpenSignalPathRequested: root.openSignalPathRequested()
         x: Math.round((parent.width - width) / 2)
         y: Math.round((parent.height - height) / 2)
     }

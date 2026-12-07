@@ -9,6 +9,9 @@ Popup {
 
     property var player: null
     property var wasapiManager: null
+    property var eqManager: null
+
+    signal openSignalPathRequested()
 
     modal: true
     focus: true
@@ -20,8 +23,8 @@ Popup {
         Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
     }
 
-    implicitWidth: Math.min(468, (Overlay.overlay ? Overlay.overlay.width - 32 : 468))
-    implicitHeight: Math.min(540, contentCol.implicitHeight + 40)
+    implicitWidth: Math.min(500, (Overlay.overlay ? Overlay.overlay.width - 32 : 500))
+    implicitHeight: Math.min(580, contentCol.implicitHeight + 36)
 
     enter: Transition {
         NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Theme.animFast; easing.type: Easing.OutCubic }
@@ -54,36 +57,68 @@ Popup {
                 color: Theme.alpha(Theme.glassTextPrimary, 0.25)
             }
 
-            // Индикатор WASAPI Exclusive (Бит-в-бит)
-            Rectangle {
+            // Информационная строка текущего режима вывода (WASAPI Shared — системные звуки активны)
+            ColumnLayout {
                 Layout.fillWidth: true
-                implicitHeight: 36
-                radius: 10
-                visible: !!(root.wasapiManager && root.wasapiManager.exclusiveEnabled)
-                color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.16)
-                border.width: 1
-                border.color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.35)
+                spacing: 8
+                visible: !!root.wasapiManager
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
+                // Компактная строка активного формата вывода
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: statusRow.implicitHeight + 12
+                    radius: 10
+                    color: (root.wasapiManager && root.wasapiManager.exclusiveFallback)
+                        ? Qt.rgba(1.0, 0.60, 0.15, 0.14)
+                        : Theme.alpha(Theme.primary, Theme.isDark ? 0.10 : 0.08)
+                    border.width: 1
+                    border.color: (root.wasapiManager && root.wasapiManager.exclusiveFallback)
+                        ? Qt.rgba(1.0, 0.60, 0.15, 0.35)
+                        : Theme.alpha(Theme.primary, 0.22)
 
-                    Icon {
-                        name: "diamond"
-                        size: 16
-                        color: Theme.primary
-                    }
+                    RowLayout {
+                        id: statusRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
 
-                    Text {
-                        Layout.fillWidth: true
-                        text: qsTr("WASAPI Exclusive: Прямой вывод (Бит-в-бит)")
-                        font.family: Theme.fontDisplay
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: Theme.primary
-                        elide: Text.ElideRight
+                        Icon {
+                            name: (root.wasapiManager && root.wasapiManager.exclusiveEnabled && !root.wasapiManager.exclusiveFallback)
+                                ? "diamond"
+                                : "info"
+                            size: 14
+                            color: (root.wasapiManager && root.wasapiManager.exclusiveFallback)
+                                ? "#FF9800"
+                                : ((root.wasapiManager && root.wasapiManager.exclusiveEnabled) ? Theme.primary : Theme.textSecondary)
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.wasapiManager
+                                ? (root.wasapiManager.activeDriverText + " · " + root.wasapiManager.activeOutputFormatText)
+                                : ""
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.bold: !!(root.wasapiManager && root.wasapiManager.exclusiveEnabled && !root.wasapiManager.exclusiveFallback)
+                            color: (root.wasapiManager && root.wasapiManager.exclusiveFallback)
+                                ? "#FF9800"
+                                : Theme.textPrimary
+                            wrapMode: Text.WordWrap
+                        }
+
+                        ExpressiveButton {
+                            variant: "tonal"
+                            implicitHeight: 26
+                            cornerRadius: 8
+                            text: qsTr("Поток")
+                            onClicked: {
+                                root.close();
+                                root.openSignalPathRequested();
+                            }
+                        }
                     }
                 }
             }
@@ -124,17 +159,19 @@ Popup {
                 }
             }
 
-            // Список устройств
-            ScrollView {
+            // Список устройств (ровный скролл без наползания на нижнюю кнопку)
+            Flickable {
                 Layout.fillWidth: true
-                Layout.maximumHeight: 320
-                Layout.preferredHeight: deviceListCol.implicitHeight
+                Layout.preferredHeight: Math.min(248, deviceListCol.implicitHeight)
+                Layout.maximumHeight: 248
+                contentHeight: deviceListCol.implicitHeight
                 clip: true
-                ScrollBar.vertical: ScrollBar { active: true }
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                 ColumnLayout {
                     id: deviceListCol
-                    width: parent.width
+                    width: parent.width - 4
                     spacing: 6
 
                     Repeater {
@@ -198,9 +235,29 @@ Popup {
                                     }
 
                                     Text {
-                                        text: deviceDelegate.isSelected
-                                            ? qsTr("Воспроизводится сейчас")
-                                            : (modelData.isDefault ? qsTr("Системное по умолчанию") : qsTr("Доступно"))
+                                        readonly property string driverBadge: {
+                                            var _ver = root.wasapiManager ? root.wasapiManager.deviceProfileVersion : 0;
+                                            var _en = root.wasapiManager ? root.wasapiManager.deviceProfilesEnabled : false;
+                                            if (!root.wasapiManager || !_en || !modelData.id) return "";
+                                            return root.wasapiManager.deviceDriverLabel(modelData.id);
+                                        }
+                                        readonly property string eqBadge: {
+                                            var _en = root.eqManager ? (root.eqManager.deviceProfilesEnabled && root.eqManager.enabled) : false;
+                                            var _pr = root.eqManager ? root.eqManager.currentPreset : "";
+                                            var _ae = root.eqManager ? root.eqManager.autoEqName : "";
+                                            var _cf = root.eqManager ? root.eqManager.crossfeedEnabled : false;
+                                            if (!root.eqManager || !root.eqManager.deviceProfilesEnabled || !modelData.id) return "";
+                                            return root.eqManager.deviceEqSummary(modelData.id);
+                                        }
+                                        text: {
+                                            var base = deviceDelegate.isSelected
+                                                ? qsTr("Воспроизводится сейчас")
+                                                : (modelData.isDefault ? qsTr("Системное по умолчанию") : qsTr("Доступно"));
+                                            var extras = [];
+                                            if (driverBadge) extras.push(driverBadge);
+                                            if (eqBadge) extras.push(eqBadge);
+                                            return extras.length > 0 ? (base + " · " + extras.join(" · ")) : base;
+                                        }
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 11
                                         color: deviceDelegate.isSelected ? Theme.primary : Theme.textSecondary

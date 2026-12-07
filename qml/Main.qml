@@ -211,19 +211,16 @@ ApplicationWindow {
         onActivated: root.toggleQueueDrawer()
     }
 
-    // Выход из полноэкранных оверлеев («Сейчас играет», Pulse Wrapped, режим фокуса) или закрытие очереди по Escape
+    // Выход из верхнего модального диалога/меню, очереди, «Сейчас играет» или режима фокуса по Escape
     Shortcut {
         sequence: "Escape"
-        enabled: (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay.isOpen) || root.nowPlayingOpen || root.focusTrackKaraokeMode || root.queueDrawerOpen
+        enabled: root.hasOpenOverlay()
         onActivated: {
-            if (typeof pulseWrappedOverlay !== "undefined" && pulseWrappedOverlay.isOpen) {
-                pulseWrappedOverlay.close();
-            } else if (root.queueDrawerOpen) {
-                root.queueDrawerOpen = false;
-            } else if (root.nowPlayingOpen) {
+            if (root.closeTopOverlay()) {
+                return;
+            }
+            if (root.nowPlayingOpen) {
                 root.closeNowPlaying();
-            } else if (root.focusTrackKaraokeMode) {
-                root.toggleFocusTrackKaraoke();
             }
         }
     }
@@ -317,6 +314,9 @@ ApplicationWindow {
         if (typeof propertiesDialog !== "undefined" && propertiesDialog && propertiesDialog.opened) return true;
         if (typeof clearStatsConfirmDialog !== "undefined" && clearStatsConfirmDialog && clearStatsConfirmDialog.opened) return true;
         if (typeof equalizerDialog !== "undefined" && equalizerDialog && equalizerDialog.opened) return true;
+        if (typeof globalSignalPathDialog !== "undefined" && globalSignalPathDialog && globalSignalPathDialog.opened) return true;
+        if (typeof batchTagDialog !== "undefined" && batchTagDialog && batchTagDialog.opened) return true;
+        if (typeof abxComparatorDialog !== "undefined" && abxComparatorDialog && abxComparatorDialog.opened) return true;
         if (root.nowPlayingOpen && typeof nowPlayingOverlay !== "undefined" && nowPlayingOverlay && nowPlayingOverlay.hasOpenPopup()) return true;
         if (root.currentSection === 1 && albumsPage && albumsPage.hasOpenPopup()) return true;
         if (root.currentSection === 2 && artistsPage && artistsPage.hasOpenPopup()) return true;
@@ -367,6 +367,18 @@ ApplicationWindow {
         }
         if (typeof equalizerDialog !== "undefined" && equalizerDialog && equalizerDialog.opened) {
             equalizerDialog.close();
+            return true;
+        }
+        if (typeof globalSignalPathDialog !== "undefined" && globalSignalPathDialog && globalSignalPathDialog.opened) {
+            globalSignalPathDialog.close();
+            return true;
+        }
+        if (typeof abxComparatorDialog !== "undefined" && abxComparatorDialog && abxComparatorDialog.opened) {
+            abxComparatorDialog.close();
+            return true;
+        }
+        if (typeof batchTagDialog !== "undefined" && batchTagDialog && batchTagDialog.opened) {
+            batchTagDialog.close();
             return true;
         }
         if (root.nowPlayingOpen && typeof nowPlayingOverlay !== "undefined" && nowPlayingOverlay && nowPlayingOverlay.closeTopPopup()) {
@@ -1004,7 +1016,11 @@ ApplicationWindow {
                 eqManager.crossfeedEnabled,
                 eqManager.crossfeedLevel,
                 eqManager.autoEqRaw,
-                eqManager.autoEqPreamp
+                eqManager.autoEqPreamp,
+                eqManager.loudnessEnabled,
+                eqManager.nightModeEnabled,
+                eqManager.warmthEnabled ? eqManager.warmthLevel : 0.0,
+                eqManager.subHarmonicEnabled ? eqManager.subHarmonicLevel : 0.0
             )
         }
         Component.onCompleted: {
@@ -1023,10 +1039,21 @@ ApplicationWindow {
                 eqManager.crossfeedEnabled,
                 eqManager.crossfeedLevel,
                 eqManager.autoEqRaw,
-                eqManager.autoEqPreamp
+                eqManager.autoEqPreamp,
+                eqManager.loudnessEnabled,
+                eqManager.nightModeEnabled,
+                eqManager.warmthEnabled ? eqManager.warmthLevel : 0.0,
+                eqManager.subHarmonicEnabled ? eqManager.subHarmonicLevel : 0.0
             )
             eqManager.onAudioDeviceChanged(player.currentAudioDeviceId, player.currentAudioDeviceName)
         }
+    }
+
+    // Включаем живой 512-точечный FFT-анализатор спектра только когда открыт диалог эквалайзера
+    Binding {
+        target: player
+        property: "spectrumActive"
+        value: equalizerDialog.opened
     }
 
     Connections {
@@ -1586,6 +1613,7 @@ ApplicationWindow {
             radius: Theme.radiusCard
             surfaceColor: Theme.surfaceContainerHighest
             elevationShadow: true
+            live: false
         }
 
         contentItem: ColumnLayout {
@@ -1730,6 +1758,7 @@ ApplicationWindow {
             radius: Theme.radiusCard
             surfaceColor: Theme.surfaceContainerHighest
             elevationShadow: true
+            live: false
         }
 
         contentItem: ColumnLayout {
@@ -1937,6 +1966,7 @@ ApplicationWindow {
             radius: Theme.radiusCard
             surfaceColor: Theme.surfaceContainerHighest
             elevationShadow: true
+            live: false
         }
 
         contentItem: ColumnLayout {
@@ -2072,6 +2102,8 @@ ApplicationWindow {
         footer: Item {}
         anchors.centerIn: parent
         modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         width: Math.min(580, root.width - 32)
         padding: 22
 
@@ -2096,6 +2128,7 @@ ApplicationWindow {
             radius: Theme.radiusCard
             surfaceColor: Theme.surfaceContainerHighest
             elevationShadow: true
+            live: false
         }
 
         contentItem: ColumnLayout {
@@ -2446,7 +2479,9 @@ ApplicationWindow {
         modal: true
         dim: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        padding: 18
         width: Math.min(parent ? parent.width - 32 : 700, 700)
+        height: Math.min(eqBodyCol.implicitHeight + eqHeaderRow.implicitHeight + 64, parent ? parent.height - 32 : 760)
 
         enter: Transition {
             ParallelAnimation {
@@ -2469,13 +2504,15 @@ ApplicationWindow {
             radius: Theme.radiusCard
             surfaceColor: Theme.surfaceContainerHighest
             elevationShadow: true
+            live: false
         }
 
         contentItem: ColumnLayout {
-            spacing: 14
+            spacing: 12
 
             // Верхняя плашка: Иконка + Заголовок + Переключатель Вкл/Выкл + Кнопка закрытия
             RowLayout {
+                id: eqHeaderRow
                 Layout.fillWidth: true
                 spacing: 12
 
@@ -2518,7 +2555,15 @@ ApplicationWindow {
                     }
                 }
 
-                // Быстрое A/B-сравнение (EQ / Bypass)
+                // Слепой ABX-тест A/B/X и быстрое A/B-сравнение (EQ / Bypass)
+                ExpressiveButton {
+                    variant: "tonal"
+                    text: qsTr("ABX")
+                    tooltipText: qsTr("Запустить слепой аудиофильский тест A/B/X")
+                    implicitHeight: 30
+                    onClicked: abxComparatorDialog.open()
+                }
+
                 ExpressiveButton {
                     variant: eqManager.enabled ? "tonal" : "outlined"
                     text: eqManager.enabled ? qsTr("A/B: EQ") : qsTr("A/B: Bypass")
@@ -2550,11 +2595,60 @@ ApplicationWindow {
                 color: Theme.divider
             }
 
+            Flickable {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: width
+                contentHeight: eqBodyCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                ColumnLayout {
+                    id: eqBodyCol
+                    width: parent.width
+                    spacing: 14
+
+            // Переключатель режима эквалайзера: Графический (10 полос) <-> Параметрический (PEQ)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Chip {
+                    text: qsTr("Графический (10 полос)")
+                    iconName: "bar_chart"
+                    checked: eqManager.eqViewMode === 0
+                    onClicked: eqManager.setEqViewMode(0)
+                }
+
+                Chip {
+                    text: eqManager.peqBandCount > 0
+                        ? qsTr("Параметрический PEQ (%1)").arg(eqManager.peqBandCount)
+                        : qsTr("Параметрический PEQ")
+                    iconName: "tune"
+                    checked: eqManager.eqViewMode === 1
+                    onClicked: eqManager.setEqViewMode(1)
+                }
+
+                Item { Layout.fillWidth: true }
+
+                ExpressiveButton {
+                    variant: "tonal"
+                    text: qsTr("Авто-Preamp")
+                    tooltipText: qsTr("Автоматически снизить Preamp под максимальный подъём полос во избежание перегруза")
+                    implicitHeight: 30
+                    visible: eqManager.eqViewMode === 0
+                    enabled: eqManager.enabled
+                    onClicked: eqManager.autoAdjustPreamp()
+                }
+            }
+
             // Быстрые пресеты звучания
             ColumnLayout {
                 id: presetsSection
                 Layout.fillWidth: true
                 spacing: 8
+                visible: eqManager.eqViewMode === 0
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
                 property bool showSaveInput: false
@@ -2711,13 +2805,16 @@ ApplicationWindow {
                 }
             }
 
-            // Полосы частот эквалайзера (10 октавных полос ISO, Гц) + живая кривая АЧХ
+            // Полосы частот эквалайзера (10 октавных полос ISO, Гц) + живой FFT-спектр и кривая АЧХ
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 190
-                radius: Theme.cardRadius
-                color: Theme.cardFill
-                border.width: 0
+                radius: Theme.radiusMedium
+                color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.06 : 0.05)
+                border.width: 1
+                border.color: Theme.alpha(Theme.glassEdge, 0.25)
+                clip: true
+                visible: eqManager.eqViewMode === 0
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
                 Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
@@ -2729,12 +2826,20 @@ ApplicationWindow {
                     anchors.rightMargin: 10
                     anchors.topMargin: 26
                     anchors.bottomMargin: 42
-                    opacity: eqManager.enabled ? 0.85 : 0.25
+                    opacity: eqManager.enabled ? 0.92 : 0.35
 
                     Connections {
                         target: eqManager
                         function onBandGainsChanged() { eqCurveCanvas.requestPaint(); }
                         function onEnabledChanged() { eqCurveCanvas.requestPaint(); }
+                    }
+                    Connections {
+                        target: player
+                        function onSpectrumBandsChanged() {
+                            if (equalizerDialog.opened && eqManager.eqViewMode === 0) {
+                                eqCurveCanvas.requestPaint();
+                            }
+                        }
                     }
                     onWidthChanged: requestPaint()
                     onHeightChanged: requestPaint()
@@ -2745,6 +2850,49 @@ ApplicationWindow {
                         ctx.clearRect(0, 0, width, height);
                         var gains = eqManager.bandGains;
                         if (!gains || gains.length < 2 || width <= 0 || height <= 0) return;
+
+                        // Живой студийный FFT-спектроанализатор (FabFilter-style) под кривой эквалайзера
+                        var spec = player.spectrumBands;
+                        if (spec && spec.length > 1) {
+                            var sLen = spec.length;
+                            var sPts = [];
+                            for (var si = 0; si < sLen; ++si) {
+                                var sv = Math.max(0.0, Math.min(1.0, Number(spec[si])));
+                                sPts.push({
+                                    x: (si / (sLen - 1)) * width,
+                                    y: height - sv * (height * 0.92)
+                                });
+                            }
+                            ctx.beginPath();
+                            ctx.moveTo(0, height);
+                            ctx.lineTo(sPts[0].x, sPts[0].y);
+                            for (var sj = 0; sj < sLen - 1; ++sj) {
+                                var sxc = (sPts[sj].x + sPts[sj + 1].x) * 0.5;
+                                var syc = (sPts[sj].y + sPts[sj + 1].y) * 0.5;
+                                ctx.quadraticCurveTo(sPts[sj].x, sPts[sj].y, sxc, syc);
+                            }
+                            ctx.lineTo(sPts[sLen - 1].x, sPts[sLen - 1].y);
+                            ctx.lineTo(width, height);
+                            ctx.closePath();
+
+                            var specGrad = ctx.createLinearGradient(0, 0, 0, height);
+                            specGrad.addColorStop(0.0, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.34));
+                            specGrad.addColorStop(1.0, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.03));
+                            ctx.fillStyle = specGrad;
+                            ctx.fill();
+
+                            ctx.beginPath();
+                            ctx.moveTo(sPts[0].x, sPts[0].y);
+                            for (var sk = 0; sk < sLen - 1; ++sk) {
+                                var sxc2 = (sPts[sk].x + sPts[sk + 1].x) * 0.5;
+                                var syc2 = (sPts[sk].y + sPts[sk + 1].y) * 0.5;
+                                ctx.quadraticCurveTo(sPts[sk].x, sPts[sk].y, sxc2, syc2);
+                            }
+                            ctx.lineTo(sPts[sLen - 1].x, sPts[sLen - 1].y);
+                            ctx.strokeStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.42);
+                            ctx.lineWidth = 1.2;
+                            ctx.stroke();
+                        }
 
                         var n = gains.length;
                         var pts = [];
@@ -2922,6 +3070,7 @@ ApplicationWindow {
                 columns: equalizerDialog.width >= 580 ? 2 : 1
                 columnSpacing: 16
                 rowSpacing: 8
+                visible: eqManager.eqViewMode === 0
                 opacity: eqManager.enabled ? 1.0 : 0.4
                 enabled: eqManager.enabled
                 Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
@@ -2976,6 +3125,415 @@ ApplicationWindow {
                 }
             }
 
+            // ================== ПАРАМЕТРИЧЕСКИЙ РЕЖИМ (PEQ, ДО 16 ФИЛЬТРОВ) ==================
+            ColumnLayout {
+                id: peqEditorSection
+                Layout.fillWidth: true
+                spacing: 10
+                visible: eqManager.eqViewMode === 1
+                opacity: eqManager.enabled ? 1.0 : 0.45
+                enabled: eqManager.enabled
+                Behavior on opacity { NumberAnimation { duration: Theme.duration(150) } }
+
+                // Панель действий и Preamp PEQ
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    ExpressiveButton {
+                        variant: "filled"
+                        iconName: "add"
+                        text: qsTr("Добавить полосу")
+                        enabled: eqManager.peqBandCount < 16
+                        onClicked: {
+                            var presetsFreq = [65, 160, 400, 1000, 2600, 6200, 11000];
+                            var f = presetsFreq[eqManager.peqBandCount % presetsFreq.length];
+                            eqManager.addPeqBand(0, f, 0.0, 1.4);
+                        }
+                    }
+
+                    ExpressiveButton {
+                        variant: "tonal"
+                        iconName: "auto_awesome"
+                        text: qsTr("Шаблон (4)")
+                        onClicked: eqManager.loadDefaultPeqTemplate()
+                    }
+
+                    ExpressiveButton {
+                        variant: "tonal"
+                        iconName: "upload"
+                        text: qsTr("Импорт .txt")
+                        onClicked: autoEqFileDialog.open()
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    ExpressiveButton {
+                        variant: "tonal"
+                        iconName: "delete"
+                        text: qsTr("Очистить")
+                        visible: eqManager.peqBandCount > 0
+                        onClicked: eqManager.clearAutoEq()
+                    }
+                }
+
+                // Суммарный график АЧХ PEQ + живой FFT-спектр (20 Гц .. 20 кГц, логарифмическая шкала)
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 156
+                    radius: Theme.radiusMedium
+                    color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.06 : 0.05)
+                    border.width: 1
+                    border.color: Theme.alpha(Theme.glassEdge, 0.25)
+                    clip: true
+
+                    Canvas {
+                        id: peqCurveCanvas
+                        anchors.fill: parent
+                        anchors.margins: 10
+
+                        Connections {
+                            target: eqManager
+                            function onAdvancedDspChanged() { peqCurveCanvas.requestPaint(); }
+                            function onPeqStructureChanged() { peqCurveCanvas.requestPaint(); }
+                            function onEqViewModeChanged() { peqCurveCanvas.requestPaint(); }
+                            function onEnabledChanged() { peqCurveCanvas.requestPaint(); }
+                        }
+                        Connections {
+                            target: player
+                            function onSpectrumBandsChanged() {
+                                if (equalizerDialog.opened && eqManager.eqViewMode === 1) {
+                                    peqCurveCanvas.requestPaint();
+                                }
+                            }
+                        }
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
+                        Component.onCompleted: requestPaint()
+
+                        onPaint: {
+                            var ctx = getContext("2d");
+                            ctx.clearRect(0, 0, width, height);
+                            if (width <= 0 || height <= 0) return;
+
+                            var spec = player.spectrumBands;
+                            if (spec && spec.length > 1) {
+                                var sLen = spec.length;
+                                var sPts = [];
+                                for (var si = 0; si < sLen; ++si) {
+                                    var sv = Math.max(0.0, Math.min(1.0, Number(spec[si])));
+                                    sPts.push({
+                                        x: (si / (sLen - 1)) * width,
+                                        y: height - sv * (height * 0.92)
+                                    });
+                                }
+                                ctx.beginPath();
+                                ctx.moveTo(0, height);
+                                ctx.lineTo(sPts[0].x, sPts[0].y);
+                                for (var sj = 0; sj < sLen - 1; ++sj) {
+                                    var sxc = (sPts[sj].x + sPts[sj + 1].x) * 0.5;
+                                    var syc = (sPts[sj].y + sPts[sj + 1].y) * 0.5;
+                                    ctx.quadraticCurveTo(sPts[sj].x, sPts[sj].y, sxc, syc);
+                                }
+                                ctx.lineTo(sPts[sLen - 1].x, sPts[sLen - 1].y);
+                                ctx.lineTo(width, height);
+                                ctx.closePath();
+
+                                var specGrad = ctx.createLinearGradient(0, 0, 0, height);
+                                specGrad.addColorStop(0.0, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.34));
+                                specGrad.addColorStop(1.0, Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.03));
+                                ctx.fillStyle = specGrad;
+                                ctx.fill();
+
+                                ctx.beginPath();
+                                ctx.moveTo(sPts[0].x, sPts[0].y);
+                                for (var sk = 0; sk < sLen - 1; ++sk) {
+                                    var sxc2 = (sPts[sk].x + sPts[sk + 1].x) * 0.5;
+                                    var syc2 = (sPts[sk].y + sPts[sk + 1].y) * 0.5;
+                                    ctx.quadraticCurveTo(sPts[sk].x, sPts[sk].y, sxc2, syc2);
+                                }
+                                ctx.lineTo(sPts[sLen - 1].x, sPts[sLen - 1].y);
+                                ctx.strokeStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45);
+                                ctx.lineWidth = 1.25;
+                                ctx.stroke();
+                            }
+
+                            var bands = eqManager.peqBands || [];
+                            var minLog = Math.log(20.0) / Math.LN10;
+                            var maxLog = Math.log(20000.0) / Math.LN10;
+                            var spanLog = maxLog - minLog;
+
+                            // Сетка частот 100 Гц, 1 кГц, 10 кГц и нулевая линия 0 дБ
+                            ctx.strokeStyle = Qt.rgba(Theme.textTertiary.r, Theme.textTertiary.g, Theme.textTertiary.b, 0.22);
+                            ctx.lineWidth = 1;
+                            ctx.beginPath();
+                            ctx.moveTo(0, height * 0.5);
+                            ctx.lineTo(width, height * 0.5);
+                            var gridFreqs = [50, 100, 250, 500, 1000, 2500, 5000, 10000];
+                            for (var gi = 0; gi < gridFreqs.length; ++gi) {
+                                var gx = ((Math.log(gridFreqs[gi]) / Math.LN10 - minLog) / spanLog) * width;
+                                ctx.moveTo(gx, 0);
+                                ctx.lineTo(gx, height);
+                            }
+                            ctx.stroke();
+
+                            // Кривая суммарного усиления по 96 точкам
+                            var N = 96;
+                            var pts = [];
+                            for (var i = 0; i < N; ++i) {
+                                var t = i / (N - 1);
+                                var f = Math.pow(10.0, minLog + t * spanLog);
+                                var totalDb = 0.0;
+                                for (var b = 0; b < bands.length; ++b) {
+                                    var spec = bands[b];
+                                    var fc = Math.max(20.0, Number(spec.freq));
+                                    var gain = Number(spec.gain);
+                                    var q = Math.max(0.2, Number(spec.q));
+                                    var typ = Number(spec.type);
+                                    if (typ === 1) {
+                                        var rLs = Math.pow(f / fc, Math.max(1.0, q * 2.0));
+                                        totalDb += gain / (1.0 + rLs);
+                                    } else if (typ === 2) {
+                                        var rHs = Math.pow(fc / f, Math.max(1.0, q * 2.0));
+                                        totalDb += gain / (1.0 + rHs);
+                                    } else {
+                                        var d = (f / fc - fc / f) * q;
+                                        totalDb += gain / (1.0 + d * d);
+                                    }
+                                }
+                                totalDb = Math.max(-15.0, Math.min(15.0, totalDb));
+                                pts.push({
+                                    x: t * width,
+                                    y: ((15.0 - totalDb) / 30.0) * height
+                                });
+                            }
+
+                            ctx.beginPath();
+                            ctx.moveTo(pts[0].x, pts[0].y);
+                            for (var k = 1; k < pts.length; ++k) {
+                                ctx.lineTo(pts[k].x, pts[k].y);
+                            }
+                            ctx.strokeStyle = Theme.accent;
+                            ctx.lineWidth = 2.2;
+                            ctx.stroke();
+
+                            ctx.lineTo(pts[pts.length - 1].x, height * 0.5);
+                            ctx.lineTo(pts[0].x, height * 0.5);
+                            ctx.closePath();
+                            ctx.fillStyle = Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16);
+                            ctx.fill();
+
+                            // Точки-узлы для каждой полосы PEQ
+                            for (var m = 0; m < bands.length; ++m) {
+                                var sp = bands[m];
+                                var fx = ((Math.log(Math.max(20.0, Number(sp.freq))) / Math.LN10 - minLog) / spanLog) * width;
+                                var fy = ((15.0 - Math.max(-15.0, Math.min(15.0, Number(sp.gain)))) / 30.0) * height;
+                                ctx.beginPath();
+                                ctx.arc(fx, fy, 4.2, 0, Math.PI * 2);
+                                ctx.fillStyle = Theme.accent;
+                                ctx.fill();
+                            }
+                        }
+                    }
+
+                    // Подписи частот по низу графика
+                    Row {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 6
+                        spacing: 0
+                        Repeater {
+                            model: ["20 Гц", "100 Гц", "1 кГц", "10 кГц", "20 кГц"]
+                            Text {
+                                width: parent.width / 5
+                                horizontalAlignment: index === 0 ? Text.AlignLeft : (index === 4 ? Text.AlignRight : Text.AlignHCenter)
+                                text: modelData
+                                font.pixelSize: 9
+                                color: Theme.textTertiary
+                            }
+                        }
+                    }
+                }
+
+                // Preamp параметрического блока
+                EqHorizontalSlider {
+                    labelText: qsTr("PEQ Preamp:")
+                    fromValue: -15.0
+                    toValue: 6.0
+                    stepValue: 0.5
+                    currentValue: eqManager.autoEqPreamp
+                    valueText: (eqManager.autoEqPreamp > 0 ? "+" : "") + eqManager.autoEqPreamp.toFixed(1) + " dB"
+                    onValueChangedByUser: (val) => eqManager.setAutoEqPreamp(val)
+                    onResetRequested: eqManager.setAutoEqPreamp(0.0)
+                }
+
+                // Пустое состояние PEQ
+                Text {
+                    visible: eqManager.peqBandCount === 0
+                    text: qsTr("Параметрические фильтры не заданы. Нажмите «Добавить полосу», выберите «Шаблон (4)» или импортируйте профиль AutoEQ (.txt).")
+                    font.pixelSize: Theme.fontCaption
+                    color: Theme.textSecondary
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                // Карточки редактирования каждой параметрической полосы
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: eqManager.peqBandCount > 0
+
+                    Repeater {
+                        model: eqManager.peqBandCount
+
+                        delegate: Rectangle {
+                            id: peqRowCard
+                            Layout.fillWidth: true
+                            implicitHeight: peqBandCol.implicitHeight + 16
+                            radius: Theme.radiusMedium
+                            color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.06 : 0.05)
+                            border.width: 1
+                            border.color: Theme.alpha(Theme.glassEdge, 0.25)
+
+                            readonly property var bandSpec: (eqManager.peqBands && index < eqManager.peqBands.length)
+                                ? eqManager.peqBands[index]
+                                : ({ type: 0, freq: 1000, gain: 0, q: 1.4 })
+                            readonly property int fType: Number(bandSpec.type || 0)
+                            readonly property real fFreq: Number(bandSpec.freq || 1000)
+                            readonly property real fGain: Number(bandSpec.gain || 0)
+                            readonly property real fQ: Number(bandSpec.q || 1.4)
+
+                            ColumnLayout {
+                                id: peqBandCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 8
+                                spacing: 6
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Text {
+                                        text: "#" + (index + 1)
+                                        font.pixelSize: Theme.fontCaption
+                                        font.bold: true
+                                        color: Theme.accent
+                                    }
+
+                                    Repeater {
+                                        model: [
+                                            { label: "PK", code: 0 },
+                                            { label: "LS", code: 1 },
+                                            { label: "HS", code: 2 }
+                                        ]
+                                        Chip {
+                                            implicitHeight: 24
+                                            text: modelData.label
+                                            checked: peqRowCard.fType === modelData.code
+                                            onClicked: eqManager.updatePeqBand(index, modelData.code, peqRowCard.fFreq, peqRowCard.fGain, peqRowCard.fQ)
+                                        }
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+
+                                    Text {
+                                        text: (peqRowCard.fFreq >= 1000
+                                            ? (peqRowCard.fFreq / 1000.0).toFixed(2) + " кГц"
+                                            : Math.round(peqRowCard.fFreq) + " Гц")
+                                            + "  |  " + (peqRowCard.fGain > 0 ? "+" : "") + peqRowCard.fGain.toFixed(1) + " дБ"
+                                            + "  |  Q " + peqRowCard.fQ.toFixed(2)
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                    }
+
+                                    IconButton {
+                                        iconName: "close"
+                                        iconSize: 14
+                                        implicitWidth: 24
+                                        implicitHeight: 24
+                                        variant: "tonal"
+                                        tooltipText: qsTr("Удалить полосу")
+                                        onClicked: eqManager.removePeqBand(index)
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        text: qsTr("Fc")
+                                        font.pixelSize: 11
+                                        color: Theme.textSecondary
+                                    }
+                                    ExpressiveSlider {
+                                        id: freqSlider
+                                        Layout.fillWidth: true
+                                        from: Math.log(20.0) / Math.LN10
+                                        to: Math.log(20000.0) / Math.LN10
+                                        stepSize: 0.005
+                                        Component.onCompleted: value = Math.log(Math.max(20.0, peqRowCard.fFreq)) / Math.LN10
+                                        onMoved: eqManager.updatePeqBand(index, peqRowCard.fType, Math.pow(10.0, value), peqRowCard.fGain, peqRowCard.fQ)
+                                        Binding {
+                                            target: freqSlider
+                                            property: "value"
+                                            value: Math.log(Math.max(20.0, peqRowCard.fFreq)) / Math.LN10
+                                            when: !freqSlider.pressed
+                                        }
+                                    }
+
+                                    Text {
+                                        text: qsTr("Gain")
+                                        font.pixelSize: 11
+                                        color: Theme.textSecondary
+                                    }
+                                    ExpressiveSlider {
+                                        id: gainSlider
+                                        Layout.fillWidth: true
+                                        from: -15.0
+                                        to: 15.0
+                                        stepSize: 0.5
+                                        Component.onCompleted: value = peqRowCard.fGain
+                                        onMoved: eqManager.updatePeqBand(index, peqRowCard.fType, peqRowCard.fFreq, value, peqRowCard.fQ)
+                                        Binding {
+                                            target: gainSlider
+                                            property: "value"
+                                            value: peqRowCard.fGain
+                                            when: !gainSlider.pressed
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "Q"
+                                        font.pixelSize: 11
+                                        color: Theme.textSecondary
+                                    }
+                                    ExpressiveSlider {
+                                        id: qSlider
+                                        Layout.preferredWidth: 96
+                                        from: 0.3
+                                        to: 10.0
+                                        stepSize: 0.1
+                                        Component.onCompleted: value = peqRowCard.fQ
+                                        onMoved: eqManager.updatePeqBand(index, peqRowCard.fType, peqRowCard.fFreq, peqRowCard.fGain, value)
+                                        Binding {
+                                            target: qSlider
+                                            property: "value"
+                                            value: peqRowCard.fQ
+                                            when: !qSlider.pressed
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Нижняя панель действий
             RowLayout {
                 Layout.fillWidth: true
@@ -3016,80 +3574,304 @@ ApplicationWindow {
                 }
             }
 
-            // Расширенный DSP: Лимитер, Crossfeed для наушников и импорт AutoEQ (.txt)
+            // Расширенный DSP: Авто-профили устройств, Лимитер, Crossfeed, Тонкомпенсация, Ночной режим и AutoEQ
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: advDspCol.implicitHeight + 16
-                radius: Theme.cardRadius
-                color: Theme.cardFill
-                border.width: 0
-                opacity: eqManager.enabled ? 1.0 : 0.45
-                enabled: eqManager.enabled
+                implicitHeight: advDspCol.implicitHeight + 18
+                radius: Theme.radiusMedium
+                color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.06 : 0.05)
+                border.width: 1
+                border.color: Theme.alpha(Theme.glassEdge, 0.25)
+                clip: true
 
                 ColumnLayout {
                     id: advDspCol
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 6
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    spacing: 8
 
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
 
                         RowLayout {
+                            Layout.fillWidth: true
                             spacing: 6
                             ExpressiveSwitch {
                                 checked: eqManager.deviceProfilesEnabled
-                                onToggled: eqManager.deviceProfilesEnabled = checked
+                                onToggled: {
+                                    eqManager.deviceProfilesEnabled = checked;
+                                    wasapiManager.deviceProfilesEnabled = checked;
+                                }
                             }
                             Text {
                                 text: eqManager.activeDeviceName
-                                      ? qsTr("Авто-профиль (%1)").arg(eqManager.activeDeviceName)
+                                      ? qsTr("Профиль устройства (%1)").arg(eqManager.activeDeviceName)
                                       : qsTr("Авто-профиль устройства")
                                 font.pixelSize: Theme.fontCaption
+                                font.bold: eqManager.deviceProfilesEnabled
                                 color: eqManager.deviceProfilesEnabled ? Theme.textPrimary : Theme.textSecondary
                                 elide: Text.ElideRight
-                                Layout.maximumWidth: 260
+                                Layout.fillWidth: true
                             }
                         }
 
-                        Item { Layout.fillWidth: true }
+                        ExpressiveButton {
+                            variant: "tonal"
+                            iconName: "restart_alt"
+                            text: qsTr("Сброс профиля")
+                            visible: eqManager.deviceProfilesEnabled && (eqManager.enabled || eqManager.hasAutoEq || eqManager.crossfeedEnabled || eqManager.loudnessEnabled || eqManager.nightModeEnabled || eqManager.warmthEnabled || eqManager.subHarmonicEnabled)
+                            onClicked: {
+                                eqManager.resetCurrentDeviceProfile();
+                                root.showToast(qsTr("Профиль эквалайзера для устройства сброшен"));
+                            }
+                        }
                     }
 
-                    RowLayout {
+                    // Сетка переключателей DSP (ровные 2 колонки без наезда и обрезания)
+                    GridLayout {
                         Layout.fillWidth: true
-                        spacing: 12
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
 
-                        RowLayout {
-                            spacing: 6
-                            ExpressiveSwitch {
-                                checked: eqManager.limiterEnabled
-                                onToggled: eqManager.limiterEnabled = checked
-                            }
-                            Text {
-                                text: qsTr("Лимитер")
-                                font.pixelSize: Theme.fontCaption
-                                color: eqManager.limiterEnabled ? Theme.textPrimary : Theme.textSecondary
+                        // 1. Лимитер + GR LED
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            radius: Theme.radiusSmall
+                            color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.05 : 0.04)
+                            border.width: 1
+                            border.color: eqManager.limiterEnabled ? Theme.alpha(Theme.accent, 0.30) : Theme.alpha(Theme.glassEdge, 0.14)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                Text {
+                                    text: qsTr("Лимитер")
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: eqManager.limiterEnabled
+                                    color: eqManager.limiterEnabled ? Theme.textPrimary : Theme.textSecondary
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+
+                                // Живой индикатор срабатывания пик-лимитера (GR LED + дБ)
+                                Rectangle {
+                                    visible: eqManager.limiterEnabled
+                                    height: 20
+                                    implicitWidth: grRow.implicitWidth + 10
+                                    radius: 10
+                                    color: player.limiterEngaged
+                                        ? Theme.alpha("#FF5252", 0.22)
+                                        : Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.08 : 0.06)
+                                    border.width: 1
+                                    border.color: player.limiterEngaged
+                                        ? Theme.alpha("#FF5252", 0.65)
+                                        : Theme.alpha(Theme.glassEdge, 0.20)
+                                    Behavior on color { ColorAnimation { duration: Theme.duration(90) } }
+
+                                    RowLayout {
+                                        id: grRow
+                                        anchors.centerIn: parent
+                                        spacing: 4
+                                        Rectangle {
+                                            width: 6
+                                            height: 6
+                                            radius: 3
+                                            color: player.limiterEngaged ? "#FF5252" : Theme.alpha(Theme.accent, 0.55)
+                                            Behavior on color { ColorAnimation { duration: Theme.duration(80) } }
+                                        }
+                                        Text {
+                                            text: player.limiterEngaged
+                                                ? qsTr("GR -%1").arg(player.limiterReductionDb.toFixed(1))
+                                                : qsTr("GR 0.0")
+                                            font.pixelSize: 10
+                                            font.bold: player.limiterEngaged
+                                            font.family: Theme.fontMono
+                                            color: player.limiterEngaged ? "#FF8A80" : Theme.textTertiary
+                                        }
+                                    }
+                                }
+
+                                ExpressiveSwitch {
+                                    checked: eqManager.limiterEnabled
+                                    onToggled: eqManager.limiterEnabled = checked
+                                }
                             }
                         }
 
-                        RowLayout {
-                            spacing: 6
-                            ExpressiveSwitch {
-                                checked: eqManager.crossfeedEnabled
-                                onToggled: eqManager.crossfeedEnabled = checked
-                            }
-                            Text {
-                                text: qsTr("Crossfeed")
-                                font.pixelSize: Theme.fontCaption
-                                color: eqManager.crossfeedEnabled ? Theme.accent : Theme.textSecondary
+                        // 2. Тонкомпенсация
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            radius: Theme.radiusSmall
+                            color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.05 : 0.04)
+                            border.width: 1
+                            border.color: eqManager.loudnessEnabled ? Theme.alpha(Theme.accent, 0.38) : Theme.alpha(Theme.glassEdge, 0.14)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                Text {
+                                    text: qsTr("Тонкомпенсация")
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: eqManager.loudnessEnabled
+                                    color: eqManager.loudnessEnabled ? Theme.accent : Theme.textSecondary
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+
+                                ExpressiveSwitch {
+                                    checked: eqManager.loudnessEnabled
+                                    onToggled: eqManager.loudnessEnabled = checked
+                                }
                             }
                         }
+
+                        // 3. Ночной режим (DRC)
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            radius: Theme.radiusSmall
+                            color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.05 : 0.04)
+                            border.width: 1
+                            border.color: eqManager.nightModeEnabled ? Theme.alpha(Theme.accent, 0.38) : Theme.alpha(Theme.glassEdge, 0.14)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                Text {
+                                    text: qsTr("Ночной режим (DRC)")
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: eqManager.nightModeEnabled
+                                    color: eqManager.nightModeEnabled ? Theme.accent : Theme.textSecondary
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+
+                                ExpressiveSwitch {
+                                    checked: eqManager.nightModeEnabled
+                                    onToggled: eqManager.nightModeEnabled = checked
+                                }
+                            }
+                        }
+
+                        // 4. Crossfeed
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            radius: Theme.radiusSmall
+                            color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.05 : 0.04)
+                            border.width: 1
+                            border.color: eqManager.crossfeedEnabled ? Theme.alpha(Theme.accent, 0.38) : Theme.alpha(Theme.glassEdge, 0.14)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                Text {
+                                    text: qsTr("Crossfeed")
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: eqManager.crossfeedEnabled
+                                    color: eqManager.crossfeedEnabled ? Theme.accent : Theme.textSecondary
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+
+                                ExpressiveSwitch {
+                                    checked: eqManager.crossfeedEnabled
+                                    onToggled: eqManager.crossfeedEnabled = checked
+                                }
+                            }
+                        }
+
+                        // 5. Ламповое тепло
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            radius: Theme.radiusSmall
+                            color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.05 : 0.04)
+                            border.width: 1
+                            border.color: eqManager.warmthEnabled ? Theme.alpha(Theme.accent, 0.38) : Theme.alpha(Theme.glassEdge, 0.14)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                Text {
+                                    text: qsTr("Ламповое тепло")
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: eqManager.warmthEnabled
+                                    color: eqManager.warmthEnabled ? Theme.accent : Theme.textSecondary
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+
+                                ExpressiveSwitch {
+                                    checked: eqManager.warmthEnabled
+                                    onToggled: eqManager.warmthEnabled = checked
+                                }
+                            }
+                        }
+
+                        // 6. Суб-гармоники
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            radius: Theme.radiusSmall
+                            color: Theme.alpha(Theme.glassTextPrimary, Theme.isDark ? 0.05 : 0.04)
+                            border.width: 1
+                            border.color: eqManager.subHarmonicEnabled ? Theme.alpha(Theme.accent, 0.38) : Theme.alpha(Theme.glassEdge, 0.14)
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 6
+
+                                Text {
+                                    text: qsTr("Суб-гармоники")
+                                    font.pixelSize: Theme.fontCaption
+                                    font.bold: eqManager.subHarmonicEnabled
+                                    color: eqManager.subHarmonicEnabled ? Theme.accent : Theme.textSecondary
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+
+                                ExpressiveSwitch {
+                                    checked: eqManager.subHarmonicEnabled
+                                    onToggled: eqManager.subHarmonicEnabled = checked
+                                }
+                            }
+                        }
+                    }
+
+                    // Активные ползунки параметров на всю ширину блока (ничего не вылезает за границы)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        visible: eqManager.crossfeedEnabled || eqManager.warmthEnabled || eqManager.subHarmonicEnabled
 
                         EqHorizontalSlider {
                             Layout.fillWidth: true
                             visible: eqManager.crossfeedEnabled
-                            labelText: qsTr("Сцена:")
+                            labelText: qsTr("Сцена (Crossfeed):")
                             fromValue: 0.1
                             toValue: 1.0
                             stepValue: 0.05
@@ -3099,11 +3881,42 @@ ApplicationWindow {
                             onResetRequested: eqManager.crossfeedLevel = 0.35
                         }
 
-                        Item { Layout.fillWidth: true; visible: !eqManager.crossfeedEnabled }
+                        EqHorizontalSlider {
+                            Layout.fillWidth: true
+                            visible: eqManager.warmthEnabled
+                            labelText: qsTr("Накал лампы:")
+                            fromValue: 0.1
+                            toValue: 1.0
+                            stepValue: 0.05
+                            currentValue: eqManager.warmthLevel
+                            valueText: Math.round(eqManager.warmthLevel * 100) + "%"
+                            onValueChangedByUser: (val) => eqManager.warmthLevel = val
+                            onResetRequested: eqManager.warmthLevel = 0.35
+                        }
+
+                        EqHorizontalSlider {
+                            Layout.fillWidth: true
+                            visible: eqManager.subHarmonicEnabled
+                            labelText: qsTr("Суб-гармоники (Бас):")
+                            fromValue: 0.1
+                            toValue: 1.0
+                            stepValue: 0.05
+                            currentValue: eqManager.subHarmonicLevel
+                            valueText: Math.round(eqManager.subHarmonicLevel * 100) + "%"
+                            onValueChangedByUser: (val) => eqManager.subHarmonicLevel = val
+                            onResetRequested: eqManager.subHarmonicLevel = 0.35
+                        }
+                    }
+
+                    // Кнопки импорта и сброса PEQ
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
 
                         ExpressiveButton {
                             variant: "tonal"
                             iconName: "upload"
+                            Layout.fillWidth: true
                             text: eqManager.hasAutoEq
                                   ? qsTr("AutoEQ: %1 (%2)").arg(eqManager.autoEqName).arg(eqManager.autoEqBandCount)
                                   : qsTr("Импорт AutoEQ (.txt)")
@@ -3118,6 +3931,8 @@ ApplicationWindow {
                             onClicked: eqManager.clearAutoEq()
                         }
                     }
+                }
+            }
                 }
             }
 
@@ -3162,6 +3977,7 @@ ApplicationWindow {
             id: appBackdrop
             anchors.fill: parent
             player: player
+            visible: !nowPlayingOverlay || nowPlayingOverlay.transitionProgress < 0.99
             z: -2
             Component.onCompleted: Theme.backdropItem = appBackdrop
         }
@@ -3821,6 +4637,7 @@ ApplicationWindow {
                         onAddFolder: folderDialog.open()
                         onOpenFiles: fileDialog.open()
                         onRescanRequested: scanner.rescanAll()
+                        onOpenBatchTagRequested: (flt) => batchTagDialog.openForFilter(flt)
                         onOpenAlbumRequested: (albumId, albumData) => {
                             root.openAlbum(albumId, albumData, 0);
                         }
@@ -4063,6 +4880,10 @@ ApplicationWindow {
                             }
                         }
                         onOpenSpotifyRequested: root.goToSection(11)
+                        onOpenEqualizerRequested: equalizerDialog.open()
+                        onOpenSignalPathRequested: globalSignalPathDialog.open()
+                        onOpenBatchTagRequested: batchTagDialog.openForFilter("")
+                        onOpenAbxComparatorRequested: abxComparatorDialog.open()
                         z: root.currentSection === 6 ? 2 : 1
                         visible: opacity > 0.01
                         opacity: root.currentSection === 6 ? 1.0 : 0.0
@@ -4111,6 +4932,7 @@ ApplicationWindow {
             coverHidden: root.nowPlayingOpen || (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.001)
             eqManager: eqManager
             spatialManager: spatialManager
+            wasapiManager: wasapiManager
             queueDrawerOpen: root.queueDrawerOpen
             focusMode: root.focusTrackKaraokeMode
             lyricsActive: root.nowPlayingOpen && nowPlayingOverlay && nowPlayingOverlay.showLyrics
@@ -4202,8 +5024,8 @@ ApplicationWindow {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 18
+            anchors.leftMargin: 16
+            anchors.rightMargin: 14
             spacing: 12
 
             // Левая часть: обложка альбома + инфо о треке (кликабельно для открытия NowPlayingView)
@@ -4229,18 +5051,18 @@ ApplicationWindow {
                     anchors.fill: parent
                     spacing: 12
 
-                    // Скруглённая обложка альбома
+                    // Скруглённая обложка альбома (концентрично вписана в скругление капсулы)
                     Item {
                         id: miniCoverContainer
-                        implicitWidth: 44
-                        implicitHeight: 44
+                        implicitWidth: 42
+                        implicitHeight: 42
                         Layout.alignment: Qt.AlignVCenter
                         opacity: (nowPlayingOverlay && nowPlayingOverlay.transitionProgress > 0.001) ? 0.0 : 1.0
 
                         RoundedImage {
                             id: miniCoverImage
                             anchors.fill: parent
-                            radius: 10
+                            radius: 14
                             source: (player && player.hasCover) ? player.coverArtUrl : ""
                             fillMode: Image.PreserveAspectCrop
                             visible: player && player.hasCover && status === Image.Ready
@@ -4248,7 +5070,7 @@ ApplicationWindow {
 
                         Rectangle {
                             anchors.fill: parent
-                            radius: 10
+                            radius: 14
                             color: Qt.rgba(1, 1, 1, 0.10)
                             border.color: Qt.rgba(1, 1, 1, 0.15)
                             border.width: 1
@@ -4300,16 +5122,159 @@ ApplicationWindow {
                                 visible: player && player.hasTrack && formatText.length > 0
                                 formatText: (player && player.hasTrack) ? (player.fileFormat || "") : ""
                                 Layout.preferredHeight: 18
+                                onClicked: globalSignalPathDialog.open()
                             }
                         }
                     }
                 }
             }
 
-            // Правая часть: кнопки Like, Previous, Play/Pause, Next в RowLayout с одинаковым шагом
+            // Правая часть: регулятор громкости перед кнопками Like, Previous, Play/Pause, Next
             RowLayout {
                 spacing: 6
                 Layout.alignment: Qt.AlignVCenter
+
+                RowLayout {
+                    id: miniVolumeRow
+                    visible: floatingMiniPlayer.width >= 520
+                    spacing: 6
+                    Layout.alignment: Qt.AlignVCenter
+                    property real savedVolumeBeforeMute: 0.7
+
+                    WheelHandler {
+                        onWheel: (wheel) => {
+                            if (!player) return;
+                            var delta = wheel.angleDelta.y > 0 ? 0.02 : -0.02;
+                            var nextVol = Math.round(Math.max(0.0, Math.min(1.0, player.volume + delta)) * 50) / 50;
+                            player.setVolume(nextVol);
+                        }
+                    }
+
+                    Button {
+                        id: miniMuteButton
+                        implicitWidth: 34
+                        implicitHeight: 34
+                        padding: 0
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        background: Item {
+                            GlassPanel {
+                                anchors.fill: parent
+                                visible: Theme.liquidGlass
+                                backdrop: pageContent
+                                cornerRadius: 17
+                                elevationShadow: false
+                                live: Theme.ambientMotion && !root.isNowPlayingAnimating
+                                tint: miniMuteButton.pressed ? Theme.glassButtonPressed : (miniMuteButton.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)
+                                fallbackTint: Theme.glassButtonTint
+                                edgeColor: Qt.rgba(1, 1, 1, miniMuteButton.hovered ? 0.24 : 0.14)
+                                highlightColor: Qt.rgba(1, 1, 1, 0.30)
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: !Theme.liquidGlass
+                                color: miniMuteButton.hovered ? Theme.pillFill : "transparent"
+                                radius: 17
+                                Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                            }
+                        }
+                        contentItem: Item {
+                            Icon {
+                                anchors.centerIn: parent
+                                name: (!player || player.volume <= 0.001) ? "volume_off" : "volume_up"
+                                size: 18
+                                color: (!player || player.volume <= 0.001) ? Theme.glassTextMuted : Theme.glassTextPrimary
+                            }
+                        }
+                        scale: pressed ? 0.90 : (hovered ? 1.06 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        onClicked: {
+                            if (!player) return;
+                            if (player.volume > 0.001) {
+                                miniVolumeRow.savedVolumeBeforeMute = player.volume;
+                                player.setVolume(0.0);
+                            } else {
+                                player.setVolume(miniVolumeRow.savedVolumeBeforeMute > 0.02 ? miniVolumeRow.savedVolumeBeforeMute : 0.7);
+                            }
+                        }
+                    }
+
+                    Slider {
+                        id: miniVolumeSlider
+                        Accessible.name: qsTr("Громкость")
+                        Layout.preferredWidth: 84
+                        Layout.alignment: Qt.AlignVCenter
+                        from: 0.0
+                        to: 1.0
+                        stepSize: 0.02
+                        snapMode: Slider.SnapAlways
+
+                        Binding on value {
+                            when: !miniVolumeSlider.pressed && !!player
+                            value: player ? player.volume : 0.7
+                            restoreMode: Binding.RestoreBinding
+                        }
+
+                        onMoved: {
+                            if (!player) return;
+                            var v = Math.round(value * 50) / 50;
+                            if (v > 0.001) miniVolumeRow.savedVolumeBeforeMute = v;
+                            player.setVolume(v);
+                        }
+
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                        background: Rectangle {
+                            x: miniVolumeSlider.leftPadding
+                            y: miniVolumeSlider.topPadding + miniVolumeSlider.availableHeight / 2 - height / 2
+                            width: miniVolumeSlider.availableWidth
+                            height: (miniVolumeSlider.hovered || miniVolumeSlider.pressed) ? 5.5 : 3.5
+                            radius: height / 2
+                            color: Qt.rgba(1, 1, 1, 0.16)
+                            Behavior on height { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+
+                            Rectangle {
+                                width: Math.min(parent.width, Math.max(0, miniVolumeSlider.visualPosition * parent.width))
+                                height: parent.height
+                                radius: parent.radius
+                                color: Qt.rgba(1, 1, 1, 0.90)
+                            }
+                        }
+
+                        handle: Rectangle {
+                            x: miniVolumeSlider.leftPadding + miniVolumeSlider.visualPosition * (miniVolumeSlider.availableWidth - width)
+                            y: miniVolumeSlider.topPadding + miniVolumeSlider.availableHeight / 2 - height / 2
+                            width: miniVolumeSlider.pressed ? 13 : (miniVolumeSlider.hovered ? 11 : 9)
+                            height: width
+                            radius: width / 2
+                            color: "#FFFFFF"
+                            Behavior on width { NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        }
+                    }
+
+                    Text {
+                        visible: floatingMiniPlayer.width >= 620
+                        text: Math.round((player ? player.volume : 0.7) * 100) + "%"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        font.bold: true
+                        color: (miniVolumeSlider.hovered || miniVolumeSlider.pressed) ? "#FFFFFF" : Theme.glassTextMuted
+                        Layout.preferredWidth: 32
+                        horizontalAlignment: Text.AlignRight
+                        Layout.alignment: Qt.AlignVCenter
+                        Behavior on color { ColorAnimation { duration: Theme.animFast } }
+                    }
+                }
+
+                // Тонкий разделитель между регулятором громкости и кнопками управления
+                Rectangle {
+                    visible: floatingMiniPlayer.width >= 520
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 22
+                    Layout.leftMargin: 4
+                    Layout.rightMargin: 4
+                    Layout.alignment: Qt.AlignVCenter
+                    color: Qt.rgba(1, 1, 1, 0.14)
+                }
 
                 // Кнопка «В любимые» (touch target >= 36x36)
                 Button {
@@ -4319,10 +5284,26 @@ ApplicationWindow {
                     padding: 0
                     visible: player && player.hasTrack
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    background: Rectangle {
-                        color: miniLikeButton.hovered ? Theme.pillFill : "transparent"
-                        radius: 19
-                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    background: Item {
+                        GlassPanel {
+                            anchors.fill: parent
+                            visible: Theme.liquidGlass
+                            backdrop: pageContent
+                            cornerRadius: 19
+                            elevationShadow: false
+                            live: Theme.ambientMotion && !root.isNowPlayingAnimating
+                            tint: miniLikeButton.pressed ? Theme.glassButtonPressed : (miniLikeButton.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)
+                            fallbackTint: Theme.glassButtonTint
+                            edgeColor: Qt.rgba(1, 1, 1, miniLikeButton.hovered ? 0.24 : 0.14)
+                            highlightColor: Qt.rgba(1, 1, 1, 0.30)
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: !Theme.liquidGlass
+                            color: miniLikeButton.hovered ? Theme.pillFill : "transparent"
+                            radius: 19
+                            Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        }
                     }
                     readonly property bool isSpotifyTrack: {
                         if (!player || !player.hasTrack) return false;
@@ -4366,10 +5347,26 @@ ApplicationWindow {
                     implicitHeight: 38
                     padding: 0
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    background: Rectangle {
-                        color: miniPrevButton.hovered ? Theme.pillFill : "transparent"
-                        radius: 19
-                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    background: Item {
+                        GlassPanel {
+                            anchors.fill: parent
+                            visible: Theme.liquidGlass
+                            backdrop: pageContent
+                            cornerRadius: 19
+                            elevationShadow: false
+                            live: Theme.ambientMotion && !root.isNowPlayingAnimating
+                            tint: miniPrevButton.pressed ? Theme.glassButtonPressed : (miniPrevButton.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)
+                            fallbackTint: Theme.glassButtonTint
+                            edgeColor: Qt.rgba(1, 1, 1, miniPrevButton.hovered ? 0.24 : 0.14)
+                            highlightColor: Qt.rgba(1, 1, 1, 0.30)
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: !Theme.liquidGlass
+                            color: miniPrevButton.hovered ? Theme.pillFill : "transparent"
+                            radius: 19
+                            Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        }
                     }
                     contentItem: Item {
                         Icon {
@@ -4393,10 +5390,26 @@ ApplicationWindow {
                     implicitHeight: 40
                     padding: 0
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    background: Rectangle {
-                        color: miniPlayButton.hovered ? Theme.pillFillHover : Theme.pillFill
-                        radius: 20
-                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    background: Item {
+                        GlassPanel {
+                            anchors.fill: parent
+                            visible: Theme.liquidGlass
+                            backdrop: pageContent
+                            cornerRadius: 20
+                            elevationShadow: false
+                            live: Theme.ambientMotion && !root.isNowPlayingAnimating
+                            tint: miniPlayButton.pressed ? Theme.glassFilledPressed : (miniPlayButton.hovered ? Theme.glassFilledHover : Theme.glassFilledBg)
+                            fallbackTint: Theme.glassFilledBg
+                            edgeColor: Qt.rgba(1, 1, 1, miniPlayButton.hovered ? 0.30 : 0.20)
+                            highlightColor: Qt.rgba(1, 1, 1, 0.36)
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: !Theme.liquidGlass
+                            color: miniPlayButton.hovered ? Theme.pillFillHover : Theme.pillFill
+                            radius: 20
+                            Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        }
                     }
                     contentItem: Item {
                         Icon {
@@ -4420,10 +5433,26 @@ ApplicationWindow {
                     implicitHeight: 38
                     padding: 0
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    background: Rectangle {
-                        color: miniNextButton.hovered ? Theme.pillFill : "transparent"
-                        radius: 19
-                        Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                    background: Item {
+                        GlassPanel {
+                            anchors.fill: parent
+                            visible: Theme.liquidGlass
+                            backdrop: pageContent
+                            cornerRadius: 19
+                            elevationShadow: false
+                            live: Theme.ambientMotion && !root.isNowPlayingAnimating
+                            tint: miniNextButton.pressed ? Theme.glassButtonPressed : (miniNextButton.hovered ? Theme.glassButtonHover : Theme.glassButtonTint)
+                            fallbackTint: Theme.glassButtonTint
+                            edgeColor: Qt.rgba(1, 1, 1, miniNextButton.hovered ? 0.24 : 0.14)
+                            highlightColor: Qt.rgba(1, 1, 1, 0.30)
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: !Theme.liquidGlass
+                            color: miniNextButton.hovered ? Theme.pillFill : "transparent"
+                            radius: 19
+                            Behavior on color { ColorAnimation { duration: Theme.animFast; easing.type: Easing.OutCubic } }
+                        }
                     }
                     contentItem: Item {
                         Icon {
@@ -4927,17 +5956,9 @@ ApplicationWindow {
         }
     }
 
-    // Всплывающее уведомление (Toast)
-    Toast {
-        id: globalToast
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: root.nowPlayingOpen ? 180 : 92
-        z: 10001
-    }
-
+    // Всплывающие плашки (Toast) отключены по запросу пользователя, чтобы не перекрывать кнопки управления
     function showToast(msg) {
-        globalToast.show(msg);
+        // Не показываем всплывающую плашку поверх интерфейса
     }
 
     // Полноэкранный экран «Сейчас играет» (Now Playing View в стиле PixelPlayer)
@@ -4951,6 +5972,7 @@ ApplicationWindow {
         lyricsManager: lyricsManager
         whisperGenerator: whisperGenerator
         spatialManager: spatialManager
+        wasapiManager: wasapiManager
         isOpen: root.nowPlayingOpen
         queueOpen: root.queueDrawerOpen
         onShowToastRequested: (msg) => root.showToast(msg)
@@ -4994,8 +6016,47 @@ ApplicationWindow {
         onOpenEqualizerRequested: {
             equalizerDialog.open();
         }
+        onOpenOutputSettingsRequested: {
+            root.closeNowPlaying();
+            root.goToSection(6);
+            settingsPage.currentCategory = 1;
+        }
         floatingLyricsActive: desktopFloatingLyrics.visible
         onToggleFloatingLyricsRequested: root.toggleDesktopFloatingLyrics()
+    }
+
+    // Глобальный визуальный диалог «Поток аудио» в один клик (из мини-плеера, пикера вывода и Настроек)
+    AudioSignalPathDialog {
+        id: globalSignalPathDialog
+        player: player
+        eqManager: eqManager
+        spatialManager: spatialManager
+        wasapiManager: wasapiManager
+        onOpenEqualizerRequested: equalizerDialog.open()
+        onOpenOutputSettingsRequested: {
+            root.goToSection(6);
+            settingsPage.currentCategory = 1;
+        }
+        onOpenTrackPropertiesRequested: {
+            if (player.hasTrack) {
+                propertiesDialog.trackData = player.getTrackProperties(player.currentFilePath);
+                propertiesDialog.open();
+            }
+        }
+    }
+
+    // Массовый пакетный редактор тегов (RegExp) и переименователь файлов/папок
+    BatchTagDialog {
+        id: batchTagDialog
+        onShowToastRequested: (msg) => root.showToast(msg)
+    }
+
+    // Аудиофильский слепой ABX-компаратор
+    AbxComparatorDialog {
+        id: abxComparatorDialog
+        player: player
+        eqManager: eqManager
+        onShowToastRequested: (msg) => root.showToast(msg)
     }
 
     // Плавающий текст караоке на рабочем столе Windows (Desktop Floating Lyrics)
@@ -5037,6 +6098,8 @@ ApplicationWindow {
         anchors.fill: parent
         z: 110
         statsManager: statsManager
+        player: player
+        onShowToastRequested: (msg) => root.showToast(msg)
     }
 
     function openPulseWrapped() {

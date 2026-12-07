@@ -378,10 +378,17 @@ void EqualizerManager::loadSettings()
     m_limiterEnabled = settings.value(QStringLiteral("limiterEnabled"), true).toBool();
     m_crossfeedEnabled = settings.value(QStringLiteral("crossfeedEnabled"), false).toBool();
     m_crossfeedLevel = std::clamp(settings.value(QStringLiteral("crossfeedLevel"), 0.35).toDouble(), 0.0, 1.0);
+    m_loudnessEnabled = settings.value(QStringLiteral("loudnessEnabled"), false).toBool();
+    m_nightModeEnabled = settings.value(QStringLiteral("nightModeEnabled"), false).toBool();
+    m_warmthEnabled = settings.value(QStringLiteral("warmthEnabled"), false).toBool();
+    m_warmthLevel = std::clamp(settings.value(QStringLiteral("warmthLevel"), 0.35).toDouble(), 0.0, 1.0);
+    m_subHarmonicEnabled = settings.value(QStringLiteral("subHarmonicEnabled"), false).toBool();
+    m_subHarmonicLevel = std::clamp(settings.value(QStringLiteral("subHarmonicLevel"), 0.35).toDouble(), 0.0, 1.0);
     m_autoEqName = settings.value(QStringLiteral("autoEqName")).toString();
     m_autoEqRaw = settings.value(QStringLiteral("autoEqRaw")).toString();
     m_autoEqBandCount = settings.value(QStringLiteral("autoEqBandCount"), 0).toInt();
     m_autoEqPreamp = settings.value(QStringLiteral("autoEqPreamp"), 0.0).toDouble();
+    m_eqViewMode = std::clamp(settings.value(QStringLiteral("eqViewMode"), 0).toInt(), 0, 1);
     m_deviceProfilesEnabled = settings.value(QStringLiteral("deviceProfilesEnabled"), true).toBool();
     m_currentPreset = settings.value(QStringLiteral("preset"), QStringLiteral("Обычный (Flat)")).toString();
     m_preamp = std::clamp(settings.value(QStringLiteral("preamp"), 0.0).toDouble(), -6.0, 6.0);
@@ -437,10 +444,17 @@ void EqualizerManager::saveSettings()
     settings.setValue(QStringLiteral("limiterEnabled"), m_limiterEnabled);
     settings.setValue(QStringLiteral("crossfeedEnabled"), m_crossfeedEnabled);
     settings.setValue(QStringLiteral("crossfeedLevel"), m_crossfeedLevel);
+    settings.setValue(QStringLiteral("loudnessEnabled"), m_loudnessEnabled);
+    settings.setValue(QStringLiteral("nightModeEnabled"), m_nightModeEnabled);
+    settings.setValue(QStringLiteral("warmthEnabled"), m_warmthEnabled);
+    settings.setValue(QStringLiteral("warmthLevel"), m_warmthLevel);
+    settings.setValue(QStringLiteral("subHarmonicEnabled"), m_subHarmonicEnabled);
+    settings.setValue(QStringLiteral("subHarmonicLevel"), m_subHarmonicLevel);
     settings.setValue(QStringLiteral("autoEqName"), m_autoEqName);
     settings.setValue(QStringLiteral("autoEqRaw"), m_autoEqRaw);
     settings.setValue(QStringLiteral("autoEqBandCount"), m_autoEqBandCount);
     settings.setValue(QStringLiteral("autoEqPreamp"), m_autoEqPreamp);
+    settings.setValue(QStringLiteral("eqViewMode"), m_eqViewMode);
     settings.setValue(QStringLiteral("deviceProfilesEnabled"), m_deviceProfilesEnabled);
     settings.setValue(QStringLiteral("preset"), m_currentPreset);
     settings.setValue(QStringLiteral("preamp"), m_preamp);
@@ -477,6 +491,7 @@ void EqualizerManager::saveDeviceProfile(const QString &deviceId)
     if (deviceId.isEmpty()) return;
     QSettings settings;
     settings.beginGroup(QStringLiteral("EqualizerDeviceProfiles/") + deviceId);
+    settings.setValue(QStringLiteral("deviceName"), m_activeDeviceName);
     settings.setValue(QStringLiteral("enabled"), m_enabled);
     settings.setValue(QStringLiteral("preset"), m_currentPreset);
     settings.setValue(QStringLiteral("preamp"), m_preamp);
@@ -487,26 +502,20 @@ void EqualizerManager::saveDeviceProfile(const QString &deviceId)
     settings.setValue(QStringLiteral("crossfeedEnabled"), m_crossfeedEnabled);
     settings.setValue(QStringLiteral("crossfeedLevel"), m_crossfeedLevel);
     settings.setValue(QStringLiteral("limiterEnabled"), m_limiterEnabled);
+    settings.setValue(QStringLiteral("loudnessEnabled"), m_loudnessEnabled);
+    settings.setValue(QStringLiteral("nightModeEnabled"), m_nightModeEnabled);
+    settings.setValue(QStringLiteral("warmthEnabled"), m_warmthEnabled);
+    settings.setValue(QStringLiteral("warmthLevel"), m_warmthLevel);
+    settings.setValue(QStringLiteral("subHarmonicEnabled"), m_subHarmonicEnabled);
+    settings.setValue(QStringLiteral("subHarmonicLevel"), m_subHarmonicLevel);
+    settings.setValue(QStringLiteral("autoEqName"), m_autoEqName);
+    settings.setValue(QStringLiteral("autoEqRaw"), m_autoEqRaw);
+    settings.setValue(QStringLiteral("autoEqBandCount"), m_autoEqBandCount);
+    settings.setValue(QStringLiteral("autoEqPreamp"), m_autoEqPreamp);
+    settings.setValue(QStringLiteral("eqViewMode"), m_eqViewMode);
     QVariantList gains;
     for (const auto &b : m_bandList) gains.append(b.gain);
     settings.setValue(QStringLiteral("gains"), gains);
-    settings.endGroup();
-
-    // Загрузка пользовательских пресетов
-    m_customPresets.clear();
-    settings.beginGroup(QStringLiteral("EqualizerCustomPresets"));
-    const QStringList customKeys = settings.childKeys();
-    for (const QString &key : customKeys) {
-        const QVariantList vals = settings.value(key).toList();
-        if (vals.size() == m_bandList.size()) {
-            QList<double> gains;
-            gains.reserve(m_bandList.size());
-            for (const QVariant &v : vals) {
-                gains.append(std::clamp(v.toDouble(), -12.0, 12.0));
-            }
-            m_customPresets.insert(key, gains);
-        }
-    }
     settings.endGroup();
 }
 
@@ -535,6 +544,17 @@ bool EqualizerManager::loadDeviceProfile(const QString &deviceId)
     m_crossfeedEnabled = settings.value(QStringLiteral("crossfeedEnabled"), false).toBool();
     m_crossfeedLevel = std::clamp(settings.value(QStringLiteral("crossfeedLevel"), 0.35).toDouble(), 0.0, 1.0);
     m_limiterEnabled = settings.value(QStringLiteral("limiterEnabled"), true).toBool();
+    m_loudnessEnabled = settings.value(QStringLiteral("loudnessEnabled"), false).toBool();
+    m_nightModeEnabled = settings.value(QStringLiteral("nightModeEnabled"), false).toBool();
+    m_warmthEnabled = settings.value(QStringLiteral("warmthEnabled"), false).toBool();
+    m_warmthLevel = std::clamp(settings.value(QStringLiteral("warmthLevel"), 0.35).toDouble(), 0.0, 1.0);
+    m_subHarmonicEnabled = settings.value(QStringLiteral("subHarmonicEnabled"), false).toBool();
+    m_subHarmonicLevel = std::clamp(settings.value(QStringLiteral("subHarmonicLevel"), 0.35).toDouble(), 0.0, 1.0);
+    m_autoEqName = settings.value(QStringLiteral("autoEqName")).toString();
+    m_autoEqRaw = settings.value(QStringLiteral("autoEqRaw")).toString();
+    m_autoEqBandCount = settings.value(QStringLiteral("autoEqBandCount"), 0).toInt();
+    m_autoEqPreamp = settings.value(QStringLiteral("autoEqPreamp"), 0.0).toDouble();
+    m_eqViewMode = std::clamp(settings.value(QStringLiteral("eqViewMode"), 0).toInt(), 0, 1);
     const QVariantList savedGains = settings.value(QStringLiteral("gains")).toList();
     if (savedGains.size() == m_bandList.size()) {
         for (int i = 0; i < m_bandList.size(); ++i) {
@@ -554,8 +574,118 @@ bool EqualizerManager::loadDeviceProfile(const QString &deviceId)
     emit bandGainsChanged();
     emit preampFactorChanged(effectivePreampFactor());
     emitEqChanged();
+    emit eqViewModeChanged();
     emit advancedDspChanged();
+    emit peqStructureChanged();
+    emit deviceProfilesChanged();
     return true;
+}
+
+bool EqualizerManager::hasSavedDeviceProfile() const
+{
+    if (!m_deviceProfilesEnabled || m_activeDeviceId.isEmpty()) {
+        return false;
+    }
+    QSettings settings;
+    settings.beginGroup(QStringLiteral("EqualizerDeviceProfiles/") + m_activeDeviceId);
+    const bool exists = settings.contains(QStringLiteral("preset"));
+    settings.endGroup();
+    return exists;
+}
+
+QString EqualizerManager::deviceEqSummary(const QString &deviceId) const
+{
+    if (!m_deviceProfilesEnabled || deviceId.isEmpty()) {
+        return QString();
+    }
+    if (deviceId == m_activeDeviceId) {
+        if (!m_enabled && !hasAutoEq() && !m_crossfeedEnabled) {
+            return QString();
+        }
+        QStringList parts;
+        if (m_enabled) {
+            parts.append(tr("EQ: %1").arg(m_currentPreset));
+        }
+        if (hasAutoEq()) {
+            parts.append(tr("AutoEQ"));
+        }
+        if (m_crossfeedEnabled) {
+            parts.append(tr("Crossfeed"));
+        }
+        return parts.join(QStringLiteral(" · "));
+    }
+
+    QSettings settings;
+    settings.beginGroup(QStringLiteral("EqualizerDeviceProfiles/") + deviceId);
+    if (!settings.contains(QStringLiteral("preset"))) {
+        settings.endGroup();
+        return QString();
+    }
+    const bool en = settings.value(QStringLiteral("enabled"), false).toBool();
+    const QString preset = settings.value(QStringLiteral("preset"), QStringLiteral("Обычный (Flat)")).toString();
+    const QString autoName = settings.value(QStringLiteral("autoEqName")).toString();
+    const int autoBands = settings.value(QStringLiteral("autoEqBandCount"), 0).toInt();
+    const bool cf = settings.value(QStringLiteral("crossfeedEnabled"), false).toBool();
+    settings.endGroup();
+
+    if (!en && (autoName.isEmpty() || autoBands <= 0) && !cf) {
+        return QString();
+    }
+    QStringList parts;
+    if (en) {
+        parts.append(tr("EQ: %1").arg(preset));
+    }
+    if (!autoName.isEmpty() && autoBands > 0) {
+        parts.append(tr("AutoEQ"));
+    }
+    if (cf) {
+        parts.append(tr("Crossfeed"));
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+void EqualizerManager::resetCurrentDeviceProfile()
+{
+    m_switchingDevice = true;
+    m_enabled = false;
+    m_currentPreset = QStringLiteral("Обычный (Flat)");
+    m_preamp = 0.0;
+    m_bass = 0.0;
+    m_treble = 0.0;
+    m_balance = 0.0;
+    m_mono = false;
+    m_crossfeedEnabled = false;
+    m_crossfeedLevel = 0.35;
+    m_limiterEnabled = true;
+    m_loudnessEnabled = false;
+    m_nightModeEnabled = false;
+    m_warmthEnabled = false;
+    m_warmthLevel = 0.35;
+    m_subHarmonicEnabled = false;
+    m_subHarmonicLevel = 0.35;
+    m_autoEqName.clear();
+    m_autoEqRaw.clear();
+    m_autoEqBandCount = 0;
+    m_autoEqPreamp = 0.0;
+    for (auto &b : m_bandList) {
+        b.gain = 0.0;
+    }
+    m_switchingDevice = false;
+
+    emit enabledChanged();
+    emit presetChanged();
+    emit preampChanged();
+    emit bassChanged();
+    emit trebleChanged();
+    emit balanceChanged();
+    emit monoChanged();
+    emit bandGainsChanged();
+    emit preampFactorChanged(effectivePreampFactor());
+    emitEqChanged();
+    emit advancedDspChanged();
+    emit peqStructureChanged();
+    saveSettings();
+    emit deviceProfilesChanged();
 }
 
 void EqualizerManager::onAudioDeviceChanged(const QString &deviceId, const QString &deviceName)
@@ -564,7 +694,8 @@ void EqualizerManager::onAudioDeviceChanged(const QString &deviceId, const QStri
         return;
     }
 
-    if (m_deviceProfilesEnabled && !m_activeDeviceId.isEmpty()) {
+    const bool hadPreviousDevice = !m_activeDeviceId.isEmpty();
+    if (m_deviceProfilesEnabled && hadPreviousDevice) {
         saveDeviceProfile(m_activeDeviceId);
     }
 
@@ -584,10 +715,31 @@ void EqualizerManager::onAudioDeviceChanged(const QString &deviceId, const QStri
     if (deviceName.contains(QStringLiteral("Px7"), Qt::CaseInsensitive)
         || deviceName.contains(QStringLiteral("Bowers"), Qt::CaseInsensitive)) {
         m_switchingDevice = true;
+        m_autoEqName.clear();
+        m_autoEqRaw.clear();
+        m_autoEqBandCount = 0;
+        m_autoEqPreamp = 0.0;
+        m_crossfeedEnabled = false;
+        m_bass = 0.0;
+        m_treble = 0.0;
+        m_balance = 0.0;
+        m_mono = false;
         setEnabled(true);
         setPreset(QStringLiteral("B&W Px7 S2e (Нейтральный / Harman)"));
         m_switchingDevice = false;
         saveDeviceProfile(deviceId);
+        emit advancedDspChanged();
+        emit deviceProfilesChanged();
+        return;
+    }
+
+    // Если переключились с уже настроенного устройства на новое незнакомое —
+    // не переносим на него чужие AutoEQ/Crossfeed/EQ, а начинаем с чистого профиля
+    if (hadPreviousDevice) {
+        resetCurrentDeviceProfile();
+    } else {
+        saveDeviceProfile(deviceId);
+        emit deviceProfilesChanged();
     }
 }
 
@@ -614,6 +766,62 @@ void EqualizerManager::setCrossfeedLevel(double level)
     level = std::clamp(level, 0.0, 1.0);
     if (std::abs(m_crossfeedLevel - level) > 0.01) {
         m_crossfeedLevel = level;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+void EqualizerManager::setLoudnessEnabled(bool enabled)
+{
+    if (m_loudnessEnabled != enabled) {
+        m_loudnessEnabled = enabled;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+void EqualizerManager::setNightModeEnabled(bool enabled)
+{
+    if (m_nightModeEnabled != enabled) {
+        m_nightModeEnabled = enabled;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+void EqualizerManager::setWarmthEnabled(bool enabled)
+{
+    if (m_warmthEnabled != enabled) {
+        m_warmthEnabled = enabled;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+void EqualizerManager::setWarmthLevel(double level)
+{
+    level = std::clamp(level, 0.0, 1.0);
+    if (std::abs(m_warmthLevel - level) > 0.01) {
+        m_warmthLevel = level;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+void EqualizerManager::setSubHarmonicEnabled(bool enabled)
+{
+    if (m_subHarmonicEnabled != enabled) {
+        m_subHarmonicEnabled = enabled;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+void EqualizerManager::setSubHarmonicLevel(double level)
+{
+    level = std::clamp(level, 0.0, 1.0);
+    if (std::abs(m_subHarmonicLevel - level) > 0.01) {
+        m_subHarmonicLevel = level;
         scheduleSaveSettings();
         emit advancedDspChanged();
     }
@@ -674,12 +882,13 @@ bool EqualizerManager::importAutoEqFile(const QUrl &fileUrl)
     }
     scheduleSaveSettings();
     emit advancedDspChanged();
+    emit peqStructureChanged();
     return true;
 }
 
 void EqualizerManager::clearAutoEq()
 {
-    if (m_autoEqName.isEmpty() && m_autoEqBandCount == 0) {
+    if (m_autoEqName.isEmpty() && m_autoEqBandCount == 0 && m_autoEqRaw.isEmpty()) {
         return;
     }
     m_autoEqName.clear();
@@ -688,4 +897,166 @@ void EqualizerManager::clearAutoEq()
     m_autoEqPreamp = 0.0;
     scheduleSaveSettings();
     emit advancedDspChanged();
+    emit peqStructureChanged();
+}
+
+void EqualizerManager::setEqViewMode(int mode)
+{
+    const int clamped = std::clamp(mode, 0, 1);
+    if (m_eqViewMode != clamped) {
+        m_eqViewMode = clamped;
+        scheduleSaveSettings();
+        emit eqViewModeChanged();
+    }
+}
+
+QVariantList EqualizerManager::peqBandsList() const
+{
+    QVariantList out;
+    if (m_autoEqRaw.isEmpty()) {
+        return out;
+    }
+    const QStringList items = m_autoEqRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    for (const QString &item : items) {
+        const QStringList parts = item.split(QLatin1Char(','));
+        if (parts.size() != 4) {
+            continue;
+        }
+        QVariantMap m;
+        m[QStringLiteral("type")] = std::clamp(parts[0].toInt(), 0, 2);
+        m[QStringLiteral("freq")] = std::clamp(parts[1].toDouble(), 20.0, 20000.0);
+        m[QStringLiteral("gain")] = std::clamp(parts[2].toDouble(), -15.0, 15.0);
+        m[QStringLiteral("q")] = std::clamp(parts[3].toDouble(), 0.2, 15.0);
+        out.append(m);
+    }
+    return out;
+}
+
+void EqualizerManager::setAutoEqPreamp(double db)
+{
+    db = std::clamp(db, -15.0, 6.0);
+    if (std::abs(m_autoEqPreamp - db) > 0.01) {
+        m_autoEqPreamp = db;
+        scheduleSaveSettings();
+        emit advancedDspChanged();
+    }
+}
+
+static QString serializePeqBands(const QVariantList &list)
+{
+    QStringList lines;
+    lines.reserve(list.size());
+    for (const QVariant &v : list) {
+        const QVariantMap m = v.toMap();
+        const int type = std::clamp(m.value(QStringLiteral("type")).toInt(), 0, 2);
+        const double freq = std::clamp(m.value(QStringLiteral("freq"), 1000.0).toDouble(), 20.0, 20000.0);
+        const double gain = std::clamp(m.value(QStringLiteral("gain"), 0.0).toDouble(), -15.0, 15.0);
+        const double q = std::clamp(m.value(QStringLiteral("q"), 1.4).toDouble(), 0.2, 15.0);
+        lines.append(QStringLiteral("%1,%2,%3,%4").arg(type).arg(freq, 0, 'f', 2).arg(gain, 0, 'f', 2).arg(q, 0, 'f', 3));
+    }
+    return lines.join(QLatin1Char(';'));
+}
+
+void EqualizerManager::addPeqBand(int type, double freq, double gainDb, double q)
+{
+    QVariantList list = peqBandsList();
+    if (list.size() >= 16) {
+        return;
+    }
+    QVariantMap m;
+    m[QStringLiteral("type")] = std::clamp(type, 0, 2);
+    m[QStringLiteral("freq")] = std::clamp(freq, 20.0, 20000.0);
+    m[QStringLiteral("gain")] = std::clamp(gainDb, -15.0, 15.0);
+    m[QStringLiteral("q")] = std::clamp(q, 0.2, 15.0);
+    list.append(m);
+
+    if (m_autoEqName.isEmpty()) {
+        m_autoEqName = tr("Пользовательский PEQ");
+    }
+    m_autoEqRaw = serializePeqBands(list);
+    m_autoEqBandCount = list.size();
+    if (!m_enabled) {
+        setEnabled(true);
+    }
+    scheduleSaveSettings();
+    emit advancedDspChanged();
+    emit peqStructureChanged();
+}
+
+void EqualizerManager::updatePeqBand(int index, int type, double freq, double gainDb, double q)
+{
+    QVariantList list = peqBandsList();
+    if (index < 0 || index >= list.size()) {
+        return;
+    }
+    QVariantMap m;
+    m[QStringLiteral("type")] = std::clamp(type, 0, 2);
+    m[QStringLiteral("freq")] = std::clamp(freq, 20.0, 20000.0);
+    m[QStringLiteral("gain")] = std::clamp(gainDb, -15.0, 15.0);
+    m[QStringLiteral("q")] = std::clamp(q, 0.2, 15.0);
+    list[index] = m;
+
+    if (m_autoEqName.isEmpty()) {
+        m_autoEqName = tr("Пользовательский PEQ");
+    }
+    m_autoEqRaw = serializePeqBands(list);
+    m_autoEqBandCount = list.size();
+    scheduleSaveSettings();
+    emit advancedDspChanged();
+}
+
+void EqualizerManager::removePeqBand(int index)
+{
+    QVariantList list = peqBandsList();
+    if (index < 0 || index >= list.size()) {
+        return;
+    }
+    list.removeAt(index);
+    m_autoEqRaw = serializePeqBands(list);
+    m_autoEqBandCount = list.size();
+    if (m_autoEqBandCount == 0) {
+        m_autoEqName.clear();
+        m_autoEqPreamp = 0.0;
+    }
+    scheduleSaveSettings();
+    emit advancedDspChanged();
+    emit peqStructureChanged();
+}
+
+void EqualizerManager::loadDefaultPeqTemplate()
+{
+    QVariantList list;
+    auto addEntry = [&list](int type, double f, double g, double q) {
+        QVariantMap m;
+        m[QStringLiteral("type")] = type;
+        m[QStringLiteral("freq")] = f;
+        m[QStringLiteral("gain")] = g;
+        m[QStringLiteral("q")] = q;
+        list.append(m);
+    };
+    addEntry(1, 75.0, 1.5, 0.71);   // Low Shelf: мягкий фундамент
+    addEntry(0, 280.0, -1.0, 1.2); // Peaking: расчистка мути мид-баса
+    addEntry(0, 2800.0, 1.5, 1.4); // Peaking: присутствие вокала
+    addEntry(2, 10000.0, 1.0, 0.71); // High Shelf: воздух
+
+    m_autoEqName = tr("Пользовательский PEQ");
+    m_autoEqRaw = serializePeqBands(list);
+    m_autoEqBandCount = list.size();
+    m_autoEqPreamp = -1.5;
+    if (!m_enabled) {
+        setEnabled(true);
+    }
+    scheduleSaveSettings();
+    emit advancedDspChanged();
+    emit peqStructureChanged();
+}
+
+void EqualizerManager::autoAdjustPreamp()
+{
+    double maxBoost = 0.0;
+    for (const auto &b : m_bandList) {
+        maxBoost = std::max(maxBoost, b.gain);
+    }
+    maxBoost += std::max(0.0, m_bass) * 0.5 + std::max(0.0, m_treble) * 0.5;
+    setPreamp(-std::clamp(maxBoost, 0.0, 6.0));
 }

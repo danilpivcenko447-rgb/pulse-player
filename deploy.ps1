@@ -56,12 +56,8 @@ $distDir  = Join-Path $projectRoot "dist"
 $appDir   = Join-Path $distDir "Pulse"
 $zipPath  = Join-Path $distDir $zipName
 $latestZipPath = Join-Path $distDir "Pulse.zip"
-$exeCandidates = @(
-    (Join-Path $projectRoot "build\Desktop_Qt_6_12_0_MinGW_64_bit_Debug\Pulse.exe"),
-    (Join-Path $projectRoot "build\Pulse.exe")
-)
-$exeBuild = $exeCandidates | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } -Descending | Select-Object -First 1
-if (-not $exeBuild) { $exeBuild = Join-Path $projectRoot "build\Pulse.exe" }
+# Берём только Release-бинарник из build\ (исключаем случайное попадание Debug-сборки)
+$exeBuild = Join-Path $projectRoot "build\Pulse.exe"
 
 if ($InstallerOnly) {
     & (Join-Path $projectRoot "installer\build_installer.ps1") -DistDir $distDir -Version $version
@@ -215,9 +211,11 @@ if (Test-Path $appDir) {
         "- unregister-associations.bat - отменить регистрацию ассоциаций",
         "- setup-whisper.bat           - автоматическая настройка караоке-нейросети Whisper",
         "",
-        "Генерация караоке-текста (Whisper):",
-        "Для работы кнопки 'Сгенерировать текст (Whisper)' просто запустите setup-whisper.bat.",
-        "При наличии видеокарты NVIDIA генерация происходит на GPU.",
+        "Генерация караоке-текста (Whisper) и скачивание из Spotify:",
+        "Для генерации караоке запустите setup-whisper.bat (требуется Python).",
+        "Онлайн-прослушивание превью работает сразу без дополнительных модулей;",
+        "для скачивания полных треков из Spotify требуется Python + yt-dlp (или yt-dlp.exe в папке Pulse).",
+        "При наличии видеокарты NVIDIA генерация Whisper происходит на GPU.",
         "",
         "Приятного прослушивания!"
     )
@@ -225,21 +223,44 @@ if (Test-Path $appDir) {
     [System.IO.File]::WriteAllText((Join-Path $appDir "README.txt"), $readmeContent, (New-Object System.Text.UTF8Encoding $false))
     Write-Host "  Updated README.txt and run.bat" -ForegroundColor Gray
 
+    # Удаляем отладочные символы из dist\Pulse\Pulse.exe (уменьшает exe с ~71 МБ до ~16 МБ)
+    $stripExe = Join-Path $mingwDir "strip.exe"
+    $distExe = Join-Path $appDir "Pulse.exe"
+    if ((Test-Path $stripExe) -and (Test-Path $distExe)) {
+        try {
+            $beforeMB = [math]::Round((Get-Item $distExe).Length / 1MB, 1)
+            & $stripExe --strip-all $distExe
+            $afterMB = [math]::Round((Get-Item $distExe).Length / 1MB, 1)
+            if ($afterMB -lt $beforeMB) {
+                Write-Host "  Stripped Pulse.exe: $beforeMB MB -> $afterMB MB" -ForegroundColor Gray
+            }
+        } catch {
+            Write-Warning "Не удалось выполнить strip для Pulse.exe: $_"
+        }
+    }
+
     # Очистка мусора и неиспользуемых библиотек перед сжатием (диет-план)
     Remove-Item -Force -ErrorAction SilentlyContinue "$appDir\pulse_debug.log", "$appDir\out.log"
 
-    # Неиспользуемые стили QuickControls
+    # Неиспользуемые стили QuickControls (в main.cpp задан стиль Basic)
     Remove-Item -Force -ErrorAction SilentlyContinue `
         "$appDir\Qt6QuickControls2Imagine*.dll", `
         "$appDir\Qt6QuickControls2Material*.dll", `
         "$appDir\Qt6QuickControls2Universal*.dll", `
-        "$appDir\Qt6QuickControls2Fusion*.dll"
+        "$appDir\Qt6QuickControls2Fusion*.dll", `
+        "$appDir\Qt6QuickControls2FluentWinUI3*.dll", `
+        "$appDir\Qt6QuickControls2Windows*.dll"
 
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue `
         "$appDir\qml\QtQuick\Controls\Imagine", `
         "$appDir\qml\QtQuick\Controls\Material", `
         "$appDir\qml\QtQuick\Controls\Universal", `
-        "$appDir\qml\QtQuick\Controls\Fusion"
+        "$appDir\qml\QtQuick\Controls\Fusion", `
+        "$appDir\qml\QtQuick\Controls\FluentWinUI3", `
+        "$appDir\qml\QtQuick\Controls\Windows"
+
+    # Программный OpenGL fallback (~20 МБ) не нужен на Windows 10/11 с Direct3D 11 RHI
+    Remove-Item -Force -ErrorAction SilentlyContinue "$appDir\opengl32sw.dll"
 
     # Неиспользуемые драйверы SQL (оставляем только SQLite)
     Get-ChildItem -Path "$appDir\sqldrivers\*" -Exclude "qsqlite.dll" -ErrorAction SilentlyContinue `

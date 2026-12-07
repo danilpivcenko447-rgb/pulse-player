@@ -592,7 +592,7 @@ Popup {
                                         iconName: "download"
                                         text: SpotifyManager.isDownloading
                                             ? qsTr("Скачивание...")
-                                            : qsTr("📥 Скачать недостающие (%1)").arg(SpotifyManager.missingTracksCount)
+                                            : qsTr("Скачать недостающие (%1)").arg(SpotifyManager.missingTracksCount)
                                         visible: SpotifyManager.missingTracksCount > 0
                                         enabled: !SpotifyManager.isDownloading && !SpotifyManager.isImporting
                                         onClicked: {

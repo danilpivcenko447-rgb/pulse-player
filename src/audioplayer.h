@@ -11,11 +11,15 @@
 #include <QtQml/qqmlregistration.h>
 #include "playbackqueue.h"
 #include "audioequalizerdsp.h"
+#include "audioresampler.h"
 #include "wasapiexclusiveengine.h"
 #include "dsddecoder.h"
 #include <memory>
 #include <atomic>
+#include <array>
+#include <deque>
 #include <QMutex>
+#include <QBuffer>
 #include <QAudioFormat>
 #include <QAudioDevice>
 
@@ -47,6 +51,9 @@ class AudioPlayer : public QObject
     Q_PROPERTY(qreal playbackRate READ playbackRate WRITE setPlaybackRate NOTIFY playbackRateChanged)
     Q_PROPERTY(bool skipSilence READ skipSilence WRITE setSkipSilence NOTIFY skipSilenceChanged)
     Q_PROPERTY(int crossfadeMs READ crossfadeMs WRITE setCrossfadeMs NOTIFY crossfadeMsChanged)
+    Q_PROPERTY(bool skipCrossfadeSameAlbum READ skipCrossfadeSameAlbum WRITE setSkipCrossfadeSameAlbum NOTIFY skipCrossfadeSameAlbumChanged)
+    Q_PROPERTY(int pauseFadeMs READ pauseFadeMs WRITE setPauseFadeMs NOTIFY pauseFadeMsChanged)
+    Q_PROPERTY(int switchFadeMs READ switchFadeMs WRITE setSwitchFadeMs NOTIFY switchFadeMsChanged)
     Q_PROPERTY(QString positionText READ positionText NOTIFY positionChanged)
     Q_PROPERTY(QString durationText READ durationText NOTIFY durationChanged)
     Q_PROPERTY(bool hasTrack READ hasTrack NOTIFY hasTrackChanged)
@@ -80,6 +87,11 @@ class AudioPlayer : public QObject
     Q_PROPERTY(bool hasReplayGain READ hasReplayGain NOTIFY replayGainChanged)
     Q_PROPERTY(double replayGainDb READ replayGainDb NOTIFY replayGainChanged)
     Q_PROPERTY(bool replayGainEnabled READ replayGainEnabled WRITE setReplayGainEnabled NOTIFY replayGainEnabledChanged)
+    Q_PROPERTY(int replayGainMode READ replayGainMode WRITE setReplayGainMode NOTIFY replayGainModeChanged)
+    Q_PROPERTY(double replayGainFallbackPreampDb READ replayGainFallbackPreampDb WRITE setReplayGainFallbackPreampDb NOTIFY replayGainFallbackPreampChanged)
+    Q_PROPERTY(bool memoryPlayEnabled READ memoryPlayEnabled WRITE setMemoryPlayEnabled NOTIFY memoryPlayEnabledChanged)
+    Q_PROPERTY(bool isMemoryLoaded READ isMemoryLoaded NOTIFY memoryPlayStatusChanged)
+    Q_PROPERTY(double memoryBufferMb READ memoryBufferMb NOTIFY memoryPlayStatusChanged)
 
     // Таймер сна (Sleep Timer)
     Q_PROPERTY(bool isSleepTimerActive READ isSleepTimerActive NOTIFY sleepTimerChanged)
@@ -97,6 +109,10 @@ class AudioPlayer : public QObject
     Q_PROPERTY(QString currentAudioDeviceIcon READ currentAudioDeviceIcon NOTIFY audioDeviceChanged)
     Q_PROPERTY(bool wasapiExclusive READ wasapiExclusive WRITE setWasapiExclusive NOTIFY wasapiExclusiveChanged)
     Q_PROPERTY(int wasapiBufferMs READ wasapiBufferMs WRITE setWasapiBufferMs NOTIFY wasapiBufferMsChanged)
+    Q_PROPERTY(int outputSampleRate READ outputSampleRate WRITE setOutputSampleRate NOTIFY outputSampleRateChanged)
+    Q_PROPERTY(int outputSampleFormat READ outputSampleFormat WRITE setOutputSampleFormat NOTIFY outputSampleFormatChanged)
+    Q_PROPERTY(bool ditherEnabled READ ditherEnabled WRITE setDitherEnabled NOTIFY ditherEnabledChanged)
+    Q_PROPERTY(int actualResampledRate READ actualResampledRate NOTIFY activeOutputModeTextChanged)
     Q_PROPERTY(QString activeOutputModeText READ activeOutputModeText NOTIFY activeOutputModeTextChanged)
 
     // Реакция на бит и аудио-визуализатор в реальном времени (IAudioMeterInformation)
@@ -104,8 +120,16 @@ class AudioPlayer : public QObject
     Q_PROPERTY(qreal beatLevel READ beatLevel NOTIFY beatLevelChanged)
     Q_PROPERTY(qreal audioLevelLeft READ audioLevelLeft NOTIFY audioLevelChanged)
     Q_PROPERTY(qreal audioLevelRight READ audioLevelRight NOTIFY audioLevelChanged)
+    Q_PROPERTY(qreal audioPeakHoldLeft READ audioPeakHoldLeft NOTIFY audioLevelChanged)
+    Q_PROPERTY(qreal audioPeakHoldRight READ audioPeakHoldRight NOTIFY audioLevelChanged)
+    Q_PROPERTY(double truePeakDb READ truePeakDb NOTIFY audioLevelChanged)
+    Q_PROPERTY(double truePeakHoldDb READ truePeakHoldDb NOTIFY audioLevelChanged)
     Q_PROPERTY(bool visualizerActive READ isVisualizerActive WRITE setVisualizerActive NOTIFY visualizerActiveChanged)
     Q_PROPERTY(bool windowMinimized READ isWindowMinimized WRITE setWindowMinimized NOTIFY windowMinimizedChanged)
+    Q_PROPERTY(bool spectrumActive READ isSpectrumActive WRITE setSpectrumActive NOTIFY spectrumActiveChanged)
+    Q_PROPERTY(QVariantList spectrumBands READ spectrumBands NOTIFY spectrumBandsChanged)
+    Q_PROPERTY(double limiterReductionDb READ limiterReductionDb NOTIFY limiterReductionChanged)
+    Q_PROPERTY(bool limiterEngaged READ isLimiterEngaged NOTIFY limiterReductionChanged)
 
 public:
     explicit AudioPlayer(QObject *parent = nullptr);
@@ -126,6 +150,12 @@ public:
     void setSkipSilence(bool enabled);
     int crossfadeMs() const;
     void setCrossfadeMs(int ms);
+    bool skipCrossfadeSameAlbum() const { return m_skipCrossfadeSameAlbum; }
+    void setSkipCrossfadeSameAlbum(bool enabled);
+    int pauseFadeMs() const { return m_pauseFadeMs; }
+    void setPauseFadeMs(int ms);
+    int switchFadeMs() const { return m_switchFadeMs; }
+    void setSwitchFadeMs(int ms);
     QString positionText() const;
     QString durationText() const;
     bool hasTrack() const;
@@ -147,6 +177,10 @@ public:
     qreal beatLevel() const { return m_beatLevel; }
     qreal audioLevelLeft() const { return m_audioLevelLeft; }
     qreal audioLevelRight() const { return m_audioLevelRight; }
+    qreal audioPeakHoldLeft() const { return m_audioPeakHoldLeft; }
+    qreal audioPeakHoldRight() const { return m_audioPeakHoldRight; }
+    double truePeakDb() const { return m_truePeakDb; }
+    double truePeakHoldDb() const { return m_truePeakHoldDb; }
     bool isVisualizerActive() const { return m_visualizerActive; }
     void setVisualizerActive(bool active);
     bool isWindowMinimized() const { return m_windowMinimized; }
@@ -178,6 +212,14 @@ public:
     double replayGainDb() const { return m_replayGainDb; }
     bool replayGainEnabled() const { return m_replayGainEnabled; }
     Q_INVOKABLE void setReplayGainEnabled(bool enabled);
+    int replayGainMode() const { return m_replayGainMode; }
+    Q_INVOKABLE void setReplayGainMode(int mode);
+    double replayGainFallbackPreampDb() const { return m_replayGainFallbackPreampDb; }
+    Q_INVOKABLE void setReplayGainFallbackPreampDb(double db);
+    bool memoryPlayEnabled() const { return m_memoryPlayEnabled; }
+    Q_INVOKABLE void setMemoryPlayEnabled(bool enabled);
+    bool isMemoryLoaded() const { return m_isMemoryLoaded; }
+    double memoryBufferMb() const { return m_memoryBufferMb; }
 
     // Таймер сна
     bool isSleepTimerActive() const { return m_sleepTimerRemainingSec > 0 || m_sleepTimerStopAfterTrack; }
@@ -211,6 +253,8 @@ public:
     Q_INVOKABLE void playNextInQueue(const QVariantMap &track);
     Q_INVOKABLE void addToQueue(const QVariantMap &track);
     Q_INVOKABLE void showInExplorer(const QString &localFilePath);
+    Q_INVOKABLE QUrl makeExportPngUrl(const QString &baseName) const;
+    Q_INVOKABLE QString urlToLocalFile(const QUrl &url) const;
     Q_INVOKABLE QVariantMap getTrackProperties(const QString &localFilePath);
     Q_INVOKABLE bool updateTrackTags(const QString &localFilePath,
                                      const QString &newTitle,
@@ -274,7 +318,11 @@ public slots:
                                        bool crossfeedEnabled,
                                        double crossfeedLevel,
                                        const QString &autoEqRaw,
-                                       double autoEqPreampDb);
+                                       double autoEqPreampDb,
+                                       bool loudnessEnabled = false,
+                                       bool nightModeEnabled = false,
+                                       double tubeWarmthLevel = 0.0,
+                                       double subHarmonicLevel = 0.0);
 
     // Управление аудиоустройствами вывода
     QVariantList audioDevices() const;
@@ -289,7 +337,20 @@ public slots:
     void setWasapiExclusive(bool enabled);
     int wasapiBufferMs() const;
     void setWasapiBufferMs(int ms);
+    int outputSampleRate() const;
+    void setOutputSampleRate(int sampleRate);
+    int outputSampleFormat() const;
+    void setOutputSampleFormat(int sampleFormat);
+    bool ditherEnabled() const;
+    void setDitherEnabled(bool enabled);
+    int actualResampledRate() const;
     QString activeOutputModeText() const;
+
+    bool isSpectrumActive() const { return m_spectrumActive.load(std::memory_order_acquire); }
+    void setSpectrumActive(bool active);
+    QVariantList spectrumBands() const;
+    double limiterReductionDb() const { return m_limiterReductionDb; }
+    bool isLimiterEngaged() const { return m_limiterReductionDb > 0.08; }
 
 signals:
     void isPlayingChanged();
@@ -299,6 +360,9 @@ signals:
     void playbackRateChanged();
     void skipSilenceChanged();
     void crossfadeMsChanged();
+    void skipCrossfadeSameAlbumChanged();
+    void pauseFadeMsChanged();
+    void switchFadeMsChanged();
     void hasTrackChanged();
     void shuffleChanged();
     void repeatModeChanged();
@@ -324,17 +388,27 @@ signals:
     void audioDeviceChanged();
     void wasapiExclusiveChanged();
     void wasapiBufferMsChanged();
+    void outputSampleRateChanged();
+    void outputSampleFormatChanged();
+    void ditherEnabledChanged();
     void activeOutputModeTextChanged();
     void audioLevelChanged();
     void beatLevelChanged();
     void visualizerActiveChanged();
     void windowMinimizedChanged();
+    void spectrumActiveChanged();
+    void spectrumBandsChanged();
+    void limiterReductionChanged();
     void coverCacheCleared();
     void vinylLabelUrlChanged();
     void autoDownloadVinylArtChanged();
     void globalScanChanged();
     void replayGainChanged();
     void replayGainEnabledChanged();
+    void replayGainModeChanged();
+    void replayGainFallbackPreampChanged();
+    void memoryPlayEnabledChanged();
+    void memoryPlayStatusChanged();
     void trackPlaybackError(const QString &filePath, const QString &errorString);
 
 private:
@@ -377,6 +451,11 @@ private:
     QAudioFormat m_eqAudioSinkFormat;
     QByteArray m_eqSinkDeviceId;
     QByteArray m_eqPendingPcmData;
+    bool m_workerNeedsFadeIn{true};
+    int m_workerFadeInDoneFrames{0};
+    int m_workerFadeInTotalFrames{0};
+    std::vector<float> m_workerFadeScratch;
+    QByteArray m_workerFadeBytes;
     QTimer *m_eqFlushTimer{nullptr};
     QAudioDevice m_eqConfiguredDevice;
     QMutex m_eqDeviceMutex;
@@ -397,6 +476,7 @@ private:
     std::atomic<quint64> m_dspFlushGeneration{0};
     quint64 m_workerFlushGeneration{0};
     bool isDspOutputActive() const;
+    bool shouldTapAudioOutput() const;
     void handleAudioBufferReceived(const QAudioBuffer &buffer);
     void flushPendingEqAudio();
     void flushWorkerBuffersOnly();
@@ -406,10 +486,16 @@ private:
 
     // WASAPI Exclusive (Bit-Perfect) и встроенный DSD-движок (.dsf / .dff)
     std::unique_ptr<WasapiExclusiveEngine> m_wasapiEngine;
+    AudioResampler m_audioResampler;
+    std::vector<float> m_resampleOutputScratch;
     DsdDecoder m_dsdDecoder;
     QTimer *m_dsdPumpTimer{nullptr};
     std::atomic<bool> m_wasapiExclusive{false};
     std::atomic<int> m_wasapiBufferMs{100};
+    std::atomic<int> m_outputSampleRate{0};   // 0: Следовать треку, -1: Авто, >0: Фикс. Гц
+    std::atomic<int> m_outputSampleFormat{0}; // 0: Авто, 1: 16 бит, 2: 24 бит, 3: 32 бит PCM, 4: Float32
+    std::atomic<bool> m_ditherEnabled{true};
+    std::atomic<int> m_actualResampledRate{0};
     bool m_isDsdTrack{false};
     bool m_dsdPlaying{false};
     bool m_dsdDopAttempted{false};
@@ -417,6 +503,10 @@ private:
     QString m_activeOutputModeText;
     QAudioDevice m_wasapiEngineDevice;
     QAudioFormat m_wasapiEngineFormat;
+    int m_wasapiEnginePrefFormat{0};
+    QByteArray m_autoRateCachedDevId;
+    int m_autoRateCachedIn{0};
+    int m_autoRateCachedOut{0};
     QByteArray m_dsdPcmScratch;
     void setActiveOutputModeText(const QString &text);
     void pumpDsdAudio();
@@ -432,8 +522,13 @@ private:
     qint64 m_crossfadeDurationMs{0};
     QElapsedTimer m_crossfadeClock;
     QString m_standbyFilePath;
+    QString m_standbyAlbum;
     int m_standbyQueueIndex{-1};
     float m_standbyReplayGainFactor{1.0f};
+    bool m_skipCrossfadeSameAlbum{true};
+    int m_pauseFadeMs{220};
+    int m_switchFadeMs{160};
+    int effectiveAutoCrossfadeMs() const;
 
     void setupActivePlayerConnections();
     void preloadNextTrack();
@@ -478,6 +573,9 @@ private:
     quint64 m_trackLoadSeq{0};
     bool m_wasPlayingBeforeQuit{false};
     bool m_isFadingToPause{false};
+    bool m_isSwitchingTrack{false};
+    bool m_isReleasingFileForWrite{false};
+    quint64 m_manualSwitchGeneration{0};
     int m_consecutivePlaybackFailures{0};
 
     // Автоматический пропуск тишины (Skip Silence)
@@ -503,10 +601,26 @@ private:
     QVariantAnimation m_fadeAnim;
 
     // Автоматическая нормализация громкости ReplayGain / EBU R128
+    void recomputeReplayGainState();
     bool m_hasReplayGain{false};
+    bool m_hasTrackRg{false};
+    bool m_hasAlbumRg{false};
+    double m_trackRgDb{0.0};
+    double m_trackRgPeak{0.0};
+    double m_albumRgDb{0.0};
+    double m_albumRgPeak{0.0};
     double m_replayGainDb{0.0};
     float m_replayGainFactor{1.0f};
     bool m_replayGainEnabled{true};
+    int m_replayGainMode{0}; // 0: По треку (Track), 1: По альбому (Album)
+    double m_replayGainFallbackPreampDb{0.0};
+
+    // Воспроизведение из оперативной памяти (Memory Play)
+    bool m_memoryPlayEnabled{false};
+    bool m_isMemoryLoaded{false};
+    double m_memoryBufferMb{0.0};
+    QByteArray m_memoryAudioBytes;
+    QBuffer *m_memoryAudioBuffer{nullptr};
 
     // Таймер сна
     QTimer *m_sleepTimer{nullptr};
@@ -527,9 +641,36 @@ private:
     void updateAudioMeter();
     void releaseAudioMeter();
     void updateTimersState();
+    void syncAudioBufferTap(bool wasTapping);
     void sampleBufferBeat(const QByteArray &pcmBytes, const QAudioFormat &fmt);
+    void computeSpectrumFromPcm(const QByteArray &pcmBytes, const QAudioFormat &fmt);
     bool m_visualizerActive{false};
     bool m_windowMinimized{false};
+    bool m_cleanShutdownFlag{false};
+    std::atomic<bool> m_spectrumActive{false};
+    std::atomic<bool> m_fftNeedsClear{false};
+    static constexpr int kSpectrumBandCount = 32;
+    static constexpr int kFftSize = 2048;
+    std::array<float, kFftSize> m_fftRing{};
+    int m_fftRingPos{0};
+    QMutex m_fftQueueMutex;
+    std::deque<std::array<float, kSpectrumBandCount>> m_fftQueue;
+    std::array<float, kSpectrumBandCount> m_fftLastFrame{};
+    std::array<double, kSpectrumBandCount> m_spectrumSmoothed{};
+    QVariantList m_spectrumBandsVariant;
+    double m_limiterReductionDb{0.0};
+
+    // Кэшированные параметры расширенного DSP для реактивного пересчёта тонкомпенсации при изменении громкости
+    bool m_cachedLimiterEnabled{true};
+    bool m_cachedCrossfeedEnabled{false};
+    double m_cachedCrossfeedLevel{0.35};
+    QString m_cachedAutoEqRaw;
+    double m_cachedAutoEqPreampDb{0.0};
+    bool m_cachedLoudnessEnabled{false};
+    bool m_cachedNightModeEnabled{false};
+    double m_cachedTubeWarmthLevel{0.0};
+    double m_cachedSubHarmonicLevel{0.0};
+    std::vector<AudioEqualizerDsp::PeqBandSpec> m_cachedPeqSpecs;
 
     QTimer *m_meterTimer{nullptr};
     QList<void*> m_audioMeters;
@@ -537,11 +678,21 @@ private:
     qreal m_beatLevel{0.0};
     qreal m_audioLevelLeft{0.0};
     qreal m_audioLevelRight{0.0};
+    qreal m_audioPeakHoldLeft{0.0};
+    qreal m_audioPeakHoldRight{0.0};
+    int m_peakHoldFramesLeft{0};
+    int m_peakHoldFramesRight{0};
+    double m_truePeakDb{-60.0};
+    double m_truePeakHoldDb{-60.0};
+    int m_truePeakHoldFrames{0};
     float m_energyAvg{0.05f};
     float m_energyVar{0.02f};
     float m_peakMax{0.20f};
     int m_beatCooldown{0};
     std::atomic<float> m_dspPeak{0.0f};
+    std::atomic<float> m_dspPeakLeft{0.0f};
+    std::atomic<float> m_dspPeakRight{0.0f};
+    std::atomic<float> m_dspTruePeak{0.0f};
     std::atomic<float> m_dspBassPeak{0.0f};
     float m_dspBassLp{0.0f};
 

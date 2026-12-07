@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
+import QtQuick.Dialogs
 import MusicPlayer
 import "../components"
 
@@ -10,6 +11,8 @@ Item {
     id: root
 
     required property var statsManager
+    property var player: null
+    signal showToastRequested(string message)
 
     property bool isOpen: false
     property int currentSlide: 0
@@ -44,12 +47,21 @@ Item {
     function open() {
         if (statsManager) {
             statsManager.refresh();
+            if (root.topArtist && root.topArtist.name) {
+                statsManager.fetchTopArtistPercentile(root.topArtist.name, root.topArtist.playCount || 0);
+            }
         }
         currentSlide = 0;
         slideProgress = 0.0;
         isPaused = false;
         isOpen = true;
         root.forceActiveFocus();
+    }
+
+    onTopArtistChanged: {
+        if (root.isOpen && statsManager && root.topArtist && root.topArtist.name) {
+            statsManager.fetchTopArtistPercentile(root.topArtist.name, root.topArtist.playCount || 0);
+        }
     }
 
     function close() {
@@ -383,12 +395,27 @@ Item {
                         }
                     }
 
-                    // Распорка, прижимающая кнопку закрытия к правому краю карточки историй
+                    // Распорка, прижимающая кнопки экспорта и закрытия к правому краю карточки историй
                     Item {
                         Layout.fillWidth: true
                     }
 
                     IconButton {
+                        id: wrappedExportBtn
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        iconName: "download"
+                        tooltipText: qsTr("Сохранить слайд в PNG")
+                        onClicked: {
+                            root.isPaused = true;
+                            if (root.player) {
+                                wrappedExportDialog.currentFile = root.player.makeExportPngUrl("Pulse_Wrapped_Slide_" + (root.currentSlide + 1));
+                            }
+                            wrappedExportDialog.open();
+                        }
+                    }
+
+                    IconButton {
+                        id: wrappedCloseBtn
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         iconName: "close"
                         tooltipText: qsTr("Закрыть (Esc)")
@@ -704,26 +731,48 @@ Item {
 
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: 48
-                            radius: Theme.radiusPill
-                            color: Qt.rgba(255/255, 213/255, 79/255, 0.15)
-                            border.color: Qt.rgba(255/255, 213/255, 79/255, 0.35)
+                            implicitHeight: pctCol.implicitHeight + 18
+                            radius: Theme.radiusLarge
+                            color: Qt.rgba(1, 1, 1, 0.09)
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.18)
 
-                            RowLayout {
-                                anchors.centerIn: parent
-                                spacing: 8
+                            ColumnLayout {
+                                id: pctCol
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 2
 
-                                Icon {
-                                    name: "auto_awesome"
-                                    size: 16
-                                    color: "#FFD54F"
+                                RowLayout {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    spacing: 8
+
+                                    Icon {
+                                        name: "auto_awesome"
+                                        size: 16
+                                        color: "#FFD54F"
+                                    }
+
+                                    Text {
+                                        text: (statsManager && statsManager.topArtistPercentile && statsManager.topArtistPercentile.ready)
+                                            ? statsManager.topArtistPercentile.label
+                                            : qsTr("Вы в числе главных фанатов этого артиста!")
+                                        font.family: Theme.fontDisplay
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.textPrimary
+                                        elide: Text.ElideRight
+                                    }
                                 }
 
                                 Text {
-                                    text: qsTr("Вы в числе главных фанатов этого артиста!")
-                                    font.pixelSize: Theme.fontBody
-                                    font.bold: true
-                                    color: Theme.textPrimary
+                                    Layout.alignment: Qt.AlignHCenter
+                                    visible: !!(statsManager && statsManager.topArtistPercentile && statsManager.topArtistPercentile.detail)
+                                    text: (statsManager && statsManager.topArtistPercentile && statsManager.topArtistPercentile.detail)
+                                        ? statsManager.topArtistPercentile.detail : ""
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontCaption
+                                    color: Theme.textSecondary
                                 }
                             }
                         }
@@ -1766,18 +1815,61 @@ Item {
                 }
             }
 
-            // Нижние подсказки навигации
+            // Нижние подсказки навигации (без эмодзи — чистая векторная иконка паузы)
             RowLayout {
                 Layout.fillWidth: true
+                spacing: 6
+
+                Item { Layout.fillWidth: true }
+
+                Icon {
+                    visible: root.isPaused
+                    name: "pause"
+                    size: 13
+                    color: Theme.textSecondary
+                }
 
                 Text {
-                    text: root.isPaused ? qsTr("⏸ На паузе") : qsTr("Нажмите для переключения • Удерживайте для паузы")
+                    text: root.isPaused ? qsTr("На паузе") : qsTr("Нажмите для переключения • Удерживайте для паузы")
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textTertiary
-                    horizontalAlignment: Text.AlignHCenter
-                    Layout.fillWidth: true
                 }
+
+                Item { Layout.fillWidth: true }
             }
+        }
+    }
+
+    FileDialog {
+        id: wrappedExportDialog
+        title: qsTr("Сохранить слайд Pulse Wrapped в PNG")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Изображения PNG (*.png)")]
+        onAccepted: {
+            if (!selectedFile) return;
+            const localPath = root.player
+                ? root.player.urlToLocalFile(selectedFile)
+                : selectedFile.toString().replace(/^file:\/\/\//, "");
+            wrappedExportBtn.visible = false;
+            wrappedCloseBtn.visible = false;
+            Qt.callLater(function() {
+                const targetW = Math.max(460, Math.round(storyCard.width * 2));
+                const targetH = Math.max(740, Math.round(storyCard.height * 2));
+                const started = storyCard.grabToImage(function(result) {
+                    wrappedExportBtn.visible = true;
+                    wrappedCloseBtn.visible = true;
+                    if (result && result.saveToFile(localPath)) {
+                        root.showToastRequested(qsTr("Слайд Pulse Wrapped сохранён в PNG"));
+                    } else {
+                        root.showToastRequested(qsTr("Не удалось сохранить слайд в PNG"));
+                    }
+                }, Qt.size(targetW, targetH));
+                if (!started) {
+                    wrappedExportBtn.visible = true;
+                    wrappedCloseBtn.visible = true;
+                    root.showToastRequested(qsTr("Не удалось выполнить захват слайда"));
+                }
+            });
         }
     }
 }

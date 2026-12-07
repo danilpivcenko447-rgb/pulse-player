@@ -142,12 +142,17 @@ static QString resolvePythonPath()
 {
     const QString userHome = QDir::homePath();
     const QStringList specificCandidates = {
+        userHome + QStringLiteral("/AppData/Local/Programs/Python/Python314/python.exe"),
         userHome + QStringLiteral("/AppData/Local/Programs/Python/Python313/python.exe"),
         userHome + QStringLiteral("/AppData/Local/Programs/Python/Python312/python.exe"),
         userHome + QStringLiteral("/AppData/Local/Programs/Python/Python311/python.exe"),
+        userHome + QStringLiteral("/AppData/Local/Programs/Python/Python310/python.exe"),
+        userHome + QStringLiteral("/AppData/Local/Programs/Python/Python39/python.exe"),
+        QStringLiteral("C:/Python314/python.exe"),
         QStringLiteral("C:/Python313/python.exe"),
         QStringLiteral("C:/Python312/python.exe"),
         QStringLiteral("C:/Python311/python.exe"),
+        QStringLiteral("C:/Python310/python.exe"),
     };
     for (const QString &candidate : specificCandidates) {
         if (QFileInfo::exists(candidate)) {
@@ -165,7 +170,34 @@ static QString resolvePythonPath()
         return pyLauncher;
     }
 
-    return QStringLiteral("python");
+    // Возвращаем пустую строку, если реальный Python не установлен (чтобы не запускать заглушку Microsoft Store)
+    return QString();
+}
+
+static QString resolveYtDlpPath()
+{
+    const QStringList localCandidates = {
+        QCoreApplication::applicationDirPath() + QStringLiteral("/yt-dlp.exe"),
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/yt-dlp.exe"),
+        QStringLiteral("C:/dev/player/yt-dlp.exe"),
+    };
+    for (const QString &cand : localCandidates) {
+        if (QFileInfo::exists(cand)) {
+            return cand;
+        }
+    }
+    return QStandardPaths::findExecutable(QStringLiteral("yt-dlp"));
+}
+
+static QString sanitizeDownloadBaseName(const QString &artist, const QString &title)
+{
+    QString raw = QStringLiteral("%1 - %2").arg(artist.trimmed(), title.trimmed());
+    raw.replace(QChar(0x00A0), QLatin1Char(' '));
+    static const QRegularExpression badChars(QStringLiteral("[<>:\"/\\\\|?*]"));
+    raw.replace(badChars, QStringLiteral("_"));
+    raw = raw.trimmed();
+    while (raw.endsWith(QLatin1Char('.'))) raw.chop(1);
+    return raw.isEmpty() ? QStringLiteral("track") : raw;
 }
 
 // Формирует сетевой запрос к Spotify Web API с общими заголовками
@@ -222,6 +254,14 @@ static QString formatSpotify403Message(const QString &detailedMsg, const QString
     if (plainBody.contains(QStringLiteral("premium subscription required"), Qt::CaseInsensitive) ||
         detailedMsg.contains(QStringLiteral("premium subscription required"), Qt::CaseInsensitive)) {
         return QObject::tr("Spotify (403): для работы Web API требуется активная подписка Premium у владельца Client ID.");
+    }
+    if (plainBody.contains(QStringLiteral("not registered"), Qt::CaseInsensitive) ||
+        detailedMsg.contains(QStringLiteral("not registered"), Qt::CaseInsensitive)) {
+        return QObject::tr("Spotify (403): ваш аккаунт не добавлен в это приложение Spotify (Development Mode).\n"
+                           "Как подключиться:\n"
+                           "1. Откройте https://developer.spotify.com/dashboard и нажмите «Create app».\n"
+                           "2. Выберите «Web API» и укажите Redirect URI: http://127.0.0.1:8888/callback\n"
+                           "3. Скопируйте свой Client ID и вставьте его в настройки Spotify в Pulse (или попросите владельца Client ID добавить ваш email в User Management).");
     }
     if (!detailedMsg.isEmpty()) {
         return QObject::tr("Spotify (403): %1").arg(detailedMsg);
@@ -908,7 +948,7 @@ void SpotifyManager::fetchPlaylistTracks(const QString &playlistId)
         return;
     }
 
-    const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1/items?limit=100").arg(playlistId);
+    const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1/tracks?limit=100&market=from_token").arg(playlistId);
     const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
@@ -1077,7 +1117,7 @@ void SpotifyManager::importPlaylist(const QString &playlistId, const QString &cu
     setIsImporting(true, tr("Получение треков плейлиста из Spotify..."));
 
     // Spotify Web API (февраль 2026+): /items вместо устаревшего /tracks
-    const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1/items?limit=100").arg(playlistId);
+    const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1/tracks?limit=100&market=from_token").arg(playlistId);
     const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
     QNetworkReply *reply = m_nam.get(request);
@@ -1278,7 +1318,10 @@ void SpotifyManager::fetchPlaylistFromUrl(const QString &urlOrId)
     fetchPlaylistEmbed(type, id);
 }
 
-void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
+void SpotifyManager::fetchPlaylistEmbed(const QString &type,
+                                        const QString &id,
+                                        const QString &fallbackName,
+                                        const QString &fallbackCover)
 {
     setLoadingUrl(true);
     setStatus(tr("Загрузка публичной страницы Spotify..."));
@@ -1286,16 +1329,22 @@ void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
     // Загружаем публичную embed-страницу плейлиста без авторизации и без Client ID
     const QString embedUrl = QStringLiteral("https://open.spotify.com/embed/%1/%2").arg(type, id);
     QNetworkRequest request((QUrl(embedUrl)));
-    request.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+    request.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
     request.setRawHeader("Accept-Language", "en-US,en;q=0.9,ru;q=0.8");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    request.setTransferTimeout(10000);
 
     QNetworkReply *reply = m_nam.get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, type, id]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, type, id, fallbackName, fallbackCover]() {
         reply->deleteLater();
         setLoadingUrl(false);
 
         if (reply->error() != QNetworkReply::NoError) {
+            if (type == QStringLiteral("playlist") && !fallbackName.trimmed().isEmpty()) {
+                fetchDeezerPlaylistFallback(fallbackName, fallbackCover, id);
+                return;
+            }
             emit playlistUrlError(tr("Не удалось загрузить данные: %1").arg(reply->errorString()));
             return;
         }
@@ -1306,6 +1355,10 @@ void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
 
         int startIdx = html.indexOf(startTag);
         if (startIdx == -1) {
+            if (type == QStringLiteral("playlist") && !fallbackName.trimmed().isEmpty()) {
+                fetchDeezerPlaylistFallback(fallbackName, fallbackCover, id);
+                return;
+            }
             emit playlistUrlError(tr("Не удалось найти метаданные плейлиста"));
             return;
         }
@@ -1313,6 +1366,10 @@ void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
         startIdx += startTag.length();
         int endIdx = html.indexOf(endTag, startIdx);
         if (endIdx == -1) {
+            if (type == QStringLiteral("playlist") && !fallbackName.trimmed().isEmpty()) {
+                fetchDeezerPlaylistFallback(fallbackName, fallbackCover, id);
+                return;
+            }
             emit playlistUrlError(tr("Некорректный формат страницы Spotify"));
             return;
         }
@@ -1320,6 +1377,10 @@ void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
         const QString jsonStr = html.mid(startIdx, endIdx - startIdx);
         const QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
         if (!doc.isObject()) {
+            if (type == QStringLiteral("playlist") && !fallbackName.trimmed().isEmpty()) {
+                fetchDeezerPlaylistFallback(fallbackName, fallbackCover, id);
+                return;
+            }
             emit playlistUrlError(tr("Не удалось прочитать JSON плейлиста"));
             return;
         }
@@ -1332,17 +1393,22 @@ void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
                                           .value(QStringLiteral("entity")).toObject();
 
         if (entity.isEmpty()) {
+            if (type == QStringLiteral("playlist") && !fallbackName.trimmed().isEmpty()) {
+                fetchDeezerPlaylistFallback(fallbackName, fallbackCover, id);
+                return;
+            }
             emit playlistUrlError(tr("Плейлист не найден или доступ ограничен"));
             return;
         }
 
         QString name = entity.value(QStringLiteral("name")).toString();
         if (name.isEmpty()) name = entity.value(QStringLiteral("title")).toString();
+        if (name.isEmpty()) name = fallbackName;
         if (name.isEmpty()) name = tr("Spotify Плейлист");
 
         const QString owner = entity.value(QStringLiteral("subtitle")).toString();
 
-        QString coverUrl;
+        QString coverUrl = fallbackCover;
         const QJsonArray images = entity.value(QStringLiteral("visualIdentity")).toObject()
                                         .value(QStringLiteral("image")).toArray();
         if (!images.isEmpty()) {
@@ -1412,6 +1478,11 @@ void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
             tracksVariantList.append(tMap);
         }
 
+        if (tracksVariantList.isEmpty() && type == QStringLiteral("playlist") && !name.trimmed().isEmpty()) {
+            fetchDeezerPlaylistFallback(name, coverUrl, id);
+            return;
+        }
+
         QVariantMap info;
         info[QStringLiteral("id")] = id;
         info[QStringLiteral("type")] = type;
@@ -1426,6 +1497,144 @@ void SpotifyManager::fetchPlaylistEmbed(const QString &type, const QString &id)
         emit urlPlaylistInfoChanged();
         checkPlaylistMatches();
         emit playlistUrlLoaded(info);
+    });
+}
+
+void SpotifyManager::fetchDeezerPlaylistFallback(const QString &playlistName,
+                                                 const QString &coverUrl,
+                                                 const QString &spotifyId)
+{
+    const QString cleanName = playlistName.trimmed();
+    if (cleanName.isEmpty()) {
+        emit playlistUrlError(tr("Плейлист недоступен или пуст"));
+        return;
+    }
+
+    setLoadingUrl(true);
+    setStatus(tr("Загрузка треков подборки «%1»...").arg(cleanName));
+
+    QUrl searchUrl(QStringLiteral("https://api.deezer.com/search/playlist"));
+    QUrlQuery sq;
+    sq.addQueryItem(QStringLiteral("q"), cleanName);
+    sq.addQueryItem(QStringLiteral("limit"), QStringLiteral("5"));
+    searchUrl.setQuery(sq);
+
+    QNetworkRequest req(searchUrl);
+    req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    req.setTransferTimeout(9000);
+
+    QNetworkReply *reply = m_nam.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, cleanName, coverUrl, spotifyId]() {
+        reply->deleteLater();
+
+        qint64 bestDzPlaylistId = 0;
+        QString dzCover = coverUrl;
+        if (reply->error() == QNetworkReply::NoError) {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            const QJsonArray data = doc.object().value(QStringLiteral("data")).toArray();
+            for (const QJsonValue &val : data) {
+                const QJsonObject plObj = val.toObject();
+                const int nbTracks = plObj.value(QStringLiteral("nb_tracks")).toInt();
+                const qint64 pid = plObj.value(QStringLiteral("id")).toInteger();
+                if (pid > 0 && nbTracks > 0) {
+                    bestDzPlaylistId = pid;
+                    if (dzCover.isEmpty()) {
+                        dzCover = plObj.value(QStringLiteral("picture_xl")).toString();
+                        if (dzCover.isEmpty()) dzCover = plObj.value(QStringLiteral("picture_big")).toString();
+                    }
+                    break;
+                }
+            }
+        }
+
+        QUrl tracksUrl;
+        if (bestDzPlaylistId > 0) {
+            tracksUrl = QUrl(QStringLiteral("https://api.deezer.com/playlist/%1/tracks?limit=100").arg(bestDzPlaylistId));
+        } else {
+            tracksUrl = QUrl(QStringLiteral("https://api.deezer.com/search"));
+            QUrlQuery tq;
+            tq.addQueryItem(QStringLiteral("q"), cleanName);
+            tq.addQueryItem(QStringLiteral("limit"), QStringLiteral("50"));
+            tracksUrl.setQuery(tq);
+        }
+
+        QNetworkRequest trReq(tracksUrl);
+        trReq.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+        trReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        trReq.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+        trReq.setTransferTimeout(10000);
+
+        QNetworkReply *trReply = m_nam.get(trReq);
+        connect(trReply, &QNetworkReply::finished, this, [this, trReply, cleanName, dzCover, spotifyId]() {
+            trReply->deleteLater();
+            setLoadingUrl(false);
+
+            if (trReply->error() != QNetworkReply::NoError) {
+                setStatus(tr("Не удалось загрузить подборку «%1»").arg(cleanName));
+                return;
+            }
+
+            const QJsonDocument doc = QJsonDocument::fromJson(trReply->readAll());
+            const QJsonArray items = doc.object().value(QStringLiteral("data")).toArray();
+            QVariantList tracks;
+            for (const QJsonValue &val : items) {
+                const QJsonObject tObj = val.toObject();
+                const QString tTitle = tObj.value(QStringLiteral("title")).toString().trimmed();
+                if (tTitle.isEmpty()) continue;
+
+                const QString tArtist = tObj.value(QStringLiteral("artist")).toObject().value(QStringLiteral("name")).toString().trimmed();
+                const QJsonObject albObj = tObj.value(QStringLiteral("album")).toObject();
+                QString tCover = albObj.value(QStringLiteral("cover_xl")).toString();
+                if (tCover.isEmpty()) tCover = albObj.value(QStringLiteral("cover_big")).toString();
+                if (tCover.isEmpty()) tCover = albObj.value(QStringLiteral("cover_medium")).toString();
+                if (tCover.isEmpty()) tCover = dzCover;
+
+                QVariantMap t;
+                t[QStringLiteral("id")] = QString::number(tObj.value(QStringLiteral("id")).toInteger());
+                t[QStringLiteral("title")] = tTitle;
+                t[QStringLiteral("artist")] = tArtist;
+                t[QStringLiteral("artists")] = QVariant::fromValue(QStringList{tArtist});
+                t[QStringLiteral("album")] = !albObj.value(QStringLiteral("title")).toString().isEmpty()
+                    ? albObj.value(QStringLiteral("title")).toString()
+                    : cleanName;
+                t[QStringLiteral("coverUrl")] = tCover;
+
+                const int ms = tObj.value(QStringLiteral("duration")).toInt() * 1000;
+                t[QStringLiteral("durationMs")] = ms;
+                const int totalSec = ms / 1000;
+                t[QStringLiteral("durationText")] = QStringLiteral("%1:%2")
+                    .arg(totalSec / 60)
+                    .arg(totalSec % 60, 2, 10, QLatin1Char('0'));
+                t[QStringLiteral("uri")] = tObj.value(QStringLiteral("link")).toString();
+                t[QStringLiteral("isPlayable")] = true;
+                tracks.append(t);
+            }
+
+            if (tracks.isEmpty()) {
+                setStatus(tr("Плейлист «%1» ограничен Spotify API (алгоритмический микс недоступен сторонним клиентам)").arg(cleanName));
+                return;
+            }
+
+            QVariantMap info;
+            info[QStringLiteral("id")] = !spotifyId.isEmpty() ? spotifyId : QStringLiteral("mix_") + cleanName;
+            info[QStringLiteral("type")] = QStringLiteral("playlist");
+            info[QStringLiteral("name")] = cleanName;
+            info[QStringLiteral("owner")] = QStringLiteral("Spotify / Каталог");
+            info[QStringLiteral("coverUrl")] = dzCover;
+            info[QStringLiteral("trackCount")] = tracks.size();
+            info[QStringLiteral("tracks")] = tracks;
+            info[QStringLiteral("sourceUrl")] = !spotifyId.isEmpty()
+                ? (QStringLiteral("https://open.spotify.com/playlist/") + spotifyId)
+                : QString();
+
+            m_urlPlaylistInfo = info;
+            emit urlPlaylistInfoChanged();
+            checkPlaylistMatches();
+            emit playlistUrlLoaded(info);
+            setStatus(tr("Загружена подборка «%1» (%2 треков)").arg(cleanName).arg(tracks.size()));
+        });
     });
 }
 
@@ -1919,6 +2128,8 @@ void SpotifyManager::downloadSingleTrack(const QString &artist, const QString &t
         m_downloadQueue.append(tMap);
         m_totalDownloadCount = 1;
         m_currentDownloadIndex = 0;
+        m_downloadedSuccessCount = 0;
+        m_lastDownloadError.clear();
         m_isDownloading = true;
         emit isDownloadingChanged();
         setDownloadProgress(0.0);
@@ -1960,6 +2171,8 @@ void SpotifyManager::startDownloadMissingTracks(int targetPlaylistId)
     m_downloadQueue = m_currentMissingTracks;
     m_totalDownloadCount = m_downloadQueue.size();
     m_currentDownloadIndex = 0;
+    m_downloadedSuccessCount = 0;
+    m_lastDownloadError.clear();
     m_isDownloading = true;
     emit isDownloadingChanged();
 
@@ -1987,15 +2200,39 @@ void SpotifyManager::processNextDownload()
 
     if (m_downloadQueue.isEmpty()) {
         m_isDownloading = false;
-        setDownloadProgress(1.0);
-        setDownloadStatus(tr("Все треки успешно скачаны!"));
         emit isDownloadingChanged();
-        emit downloadFinished(m_totalDownloadCount, m_targetPlaylistName);
+        if (m_downloadedSuccessCount > 0) {
+            setDownloadProgress(1.0);
+            setDownloadStatus(tr("Скачано %1 из %2 треков").arg(m_downloadedSuccessCount).arg(m_totalDownloadCount));
+            emit downloadFinished(m_downloadedSuccessCount, m_targetPlaylistName);
+        } else {
+            setDownloadProgress(0.0);
+            const QString reason = !m_lastDownloadError.isEmpty()
+                ? m_lastDownloadError
+                : tr("Не удалось скачать треки (проверьте интернет или прокси)");
+            setDownloadStatus(reason);
+            setStatus(reason);
+        }
         checkPlaylistMatches();
         return;
     }
 
+    const QString pythonBin = resolvePythonPath();
+    const QString ytDlpBin = resolveYtDlpPath();
+    if (pythonBin.isEmpty() && ytDlpBin.isEmpty()) {
+        m_downloadQueue.clear();
+        m_isDownloading = false;
+        emit isDownloadingChanged();
+        const QString msg = tr("Для скачивания треков установите Python 3 (python.org) или поместите yt-dlp.exe в папку Pulse");
+        m_lastDownloadError = msg;
+        setDownloadProgress(0.0);
+        setDownloadStatus(msg);
+        setStatus(msg);
+        return;
+    }
+
     QVariantMap track = m_downloadQueue.takeFirst();
+    m_activeDownloadTrack = track;
     m_currentDownloadIndex++;
 
     const QString artist = track.value(QStringLiteral("artist")).toString();
@@ -2010,29 +2247,47 @@ void SpotifyManager::processNextDownload()
         .arg(m_currentDownloadIndex).arg(m_totalDownloadCount).arg(artist, title));
     setDownloadProgress((qreal)(m_currentDownloadIndex - 1) / (qreal)m_totalDownloadCount);
 
+    const QString downloadDir = QStandardPaths::writableLocation(QStandardPaths::MusicLocation) + QStringLiteral("/Pulse/Spotify");
+    QDir().mkpath(downloadDir);
+
     QString scriptPath = QCoreApplication::applicationDirPath() + QStringLiteral("/download_track.py");
     if (!QFileInfo::exists(scriptPath)) {
         scriptPath = QStringLiteral("C:/dev/player/download_track.py");
     }
 
-    const QString downloadDir = QStandardPaths::writableLocation(QStandardPaths::MusicLocation) + QStringLiteral("/Pulse/Spotify");
-    QStringList args;
-    args << scriptPath
-         << QStringLiteral("--artist") << artist
-         << QStringLiteral("--title") << title
-         << QStringLiteral("--output-dir") << downloadDir;
-    if (!coverUrl.isEmpty()) {
-        args << QStringLiteral("--cover-url") << coverUrl;
-    }
-    if (!album.isEmpty()) {
-        args << QStringLiteral("--album") << album;
-    } else if (!m_targetPlaylistName.isEmpty()) {
-        args << QStringLiteral("--album") << m_targetPlaylistName;
-    }
-
-    const QString pythonBin = resolvePythonPath();
     applyProxyEnv(m_downloadProcess);
-    m_downloadProcess->start(pythonBin, args);
+
+    if (!pythonBin.isEmpty() && QFileInfo::exists(scriptPath)) {
+        const int durSec = track.value(QStringLiteral("durationMs")).toInt() / 1000;
+        QStringList args;
+        args << scriptPath
+             << QStringLiteral("--artist") << artist
+             << QStringLiteral("--title") << title
+             << QStringLiteral("--output-dir") << downloadDir;
+        if (durSec > 0) {
+            args << QStringLiteral("--duration") << QString::number(durSec);
+        }
+        if (!coverUrl.isEmpty()) {
+            args << QStringLiteral("--cover-url") << coverUrl;
+        }
+        if (!album.isEmpty()) {
+            args << QStringLiteral("--album") << album;
+        } else if (!m_targetPlaylistName.isEmpty()) {
+            args << QStringLiteral("--album") << m_targetPlaylistName;
+        }
+        m_downloadProcess->start(pythonBin, args);
+    } else {
+        // Прямая загрузка автономным yt-dlp.exe без установленного Python
+        const QString baseName = sanitizeDownloadBaseName(artist, title);
+        const QString outTmpl = downloadDir + QLatin1Char('/') + baseName + QStringLiteral(".%(ext)s");
+        QStringList args;
+        args << QStringLiteral("-f") << QStringLiteral("bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best")
+             << QStringLiteral("--no-playlist")
+             << QStringLiteral("--socket-timeout") << QStringLiteral("10")
+             << QStringLiteral("-o") << outTmpl
+             << QStringLiteral("scsearch1:%1 - %2").arg(artist, title);
+        m_downloadProcess->start(ytDlpBin, args);
+    }
 }
 
 void SpotifyManager::onDownloadProcessFinished(int exitCode, QProcess::ExitStatus exitStatus)
@@ -2042,8 +2297,17 @@ void SpotifyManager::onDownloadProcessFinished(int exitCode, QProcess::ExitStatu
 
     if (m_downloadProcess) {
         m_downloadStdout.append(m_downloadProcess->readAllStandardOutput());
+        const QString errOut = QString::fromUtf8(m_downloadProcess->readAllStandardError()).trimmed();
+        if (!errOut.isEmpty()) {
+            const int eIdx = errOut.indexOf(QStringLiteral("ERROR:"));
+            m_lastDownloadError = (eIdx != -1) ? errOut.mid(eIdx + 6).trimmed() : errOut.section(QLatin1Char('\n'), -1).trimmed();
+        }
+
         const QString out = QString::fromUtf8(m_downloadStdout);
         const int rIdx = out.indexOf(QStringLiteral("RESULT:"));
+        TrackRecord trRec;
+        bool hasDownloadedFile = false;
+
         if (rIdx != -1) {
             QString jsonStr = out.mid(rIdx + 7).trimmed();
             const int nlIdx = jsonStr.indexOf(QLatin1Char('\n'));
@@ -2052,45 +2316,67 @@ void SpotifyManager::onDownloadProcessFinished(int exitCode, QProcess::ExitStatu
             const QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
             if (doc.isObject()) {
                 const QJsonObject obj = doc.object();
-                TrackRecord tr;
-                tr.filePath = obj.value(QStringLiteral("filePath")).toString();
-                tr.title = obj.value(QStringLiteral("title")).toString();
-                tr.artist = obj.value(QStringLiteral("artist")).toString();
+                trRec.filePath = obj.value(QStringLiteral("filePath")).toString();
+                trRec.title = obj.value(QStringLiteral("title")).toString();
+                trRec.artist = obj.value(QStringLiteral("artist")).toString();
                 const QString parsedAlbum = obj.value(QStringLiteral("album")).toString();
-                tr.album = !parsedAlbum.isEmpty() ? parsedAlbum : (m_targetPlaylistName.isEmpty() ? QStringLiteral("Spotify") : m_targetPlaylistName);
+                trRec.album = !parsedAlbum.isEmpty() ? parsedAlbum : (m_targetPlaylistName.isEmpty() ? QStringLiteral("Spotify") : m_targetPlaylistName);
                 const int durSec = obj.value(QStringLiteral("duration")).toInt();
-                tr.durationMs = durSec > 0 ? durSec * 1000 : 0;
-                tr.coverCachePath = obj.value(QStringLiteral("coverPath")).toString();
-                const QFileInfo fi(tr.filePath);
-                tr.fileSize = fi.size();
-                tr.mtime = fi.lastModified().toSecsSinceEpoch();
-
-                // Встраиваем метаданные тегов и обложку прямо в скачанный аудиофайл
-                writeTagsAndCoverToFile(tr.filePath, tr.title, tr.artist, tr.album, tr.coverCachePath);
-
-                const int newTrackId = DatabaseManager::instance().insertOrUpdateTrack(tr);
-                if (newTrackId > 0 && m_targetPlaylistId > 0) {
-                    DatabaseManager::instance().addTrackToPlaylist(m_targetPlaylistId, newTrackId);
-                }
-
-                // Сразу обновляем кэш локальных совпадений
-                const QString key = makeTrackKey(tr.artist, tr.title);
-                if (newTrackId > 0) {
-                    m_matchedLocalTrackIds.insert(key, newTrackId);
-                    m_matchedLocalTrackPaths.insert(key, tr.filePath);
-                }
-
-                m_matchedTracksCount++;
-                if (m_missingTracksCount > 0) {
-                    m_missingTracksCount--;
-                }
-                m_matchRevision++;
-                emit matchRevisionChanged();
-                emit matchedTracksChanged();
-                emit missingTracksChanged();
-
-                DatabaseManager::instance().notifyDatabaseUpdated();
+                trRec.durationMs = durSec > 0 ? durSec * 1000 : 0;
+                trRec.coverCachePath = obj.value(QStringLiteral("coverPath")).toString();
+                hasDownloadedFile = QFileInfo::exists(trRec.filePath);
             }
+        } else if (!m_activeDownloadTrack.isEmpty()) {
+            // Проверяем файл от прямого запуска автономного yt-dlp.exe
+            const QString artist = m_activeDownloadTrack.value(QStringLiteral("artist")).toString();
+            const QString title = m_activeDownloadTrack.value(QStringLiteral("title")).toString();
+            const QString baseName = sanitizeDownloadBaseName(artist, title);
+            const QString downloadDir = QStandardPaths::writableLocation(QStandardPaths::MusicLocation) + QStringLiteral("/Pulse/Spotify");
+            for (const QString &ext : { QStringLiteral(".m4a"), QStringLiteral(".mp3"), QStringLiteral(".opus"), QStringLiteral(".ogg"), QStringLiteral(".webm") }) {
+                const QString cand = downloadDir + QLatin1Char('/') + baseName + ext;
+                const QFileInfo cfi(cand);
+                if (cfi.exists() && cfi.size() > 15000) {
+                    trRec.filePath = cfi.absoluteFilePath();
+                    trRec.title = title;
+                    trRec.artist = artist;
+                    const QString alb = m_activeDownloadTrack.value(QStringLiteral("album")).toString();
+                    trRec.album = !alb.isEmpty() ? alb : (m_targetPlaylistName.isEmpty() ? QStringLiteral("Spotify") : m_targetPlaylistName);
+                    trRec.durationMs = m_activeDownloadTrack.value(QStringLiteral("durationMs")).toInt();
+                    hasDownloadedFile = true;
+                    break;
+                }
+            }
+        }
+
+        if (hasDownloadedFile) {
+            const QFileInfo fi(trRec.filePath);
+            trRec.fileSize = fi.size();
+            trRec.mtime = fi.lastModified().toSecsSinceEpoch();
+
+            writeTagsAndCoverToFile(trRec.filePath, trRec.title, trRec.artist, trRec.album, trRec.coverCachePath);
+
+            const int newTrackId = DatabaseManager::instance().insertOrUpdateTrack(trRec);
+            if (newTrackId > 0 && m_targetPlaylistId > 0) {
+                DatabaseManager::instance().addTrackToPlaylist(m_targetPlaylistId, newTrackId);
+            }
+
+            const QString key = makeTrackKey(trRec.artist, trRec.title);
+            if (newTrackId > 0) {
+                m_matchedLocalTrackIds.insert(key, newTrackId);
+                m_matchedLocalTrackPaths.insert(key, trRec.filePath);
+            }
+
+            m_downloadedSuccessCount++;
+            m_matchedTracksCount++;
+            if (m_missingTracksCount > 0) {
+                m_missingTracksCount--;
+            }
+            m_matchRevision++;
+            emit matchRevisionChanged();
+            emit matchedTracksChanged();
+            emit missingTracksChanged();
+
+            DatabaseManager::instance().notifyDatabaseUpdated();
         }
     }
 
@@ -2101,7 +2387,9 @@ void SpotifyManager::onDownloadProcessFinished(int exitCode, QProcess::ExitStatu
 
 void SpotifyManager::onDownloadProcessError(QProcess::ProcessError error)
 {
-    Q_UNUSED(error);
+    if (error == QProcess::FailedToStart) {
+        m_lastDownloadError = tr("Не удалось запустить загрузчик (установите Python 3 или yt-dlp.exe)");
+    }
     if (m_isDownloading) {
         processNextDownload();
     }
@@ -2293,10 +2581,14 @@ void SpotifyManager::prefetchTrackStream(const QString &artist, const QString &t
     if (m_resolvedStreamUrls.contains(key)) return;
     if (m_activePrefetchProcess && m_activePrefetchProcess->state() != QProcess::NotRunning) return;
 
+    const QString pythonBin = resolvePythonPath();
+    if (pythonBin.isEmpty()) return;
+
     QString scriptPath = QCoreApplication::applicationDirPath() + QStringLiteral("/download_track.py");
     if (!QFileInfo::exists(scriptPath)) {
         scriptPath = QStringLiteral("C:/dev/player/download_track.py");
     }
+    if (!QFileInfo::exists(scriptPath)) return;
 
     auto *proc = new QProcess(this);
     m_activePrefetchProcess = proc;
@@ -2334,7 +2626,7 @@ void SpotifyManager::prefetchTrackStream(const QString &artist, const QString &t
         proc->deleteLater();
     });
 
-    proc->start(QStringLiteral("python"), args);
+    proc->start(pythonBin, args);
 }
 
 void SpotifyManager::streamOnlineTrack(const QString &artist,
@@ -2379,91 +2671,215 @@ void SpotifyManager::streamOnlineTrack(const QString &artist,
     emit resolvingStreamChanged();
     setStatus(tr("Подключение онлайн-потока: %1 — %2...").arg(artist, title));
 
+    const QString pythonBin = resolvePythonPath();
+    const QString ytDlpBin = resolveYtDlpPath();
     QString scriptPath = QCoreApplication::applicationDirPath() + QStringLiteral("/download_track.py");
     if (!QFileInfo::exists(scriptPath)) {
         scriptPath = QStringLiteral("C:/dev/player/download_track.py");
     }
 
+    // Если на ПК пользователя нет ни Python, ни yt-dlp.exe — сразу запускаем встроенный C++ поток через Deezer/iTunes
+    if ((pythonBin.isEmpty() || !QFileInfo::exists(scriptPath)) && ytDlpBin.isEmpty()) {
+        resolveDirectCatalogStream(artist, title, coverUrl, album, durationMs, player, key);
+        return;
+    }
+
     auto *proc = new QProcess(this);
     m_activeStreamProcess = proc;
     applyProxyEnv(proc);
+
+    const bool usePythonScript = !pythonBin.isEmpty() && QFileInfo::exists(scriptPath);
     QStringList args;
-    args << scriptPath
-         << QStringLiteral("--get-url")
-         << QStringLiteral("--artist") << artist
-         << QStringLiteral("--title") << title;
-    if (!album.isEmpty()) {
-        args << QStringLiteral("--album") << album;
-    }
-    if (durationMs > 0) {
-        args << QStringLiteral("--duration") << QString::number(qMax(1, durationMs / 1000));
+    if (usePythonScript) {
+        args << scriptPath
+             << QStringLiteral("--get-url")
+             << QStringLiteral("--artist") << artist
+             << QStringLiteral("--title") << title;
+        if (!album.isEmpty()) {
+            args << QStringLiteral("--album") << album;
+        }
+        if (durationMs > 0) {
+            args << QStringLiteral("--duration") << QString::number(qMax(1, durationMs / 1000));
+        }
+    } else {
+        args << QStringLiteral("-f") << QStringLiteral("bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best")
+             << QStringLiteral("--no-playlist")
+             << QStringLiteral("--socket-timeout") << QStringLiteral("8")
+             << QStringLiteral("-g")
+             << QStringLiteral("scsearch1:%1 - %2").arg(artist, title);
     }
 
     connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [this, proc, artist, title, coverUrl, album, durationMs, player, key](int exitCode, QProcess::ExitStatus exitStatus) {
+            this, [this, proc, artist, title, coverUrl, album, durationMs, player, key, usePythonScript](int exitCode, QProcess::ExitStatus exitStatus) {
         proc->deleteLater();
         if (m_activeStreamProcess == proc) {
             m_activeStreamProcess = nullptr;
         }
 
-        // Если за время поиска пользователь уже переключился на другой трек — игнорируем старый ответ
         if (m_activeResolvingKey != key) {
             return;
         }
 
-        m_isResolvingStream = false;
-        emit resolvingStreamChanged();
-
-        if (exitCode != 0 || exitStatus != QProcess::NormalExit) {
-            setStatus(tr("Не удалось получить онлайн-поток трека «%1»").arg(title));
-            return;
-        }
-
-        const QString out = QString::fromUtf8(proc->readAllStandardOutput());
-        const QStringList lines = out.split(QLatin1Char('\n'));
         QString streamUrl;
         int resolvedDuration = durationMs;
 
-        for (const QString &line : lines) {
-            const QString trm = line.trimmed();
-            if (trm.startsWith(QLatin1String("STREAM:"))) {
-                const QByteArray jsonBytes = trm.mid(7).toUtf8();
-                const QJsonDocument doc = QJsonDocument::fromJson(jsonBytes);
-                if (doc.isObject()) {
-                    const QJsonObject obj = doc.object();
-                    streamUrl = obj.value(QStringLiteral("streamUrl")).toString();
-                    const int dur = obj.value(QStringLiteral("duration")).toInt();
-                    if (dur > 0) {
-                        resolvedDuration = dur * 1000;
+        if (exitCode == 0 && exitStatus == QProcess::NormalExit) {
+            const QString out = QString::fromUtf8(proc->readAllStandardOutput());
+            const QStringList lines = out.split(QLatin1Char('\n'));
+            for (const QString &line : lines) {
+                const QString trm = line.trimmed();
+                if (usePythonScript && trm.startsWith(QLatin1String("STREAM:"))) {
+                    const QByteArray jsonBytes = trm.mid(7).toUtf8();
+                    const QJsonDocument doc = QJsonDocument::fromJson(jsonBytes);
+                    if (doc.isObject()) {
+                        const QJsonObject obj = doc.object();
+                        streamUrl = obj.value(QStringLiteral("streamUrl")).toString();
+                        const int dur = obj.value(QStringLiteral("duration")).toInt();
+                        if (dur > 0) {
+                            resolvedDuration = dur * 1000;
+                        }
                     }
+                    break;
+                } else if (!usePythonScript && (trm.startsWith(QLatin1String("http://")) || trm.startsWith(QLatin1String("https://")))) {
+                    streamUrl = trm;
+                    break;
                 }
-                break;
             }
         }
 
         if (!streamUrl.isEmpty()) {
+            m_isResolvingStream = false;
+            emit resolvingStreamChanged();
             m_resolvedStreamUrls[key] = streamUrl;
             player->playStream(QUrl(streamUrl), artist, title, album, coverUrl, resolvedDuration);
             setStatus(tr("Сейчас играет (онлайн): %1 — %2").arg(artist, title));
         } else {
-            setStatus(tr("Поток не найден в сети"));
+            // Резервный встроенный C++ поток через Deezer / iTunes (работает на любом ПК без Python)
+            resolveDirectCatalogStream(artist, title, coverUrl, album, durationMs, player, key);
         }
     });
 
-    connect(proc, &QProcess::errorOccurred, this, [this, proc, key](QProcess::ProcessError err) {
-        Q_UNUSED(err);
+    connect(proc, &QProcess::errorOccurred,
+            this, [this, proc, artist, title, coverUrl, album, durationMs, player, key](QProcess::ProcessError) {
         proc->deleteLater();
         if (m_activeStreamProcess == proc) {
             m_activeStreamProcess = nullptr;
         }
         if (m_activeResolvingKey == key) {
-            m_isResolvingStream = false;
-            emit resolvingStreamChanged();
-            setStatus(tr("Ошибка запуска модуля онлайн-воспроизведения"));
+            resolveDirectCatalogStream(artist, title, coverUrl, album, durationMs, player, key);
         }
     });
 
-    proc->start(QStringLiteral("python"), args);
+    proc->start(usePythonScript ? pythonBin : ytDlpBin, args);
+}
+
+void SpotifyManager::resolveDirectCatalogStream(const QString &artist,
+                                                const QString &title,
+                                                const QString &coverUrl,
+                                                const QString &album,
+                                                int durationMs,
+                                                AudioPlayer *player,
+                                                const QString &key)
+{
+    QPointer<AudioPlayer> safePlayer(player);
+    const QString term = QStringLiteral("%1 %2").arg(artist.trimmed(), title.trimmed()).simplified();
+
+    QUrl dzUrl(QStringLiteral("https://api.deezer.com/search"));
+    QUrlQuery dzQ;
+    dzQ.addQueryItem(QStringLiteral("q"), term);
+    dzQ.addQueryItem(QStringLiteral("limit"), QStringLiteral("5"));
+    dzUrl.setQuery(dzQ);
+
+    QNetworkRequest req(dzUrl);
+    req.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    req.setTransferTimeout(7000);
+
+    QNetworkReply *reply = m_nam.get(req);
+    connect(reply, &QNetworkReply::finished,
+            this, [this, reply, artist, title, coverUrl, album, durationMs, safePlayer, key, term]() {
+        reply->deleteLater();
+        if (m_activeResolvingKey != key) return;
+
+        QString previewUrl;
+        QString resolvedCover = coverUrl;
+        if (reply->error() == QNetworkReply::NoError) {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+            const QJsonArray data = doc.object().value(QStringLiteral("data")).toArray();
+            for (const QJsonValue &val : data) {
+                const QJsonObject obj = val.toObject();
+                const QString cand = obj.value(QStringLiteral("preview")).toString();
+                if (!cand.isEmpty()) {
+                    previewUrl = cand;
+                    if (resolvedCover.isEmpty()) {
+                        resolvedCover = obj.value(QStringLiteral("album")).toObject().value(QStringLiteral("cover_xl")).toString();
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (!previewUrl.isEmpty() && safePlayer) {
+            m_isResolvingStream = false;
+            emit resolvingStreamChanged();
+            m_resolvedStreamUrls[key] = previewUrl;
+            safePlayer->playStream(QUrl(previewUrl), artist, title, album, resolvedCover, 30000);
+            setStatus(tr("Онлайн-поток (аудио-превью): %1 — %2 · Для полных треков установите Python + yt-dlp").arg(artist, title));
+            return;
+        }
+
+        // Резервный запрос в Apple iTunes Search API
+        QUrl itUrl(QStringLiteral("https://itunes.apple.com/search"));
+        QUrlQuery itQ;
+        itQ.addQueryItem(QStringLiteral("entity"), QStringLiteral("song"));
+        itQ.addQueryItem(QStringLiteral("limit"), QStringLiteral("5"));
+        itQ.addQueryItem(QStringLiteral("term"), term);
+        itUrl.setQuery(itQ);
+
+        QNetworkRequest itReq(itUrl);
+        itReq.setRawHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+        itReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        itReq.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+        itReq.setTransferTimeout(8000);
+
+        QNetworkReply *itReply = m_nam.get(itReq);
+        connect(itReply, &QNetworkReply::finished,
+                this, [this, itReply, artist, title, resolvedCover, album, safePlayer, key]() {
+            itReply->deleteLater();
+            if (m_activeResolvingKey != key) return;
+
+            m_isResolvingStream = false;
+            emit resolvingStreamChanged();
+
+            QString itPreview;
+            QString finalCover = resolvedCover;
+            if (itReply->error() == QNetworkReply::NoError) {
+                const QJsonDocument doc = QJsonDocument::fromJson(itReply->readAll());
+                const QJsonArray results = doc.object().value(QStringLiteral("results")).toArray();
+                for (const QJsonValue &val : results) {
+                    const QJsonObject obj = val.toObject();
+                    const QString cand = obj.value(QStringLiteral("previewUrl")).toString();
+                    if (!cand.isEmpty()) {
+                        itPreview = cand;
+                        if (finalCover.isEmpty()) {
+                            finalCover = obj.value(QStringLiteral("artworkUrl100")).toString();
+                            finalCover.replace(QStringLiteral("100x100bb"), QStringLiteral("600x600bb"));
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (!itPreview.isEmpty() && safePlayer) {
+                m_resolvedStreamUrls[key] = itPreview;
+                safePlayer->playStream(QUrl(itPreview), artist, title, album, finalCover, 30000);
+                setStatus(tr("Онлайн-поток (аудио-превью): %1 — %2 · Для полных треков установите Python + yt-dlp").arg(artist, title));
+            } else {
+                setStatus(tr("Не удалось получить аудиопоток «%1» (проверьте интернет или установите Python + yt-dlp)").arg(title));
+            }
+        });
+    });
 }
 
 void SpotifyManager::fetchLikedSongs()
@@ -2858,7 +3274,7 @@ void SpotifyManager::openUserPlaylistById(const QString &playlistId, const QStri
         setLoadingUrl(true);
         setStatus(tr("Загрузка плейлиста «%1»...").arg(!name.isEmpty() ? name : playlistId));
 
-        const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1").arg(playlistId);
+        const QString url = QStringLiteral("https://api.spotify.com/v1/playlists/%1?market=from_token").arg(playlistId);
         const QNetworkRequest request = makeSpotifyApiRequest(QUrl(url), m_accessToken);
 
         QNetworkReply *reply = m_nam.get(request);
@@ -2873,13 +3289,13 @@ void SpotifyManager::openUserPlaylistById(const QString &playlistId, const QStri
                 if (httpCode == 403) {
                     setStatus(formatSpotify403Message(detailedMsg, plainBody));
                 }
-                fetchPlaylistEmbed(QStringLiteral("playlist"), playlistId);
+                fetchPlaylistEmbed(QStringLiteral("playlist"), playlistId, name, coverUrl);
                 return;
             }
 
             const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
             if (!doc.isObject()) {
-                fetchPlaylistEmbed(QStringLiteral("playlist"), playlistId);
+                fetchPlaylistEmbed(QStringLiteral("playlist"), playlistId, name, coverUrl);
                 return;
             }
 
@@ -2944,6 +3360,12 @@ void SpotifyManager::openUserPlaylistById(const QString &playlistId, const QStri
                 t[QStringLiteral("isPlayable")] = true;
 
                 tracks.append(t);
+            }
+
+            // Если Spotify API вернул 0 треков (ограниченный редакционный/алгоритмический микс), переходим на Embed/Deezer
+            if (tracks.isEmpty()) {
+                fetchPlaylistEmbed(QStringLiteral("playlist"), playlistId, plName, plCover);
+                return;
             }
 
             QVariantMap info;
