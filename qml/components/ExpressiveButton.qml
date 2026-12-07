@@ -122,7 +122,8 @@ Button {
                     return control.pressed ? Theme.glassFilledPressed : (control.hovered ? Theme.glassFilledHover : Theme.glassFilledBg);
                 }
                 if (control.variant === "outlined") {
-                    return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.alpha(Theme.glassButtonTint, 0.65));
+                    // Умножаем альфу на 0.65, а не перезаписываем её через Theme.alpha(), чтобы outlined не становился молочным
+                    return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Qt.rgba(Theme.glassButtonTint.r, Theme.glassButtonTint.g, Theme.glassButtonTint.b, Theme.glassButtonTint.a * 0.65));
                 }
                 return control.pressed ? Theme.glassButtonPressed : (control.hovered ? Theme.glassButtonHover : Theme.glassButtonTint);
             }
