@@ -93,7 +93,7 @@ target_include_directories(MusicPlayer PRIVATE
 # Определение для статической линковки TagLib (отключает __declspec(dllimport)) и текущей версии сборки
 target_compile_definitions(MusicPlayer PRIVATE
     TAGLIB_STATIC
-    PULSE_APP_VERSION="v2026.12.07.2"
+    PULSE_APP_VERSION="v2026.12.07.3"
 )
 
 # Строгие предупреждения компилятора для нашего кода

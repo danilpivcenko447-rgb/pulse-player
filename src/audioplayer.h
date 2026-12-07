@@ -537,6 +537,8 @@ private:
     void finishCrossfade();
     void performGaplessTransition();
     void cancelCrossfade();
+    // Страховочный таймер DSP: если буферы QAudioBufferOutput не поступили за 600 мс, переключаемся на нативный QAudioOutput
+    void armDspFallbackWatchdog();
 
     QString m_trackTitle;
     QString m_artist;

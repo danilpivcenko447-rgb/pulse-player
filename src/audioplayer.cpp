@@ -2025,21 +2025,9 @@ void AudioPlayer::play()
         fadeVolume(target, fadeTime);
     }
 
-    // Страховочный таймер: если при включённом EQ буферы QAudioBufferOutput не поступили за 600 мс,
+    // Страховочный таймер: если при включённом EQ/DSP буферы QAudioBufferOutput не поступили за 600 мс,
     // автоматически возвращаем звук на нативный QAudioOutput, чтобы трек не играл в тишине.
-    if (isDspOutputActive()) {
-        const quint64 playGen = m_dspGeneration.load(std::memory_order_acquire);
-        QTimer::singleShot(600, this, [this, playGen]() {
-            if (isDspOutputActive()
-                && m_dspGeneration.load(std::memory_order_acquire) == playGen
-                && m_player && m_player->playbackState() == QMediaPlayer::PlayingState
-                && !m_eqFirstBufferReceived.load(std::memory_order_acquire)) {
-                qWarning() << "AudioPlayer: DSP buffers timeout, falling back to native QAudioOutput";
-                m_eqFallbackBypass.store(true, std::memory_order_release);
-                updateEffectiveVolume();
-            }
-        });
-    }
+    armDspFallbackWatchdog();
     emit isPlayingChanged();
 }
 
@@ -3404,7 +3392,7 @@ void AudioPlayer::startCrossfade(qint64 durationMs)
     m_crossfadeClock.restart();
 
     // На время двойного кроссфейда переводим вывод на нативный QAudioOutput и очищаем DSP-буфер
-    if (m_eqDsp.isEnabled() || m_wasapiExclusive.load(std::memory_order_acquire)) {
+    if (shouldTapAudioOutput()) {
         if (m_player) {
             m_player->setAudioBufferOutput(nullptr);
         }
@@ -3482,7 +3470,14 @@ void AudioPlayer::finishCrossfade()
     m_standbyAlbum.clear();
     m_standbyQueueIndex = -1;
 
+    // Сбрасываем флаги отложенного фейда/запуска, чтобы updateEffectiveVolume() не вышел досрочно
+    m_fadeAnim.stop();
+    m_pendingAutoPlayStart = false;
+    m_pendingFadeInOnReady = false;
+    m_isFadingToPause = false;
+
     setupActivePlayerConnections();
+    m_eqPlayingFlag.store(true, std::memory_order_release);
     if (m_standbyPlayer) {
         m_standbyPlayer->stop();
     }
@@ -3490,8 +3485,30 @@ void AudioPlayer::finishCrossfade()
         m_standbyAudioOutput->setVolume(0.0f);
     }
     m_eqFallbackBypass.store(false, std::memory_order_release);
+    if (isDspOutputActive()) {
+        m_eqFirstBufferReceived.store(false, std::memory_order_release);
+        armDspFallbackWatchdog();
+    }
     updateEffectiveVolume();
     emit isPlayingChanged();
+}
+
+void AudioPlayer::armDspFallbackWatchdog()
+{
+    if (!isDspOutputActive()) {
+        return;
+    }
+    const quint64 playGen = m_dspGeneration.load(std::memory_order_acquire);
+    QTimer::singleShot(600, this, [this, playGen]() {
+        if (isDspOutputActive()
+            && m_dspGeneration.load(std::memory_order_acquire) == playGen
+            && m_player && m_player->playbackState() == QMediaPlayer::PlayingState
+            && !m_eqFirstBufferReceived.load(std::memory_order_acquire)) {
+            qWarning() << "AudioPlayer: DSP buffers timeout, falling back to native QAudioOutput";
+            m_eqFallbackBypass.store(true, std::memory_order_release);
+            updateEffectiveVolume();
+        }
+    });
 }
 
 void AudioPlayer::performGaplessTransition()
@@ -3508,7 +3525,11 @@ void AudioPlayer::performGaplessTransition()
         ? 0.0f
         : qBound(0.0f, m_userVolume * m_preampFactor * standbyGain, 1.0f);
 
-    // Подключаем захват буферов до запуска standbyPlayer, чтобы не потерять первые сэмплы трека
+    // Снимаем m_audioBufferOutput со старого плеера ДО подключения к новому,
+    // чтобы последующий сброс на старом плеере не затронул поток нового трека.
+    if (m_player) {
+        m_player->setAudioBufferOutput(nullptr);
+    }
     if (m_standbyPlayer) {
         m_standbyPlayer->setAudioBufferOutput(needDspTap ? m_audioBufferOutput : nullptr);
         m_standbyPlayer->setPlaybackRate(m_playbackRate);
@@ -3531,7 +3552,15 @@ void AudioPlayer::performGaplessTransition()
     m_standbyQueueIndex = -1;
     m_eqFallbackBypass.store(false, std::memory_order_release);
 
+    // Сбрасываем состояния незавершённых фейдов, чтобы updateEffectiveVolume() гарантированно применил громкость
+    m_fadeAnim.stop();
+    m_pendingAutoPlayStart = false;
+    m_pendingFadeInOnReady = false;
+    m_isFadingToPause = false;
+
     setupActivePlayerConnections();
+    // Фиксируем флаг активного DSP сразу после play(), не дожидаясь асинхронного playbackStateChanged
+    m_eqPlayingFlag.store(true, std::memory_order_release);
     if (m_standbyPlayer) {
         m_standbyPlayer->setAudioBufferOutput(nullptr);
         m_standbyPlayer->stop();
@@ -3550,6 +3579,10 @@ void AudioPlayer::performGaplessTransition()
     m_isTransitionHandoff = false;
     m_isSwitchingTrack = false;
 
+    if (isDspOutputActive()) {
+        m_eqFirstBufferReceived.store(false, std::memory_order_release);
+        armDspFallbackWatchdog();
+    }
     updateEffectiveVolume();
     emit isPlayingChanged();
     const quint64 seq = ++m_trackLoadSeq;
