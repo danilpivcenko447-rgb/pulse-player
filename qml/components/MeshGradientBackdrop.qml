@@ -23,8 +23,10 @@ Item {
     property color color4: Theme.secondaryContainer
     property color baseColor: Theme.isDark ? Qt.darker(Theme.surface, 1.25) : Qt.lighter(Theme.surface, 1.05)
 
-    // Заморозка эффектов, шейдеров и таймеров при сворачивании или неактивности
-    readonly property bool isFrozen: !root.active || !root.visible || !!(root.player && root.player.windowMinimized)
+    // Видимость слоёв фона (отключается только когда компонент скрыт или окно свёрнуто)
+    readonly property bool isRenderVisible: root.visible && !(root.player && root.player.windowMinimized)
+    // Заморозка непрерывных анимаций дрейфа/дыхания во время переходов и при неактивности
+    readonly property bool isFrozen: !root.active || !root.isRenderVisible
 
     // ================== ЧАСЫ ОРГАНИЧЕСКОГО ДВИЖЕНИЯ ==================
     // phase: непрерывный линейный дрейф световых пятен
@@ -90,7 +92,7 @@ Item {
         anchors.fill: parent
         visible: !(root.player && root.player.hasCover)
         opacity: 0.88 * root.intensity
-        layer.enabled: !root.isFrozen
+        layer.enabled: root.isRenderVisible
         layer.textureSize: Qt.size(160, 120)
         layer.effect: MultiEffect {
             blurEnabled: true
@@ -104,8 +106,8 @@ Item {
             width: Math.max(root.width * 0.82, 520)
             height: width * 0.78
             radius: height / 2
-            x: -width * 0.25 + (root.active ? 60 * Math.sin(root.phase * 0.9) : 0)
-            y: -height * 0.22 + (root.active ? 45 * Math.cos(root.phase * 0.7) : 0)
+            x: -width * 0.25 + 60 * Math.sin(root.phase * 0.9)
+            y: -height * 0.22 + 45 * Math.cos(root.phase * 0.7)
             scale: (1.0 + 0.14 * Math.sin(root.phase * 1.2)) * root.breathe
             color: Theme.alpha(root.color0, 0.44)
         }
@@ -115,8 +117,8 @@ Item {
             width: Math.max(root.width * 0.76, 480)
             height: width * 0.80
             radius: height / 2
-            x: root.width - width * 0.65 + (root.active ? 55 * Math.cos(root.phase * 0.8) : 0)
-            y: -height * 0.08 + (root.active ? 50 * Math.sin(root.phase * 1.1) : 0)
+            x: root.width - width * 0.65 + 55 * Math.cos(root.phase * 0.8)
+            y: -height * 0.08 + 50 * Math.sin(root.phase * 1.1)
             scale: (1.0 + 0.16 * Math.cos(root.phase * 0.9)) * root.breathe
             color: Theme.alpha(root.color1, 0.38)
         }
@@ -126,8 +128,8 @@ Item {
             width: Math.max(root.width * 0.86, 560)
             height: width * 0.76
             radius: height / 2
-            x: -width * 0.15 + (root.active ? 65 * Math.sin(root.phase * 0.6 + 1.8) : 0)
-            y: root.height - height * 0.60 + (root.active ? 42 * Math.cos(root.phase * 0.8 + 0.5) : 0)
+            x: -width * 0.15 + 65 * Math.sin(root.phase * 0.6 + 1.8)
+            y: root.height - height * 0.60 + 42 * Math.cos(root.phase * 0.8 + 0.5)
             scale: (1.0 + 0.13 * Math.sin(root.phase * 0.7 + 2.0)) * root.breathe
             color: Theme.alpha(root.color2, 0.34)
         }
@@ -137,8 +139,8 @@ Item {
             width: Math.max(root.width * 0.78, 520)
             height: width * 0.82
             radius: height / 2
-            x: root.width - width * 0.50 + (root.active ? 48 * Math.cos(root.phase * 1.0 + 2.2) : 0)
-            y: root.height - height * 0.52 + (root.active ? 52 * Math.sin(root.phase * 0.8 + 1.1) : 0)
+            x: root.width - width * 0.50 + 48 * Math.cos(root.phase * 1.0 + 2.2)
+            y: root.height - height * 0.52 + 52 * Math.sin(root.phase * 0.8 + 1.1)
             scale: (1.0 + 0.15 * Math.cos(root.phase * 1.1 + 1.0)) * root.breathe
             color: Theme.alpha(root.color3, 0.34)
         }
@@ -148,8 +150,8 @@ Item {
             width: Math.max(root.width * 0.65, 420)
             height: width * 0.75
             radius: height / 2
-            x: (root.width - width) / 2 + (root.active ? 32 * Math.sin(root.phase * 0.5 + 3.0) : 0)
-            y: (root.height - height) / 2 + (root.active ? 30 * Math.cos(root.phase * 0.6 + 1.5) : 0)
+            x: (root.width - width) / 2 + 32 * Math.sin(root.phase * 0.5 + 3.0)
+            y: (root.height - height) / 2 + 30 * Math.cos(root.phase * 0.6 + 1.5)
             scale: 0.95 + (root.isPlayingNow ? 0.20 * (root.breathe - 1.0) * 3.0 : 0.0)
             color: Theme.alpha(root.color4, 0.28)
         }
@@ -161,7 +163,7 @@ Item {
     Item {
         id: liquidCoverCanvas
         anchors.fill: parent
-        visible: !!(root.player && root.player.hasCover) && !root.isFrozen
+        visible: !!(root.player && root.player.hasCover) && root.isRenderVisible
         opacity: 0.88 * root.intensity
         clip: true
         layer.enabled: visible
@@ -186,9 +188,9 @@ Item {
             smooth: true
             mipmap: false
             scale: 1.48 + 0.08 * (root.breathe - 1.0)
-            x: root.active ? 42 * Math.sin(root.phase * 0.4) : 0
-            y: root.active ? 34 * Math.cos(root.phase * 0.3) : 0
-            rotation: root.active ? 10.0 * Math.sin(root.phase * 0.2) : 0
+            x: 42 * Math.sin(root.phase * 0.4)
+            y: 34 * Math.cos(root.phase * 0.3)
+            rotation: 10.0 * Math.sin(root.phase * 0.2)
         }
 
         // Второй слой той же обложки (перевёрнут и смещён в противофазе для объёмного перетекания)
@@ -202,9 +204,9 @@ Item {
             mipmap: false
             opacity: 0.58
             scale: 1.74 + 0.10 * (root.breathe - 1.0)
-            x: root.active ? -48 * Math.cos(root.phase * 0.3 + 0.8) : 0
-            y: root.active ? -38 * Math.sin(root.phase * 0.2 + 1.2) : 0
-            rotation: 180 + (root.active ? -14.0 * Math.cos(root.phase * 0.2 + 0.5) : 0)
+            x: -48 * Math.cos(root.phase * 0.3 + 0.8)
+            y: -38 * Math.sin(root.phase * 0.2 + 1.2)
+            rotation: 180 - 14.0 * Math.cos(root.phase * 0.2 + 0.5)
         }
     }
 
