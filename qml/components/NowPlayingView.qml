@@ -1405,11 +1405,9 @@ Item {
                             anchors.fill: parent
 
                             layer.enabled: root.transitionProgress >= 0.99 && !lyricLineDelegate.isCurrent && !lyricLineDelegate.isHovered && lyricLineDelegate.opacity > 0.01
-                            // Половинное разрешение текстуры для блюра текста: 4x быстрее на GPU при плавном скролле
-                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * 0.5)), Math.max(1, Math.round(height * 0.5)))
                             layer.effect: MultiEffect {
                                 blurEnabled: true
-                                blurMax: 16
+                                blurMax: 24
                                 blur: lyricLineDelegate.lineDist === 1 ? 0.34 : (lyricLineDelegate.lineDist === 2 ? 0.65 : 1.0)
                                 blurMultiplier: 1.4
                             }
