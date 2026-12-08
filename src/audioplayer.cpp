@@ -239,9 +239,9 @@ AudioPlayer::AudioPlayer(QObject *parent)
 
     updateEffectiveVolume();
 
-    // Плавный таймер обновления прогресса для караоке и индикаторов (~30 кадров/с)
+    // Плавный таймер обновления прогресса для караоке и индикаторов (~60 кадров/с)
     m_smoothPosTimer = new QTimer(this);
-    m_smoothPosTimer->setInterval(33);
+    m_smoothPosTimer->setInterval(16);
     connect(m_smoothPosTimer, &QTimer::timeout, this, [this]() {
         if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState && duration() > 0) {
             if (m_posElapsedTimer.isValid()) {

@@ -1388,7 +1388,7 @@ Item {
 
                         // ВАЖНО: точка масштабирования строго слева, чтобы строка расширялась вправо и никогда не срезала начальную букву слева
                         transformOrigin: Item.Left
-                        scale: isCurrent ? 1.07 : (isHovered ? 0.99 : (lineDist === 1 ? 0.95 : (lineDist === 2 ? 0.91 : 0.88)))
+                        scale: isCurrent ? 1.05 : (isHovered ? 0.91 : (lineDist === 1 ? 0.86 : (lineDist === 2 ? 0.82 : 0.79)))
                         // Строки дальше 3-й от активной полностью растворяются (0.0), чтобы никогда не резались у верхнего/нижнего края
                         opacity: isCurrent ? 1.0 : (isHovered ? 0.90 : (lineDist === 1 ? 0.50 : (lineDist === 2 ? 0.28 : (lineDist === 3 ? 0.14 : 0.0))))
 
@@ -1405,9 +1405,11 @@ Item {
                             anchors.fill: parent
 
                             layer.enabled: root.transitionProgress >= 0.99 && !lyricLineDelegate.isCurrent && !lyricLineDelegate.isHovered && lyricLineDelegate.opacity > 0.01
+                            // Половинное разрешение текстуры для блюра текста: 4x быстрее на GPU при плавном скролле
+                            layer.textureSize: Qt.size(Math.max(1, Math.round(width * 0.5)), Math.max(1, Math.round(height * 0.5)))
                             layer.effect: MultiEffect {
                                 blurEnabled: true
-                                blurMax: 24
+                                blurMax: 16
                                 blur: lyricLineDelegate.lineDist === 1 ? 0.34 : (lyricLineDelegate.lineDist === 2 ? 0.65 : 1.0)
                                 blurMultiplier: 1.4
                             }
@@ -1428,11 +1430,11 @@ Item {
                                 primaryColor: "#FFFFFF"
                                 dimColor: Qt.rgba(255, 255, 255, 0.45)
                                 fontFamily: Theme.fontDisplay
-                                pixelSize: 23
+                                pixelSize: 22
                                 bold: true
             }
 
-                            // Статический текст для неактивных строк (высокая производительность)
+                            // Статический текст для неактивных строк (одинаковый базовый размер шрифта исключает скачок высоты при смене строки)
                             Item {
                                 id: lyricLineTextContainer
                                 visible: !lyricLineDelegate.isInstrumentalLine && !lyricLineDelegate.isCurrent
@@ -1453,7 +1455,7 @@ Item {
                                     text: modelData.text !== "" ? modelData.text : " "
                                     wrapMode: Text.WordWrap
                                     font.family: Theme.fontDisplay
-                                    font.pixelSize: 19
+                                    font.pixelSize: 22
                                     font.bold: true
                                     color: Theme.textSecondary
                 }
@@ -1476,7 +1478,7 @@ Item {
                                 primaryColor: "#FFFFFF"
                                 dimColor: Qt.rgba(255, 255, 255, 0.50)
                                 fontFamily: Theme.fontFamily
-                                pixelSize: 17
+                                pixelSize: 16
                                 bold: true
             }
 
@@ -1500,7 +1502,7 @@ Item {
                                     width: parent.width
                                     text: (modelData && modelData.translation) ? modelData.translation : ""
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 15
+                                    font.pixelSize: 16
                                     font.bold: false
                                     color: Qt.rgba(255, 255, 255, 0.58)
                                     wrapMode: Text.WordWrap
