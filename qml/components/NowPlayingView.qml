@@ -225,6 +225,43 @@ Item {
         return wordsList;
     }
 
+    // Отделяет хвостовой бэк-вокал в скобках (например, "(hey)" или "(Oh, woo, woo)")
+    // от основного текста строки для отдельного отображения справа в стиле Apple Music.
+    function splitParentheticalLyrics(rawText) {
+        if (!rawText) return { main: "", adlib: "" };
+        var str = ("" + rawText).trim();
+        var m = str.match(/^(.*?)\s*(\([^()]+\))\s*$/);
+        if (!m) {
+            return { main: str, adlib: "" };
+        }
+        return {
+            main: (m[1] || "").trim(),
+            adlib: (m[2] || "").trim()
+        };
+    }
+
+    function splitTimedWordsForAdlib(words, mainText, adlibText) {
+        if (!adlibText || adlibText.length === 0) {
+            return { mainWords: words || [], adlibWords: [] };
+        }
+        if (!words || words.length === 0) {
+            return { mainWords: [], adlibWords: [] };
+        }
+        if (!mainText || mainText.length === 0) {
+            return { mainWords: [], adlibWords: words };
+        }
+        for (var i = words.length - 1; i >= 0; i--) {
+            var w = words[i] && words[i].word ? ("" + words[i].word).trim() : "";
+            if (w.indexOf("(") === 0) {
+                return {
+                    mainWords: words.slice(0, i),
+                    adlibWords: words.slice(i)
+                };
+            }
+        }
+        return { mainWords: words, adlibWords: [] };
+    }
+
 
     LyricsSourceDialog {
         id: lyricsSourceDialog
@@ -1327,16 +1364,25 @@ Item {
                     delegate: Item {
                         id: lyricLineDelegate
                         width: npLyricsListView.width
+                        readonly property var parsedLine: root.splitParentheticalLyrics(modelData ? modelData.text : "")
+                        readonly property string mainText: parsedLine.main
+                        readonly property string adlibText: parsedLine.adlib
+                        readonly property bool hasMainText: !isInstrumentalLine && mainText.length > 0
+                        readonly property bool hasAdlib: !isInstrumentalLine && adlibText.length > 0
+
                         readonly property bool hasTranslation: !!(root.lyricsManager && root.lyricsManager.isTranslated && modelData && modelData.translation)
-                        readonly property real mainTextHeight: isCurrent
-                            ? Math.max(npKaraokeWordLine.implicitHeight, npKaraokeWordLine.height)
-                            : lyricLineTextBase.implicitHeight
+                        readonly property real mainTextHeight: hasMainText
+                            ? (isCurrent ? Math.max(npKaraokeWordLine.implicitHeight, npKaraokeWordLine.height) : lyricLineTextBase.implicitHeight)
+                            : 0
+                        readonly property real adlibTextHeight: hasAdlib
+                            ? ((isCurrent ? Math.max(npAdlibKaraokeLine.implicitHeight, npAdlibKaraokeLine.height) : lyricLineAdlibBase.implicitHeight) + (hasMainText ? 4 : 0))
+                            : 0
 
                         readonly property real transTextHeight: hasTranslation
                             ? ((isCurrent ? Math.max(lyricLineTransKaraoke.implicitHeight, lyricLineTransKaraoke.height) : lyricLineTransBase.implicitHeight) + 8)
                             : 0
 
-                        height: isInstrumentalLine ? 48 : (mainTextHeight + transTextHeight + 20)
+                        height: isInstrumentalLine ? 48 : (mainTextHeight + adlibTextHeight + transTextHeight + 20)
 
                         readonly property bool isInstrumentalLine: !!modelData.isInstrumental
                             || (typeof modelData.text === "string" && (
@@ -1373,13 +1419,37 @@ Item {
                         }
                         readonly property real lineDuration: Math.max(800, singingEndTime - lineStartTime)
 
-                        readonly property var effectiveWords: {
-                            if (!isCurrent) return [];
+                        readonly property var effectiveMainWords: {
+                            if (!isCurrent || !hasMainText) return [];
                             if (modelData && modelData.words && modelData.words.length > 0) {
-                                return modelData.words;
-            }
-                            return root.makeSyntheticWords(modelData ? modelData.text : "", lineStartTime, lineDuration);
+                                return root.splitTimedWordsForAdlib(modelData.words, mainText, adlibText).mainWords;
+                            }
+                            if (!hasAdlib) {
+                                return root.makeSyntheticWords(mainText, lineStartTime, lineDuration);
+                            }
+                            const mainLen = Math.max(1, mainText.replace(/\s+/g, "").length);
+                            const adlibLen = Math.max(1, adlibText.replace(/\s+/g, "").length);
+                            const mainDur = Math.max(400, Math.round(lineDuration * (mainLen / (mainLen + adlibLen))));
+                            return root.makeSyntheticWords(mainText, lineStartTime, mainDur);
                         }
+
+                        readonly property var effectiveAdlibWords: {
+                            if (!isCurrent || !hasAdlib) return [];
+                            if (modelData && modelData.words && modelData.words.length > 0) {
+                                return root.splitTimedWordsForAdlib(modelData.words, mainText, adlibText).adlibWords;
+                            }
+                            if (!hasMainText) {
+                                return root.makeSyntheticWords(adlibText, lineStartTime, lineDuration);
+                            }
+                            const mainLen = Math.max(1, mainText.replace(/\s+/g, "").length);
+                            const adlibLen = Math.max(1, adlibText.replace(/\s+/g, "").length);
+                            const mainDur = Math.max(400, Math.round(lineDuration * (mainLen / (mainLen + adlibLen))));
+                            const adlibDur = Math.max(300, lineDuration - mainDur);
+                            return root.makeSyntheticWords(adlibText, lineStartTime + mainDur, adlibDur);
+                        }
+
+                        readonly property bool isAdlibSinging: isCurrent && hasAdlib && effectiveAdlibWords.length > 0
+                            && (root.player ? (root.player.position + 70) >= effectiveAdlibWords[0].startTime : false)
 
                         readonly property var effectiveTransWords: {
                             if (!isCurrent || !hasTranslation) return [];
@@ -1415,14 +1485,14 @@ Item {
                             // Пословное караоке для активной строки (с поддержкой переноса на 2+ строк)
                             KaraokeWordLine {
                                 id: npKaraokeWordLine
-                                visible: !lyricLineDelegate.isInstrumentalLine && lyricLineDelegate.isCurrent
+                                visible: lyricLineDelegate.hasMainText && lyricLineDelegate.isCurrent
                                 anchors.top: parent.top
                                 anchors.topMargin: 10
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
                                 anchors.right: parent.right
                                 anchors.rightMargin: Math.round(parent.width * 0.08) + 24
-                                words: lyricLineDelegate.effectiveWords
+                                words: lyricLineDelegate.effectiveMainWords
                                 currentPosition: root.player ? root.player.position : 0
                                 accentColor: "#FFFFFF"
                                 primaryColor: "#FFFFFF"
@@ -1430,12 +1500,12 @@ Item {
                                 fontFamily: Theme.fontDisplay
                                 pixelSize: 22
                                 bold: true
-            }
+                            }
 
                             // Статический текст для неактивных строк (одинаковый базовый размер шрифта исключает скачок высоты при смене строки)
                             Item {
                                 id: lyricLineTextContainer
-                                visible: !lyricLineDelegate.isInstrumentalLine && !lyricLineDelegate.isCurrent
+                                visible: lyricLineDelegate.hasMainText && !lyricLineDelegate.isCurrent
                                 anchors.top: parent.top
                                 anchors.topMargin: 10
                                 anchors.left: parent.left
@@ -1450,20 +1520,76 @@ Item {
                                     anchors.left: parent.left
                                     anchors.top: parent.top
                                     width: parent.width
-                                    text: modelData.text !== "" ? modelData.text : " "
+                                    text: lyricLineDelegate.mainText !== "" ? lyricLineDelegate.mainText : " "
                                     wrapMode: Text.WordWrap
                                     font.family: Theme.fontDisplay
                                     font.pixelSize: 22
                                     font.bold: true
                                     color: Theme.textSecondary
-                }
-            }
+                                }
+                            }
+
+                            // Бэк-вокал / текст в скобках справа (Apple Music style) с плавной анимацией появления и акцента
+                            Item {
+                                id: adlibAnchorBlock
+                                visible: lyricLineDelegate.hasAdlib
+                                anchors.top: lyricLineDelegate.hasMainText
+                                    ? (lyricLineDelegate.isCurrent ? npKaraokeWordLine.bottom : lyricLineTextContainer.bottom)
+                                    : parent.top
+                                anchors.topMargin: lyricLineDelegate.hasMainText ? 4 : 10
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.right: parent.right
+                                anchors.rightMargin: Math.round(parent.width * 0.08) + 24
+                                height: lyricLineDelegate.isCurrent
+                                    ? Math.max(npAdlibKaraokeLine.implicitHeight, npAdlibKaraokeLine.height)
+                                    : lyricLineAdlibBase.implicitHeight
+
+                                transformOrigin: Item.Right
+                                scale: lyricLineDelegate.isCurrent ? (lyricLineDelegate.isAdlibSinging ? 1.04 : 0.97) : 0.94
+                                opacity: lyricLineDelegate.isCurrent ? (lyricLineDelegate.isAdlibSinging ? 0.95 : 0.68) : 0.60
+                                Behavior on scale { NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic } }
+                                Behavior on opacity { NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic } }
+
+                                transform: Translate {
+                                    y: lyricLineDelegate.isAdlibSinging ? -1.5 : 0
+                                    Behavior on y { NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic } }
+                                }
+
+                                KaraokeWordLine {
+                                    id: npAdlibKaraokeLine
+                                    visible: lyricLineDelegate.hasAdlib && lyricLineDelegate.isCurrent
+                                    anchors.fill: parent
+                                    alignment: Text.AlignRight
+                                    words: lyricLineDelegate.effectiveAdlibWords
+                                    currentPosition: root.player ? root.player.position : 0
+                                    accentColor: "#FFFFFF"
+                                    primaryColor: "#FFFFFF"
+                                    dimColor: Qt.rgba(255, 255, 255, 0.38)
+                                    fontFamily: Theme.fontDisplay
+                                    pixelSize: 16
+                                    bold: true
+                                }
+
+                                Text {
+                                    id: lyricLineAdlibBase
+                                    visible: lyricLineDelegate.hasAdlib && !lyricLineDelegate.isCurrent
+                                    anchors.fill: parent
+                                    horizontalAlignment: Text.AlignRight
+                                    text: lyricLineDelegate.adlibText
+                                    wrapMode: Text.WordWrap
+                                    font.family: Theme.fontDisplay
+                                    font.pixelSize: 16
+                                    font.bold: true
+                                    color: Theme.alpha(Theme.textSecondary, 0.80)
+                                }
+                            }
 
                             // Караоке перевода для активной строки (последовательно по словам, исключая одновременную подсветку 2-х строк)
                             KaraokeWordLine {
                                 id: lyricLineTransKaraoke
                                 visible: lyricLineDelegate.isCurrent && lyricLineDelegate.hasTranslation
-                                anchors.top: npKaraokeWordLine.bottom
+                                anchors.top: lyricLineDelegate.hasAdlib ? adlibAnchorBlock.bottom : npKaraokeWordLine.bottom
                                 anchors.topMargin: 8
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
@@ -1484,7 +1610,7 @@ Item {
                             Item {
                                 id: lyricLineTranslationContainer
                                 visible: !lyricLineDelegate.isCurrent && lyricLineDelegate.hasTranslation
-                                anchors.top: lyricLineTextContainer.bottom
+                                anchors.top: lyricLineDelegate.hasAdlib ? adlibAnchorBlock.bottom : lyricLineTextContainer.bottom
                                 anchors.topMargin: 8
                                 anchors.left: parent.left
                                 anchors.leftMargin: 8
