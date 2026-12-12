@@ -305,6 +305,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
         const bool isSpotify = item.value(QStringLiteral("isSpotify")).toBool() || isOnline;
         setIsSpotifyTrack(isSpotify);
 
+        const bool autoPlay = !m_preservePausedOnTrackChange;
         if (isOnline) {
             const QString artist = item.value(QStringLiteral("artist")).toString();
             const QString title = item.value(QStringLiteral("title")).toString();
@@ -316,7 +317,7 @@ AudioPlayer::AudioPlayer(QObject *parent)
             prepareForOnlineTrack(artist, title, album, cover, dur);
 
             SpotifyManager *sm = SpotifyManager::instance();
-            if (sm) {
+            if (autoPlay && sm) {
                 sm->streamOnlineTrack(artist, title, cover, album, dur, this);
             }
             return;
@@ -325,6 +326,9 @@ AudioPlayer::AudioPlayer(QObject *parent)
         if (!filePath.isEmpty()) {
             if (m_isRestoringSession) {
                 loadTrack(filePath, m_pendingRestorePosition, m_pendingAutoPlay);
+            } else if (!autoPlay) {
+                setIsSpotifyTrack(false);
+                loadTrack(filePath, 0, false);
             } else {
                 openFile(QUrl::fromLocalFile(filePath));
             }
@@ -687,8 +691,9 @@ void AudioPlayer::playNext()
     }
     cancelCrossfade();
     ++m_manualSwitchGeneration;
+    const bool wasPlaying = isPlaying();
     m_isFadingToPause = false;
-    if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
+    if (wasPlaying && !m_isDsdTrack && m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
         m_isSwitchingTrack = true;
         const quint64 switchGen = m_manualSwitchGeneration;
         const int fadeTime = qMin(m_switchFadeMs, 110);
@@ -701,7 +706,9 @@ void AudioPlayer::playNext()
         });
     } else {
         m_isSwitchingTrack = false;
+        m_preservePausedOnTrackChange = !wasPlaying;
         m_playbackQueue.playNext(false);
+        m_preservePausedOnTrackChange = false;
     }
 }
 
@@ -719,8 +726,9 @@ void AudioPlayer::playPrevious()
         return;
     }
 
+    const bool wasPlaying = isPlaying();
     m_isFadingToPause = false;
-    if (m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
+    if (wasPlaying && !m_isDsdTrack && m_player && m_player->playbackState() == QMediaPlayer::PlayingState) {
         m_isSwitchingTrack = true;
         const quint64 switchGen = m_manualSwitchGeneration;
         const int fadeTime = qMin(m_switchFadeMs, 110);
@@ -733,7 +741,9 @@ void AudioPlayer::playPrevious()
         });
     } else {
         m_isSwitchingTrack = false;
+        m_preservePausedOnTrackChange = !wasPlaying;
         m_playbackQueue.playPrevious();
+        m_preservePausedOnTrackChange = false;
     }
 }
 
@@ -852,6 +862,9 @@ void AudioPlayer::loadTrack(const QString &localFilePath, qint64 startPosition, 
     m_pendingAutoPlay = autoPlay;
     if (startPosition > 0) {
         m_lastReportedPos = startPosition;
+    } else {
+        m_lastReportedPos = 0;
+        emit positionChanged(0);
     }
 
     // Проверяем или запускаем анализ тишины для трека

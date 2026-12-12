@@ -576,6 +576,8 @@ private:
     bool m_wasPlayingBeforeQuit{false};
     bool m_isFadingToPause{false};
     bool m_isSwitchingTrack{false};
+    // Сохраняем паузу при ручном переключении трека вперёд/назад в остановленном состоянии
+    bool m_preservePausedOnTrackChange{false};
     bool m_isReleasingFileForWrite{false};
     quint64 m_manualSwitchGeneration{0};
     int m_consecutivePlaybackFailures{0};
