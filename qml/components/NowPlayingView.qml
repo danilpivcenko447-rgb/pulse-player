@@ -1415,10 +1415,10 @@ Item {
 
                         readonly property bool hasTranslation: !!(root.lyricsManager && root.lyricsManager.isTranslated && modelData && modelData.translation)
                         readonly property real mainTextHeight: hasMainText
-                            ? (isCurrent ? Math.max(npKaraokeWordLine.implicitHeight, npKaraokeWordLine.height) : lyricLineTextBase.implicitHeight)
+                            ? (isCurrent ? npKaraokeWordLine.implicitHeight : lyricLineTextBase.implicitHeight)
                             : 0
                         readonly property real adlibTextHeight: hasAdlib
-                            ? ((isCurrent ? Math.max(npAdlibKaraokeLine.implicitHeight, npAdlibKaraokeLine.height) : lyricLineAdlibBase.implicitHeight) + (hasMainText ? 4 : 0))
+                            ? ((isCurrent ? npAdlibKaraokeLine.implicitHeight : lyricLineAdlibBase.implicitHeight) + (hasMainText ? 4 : 0))
                             : 0
 
                         readonly property real transTextHeight: hasTranslation
@@ -1492,9 +1492,19 @@ Item {
                         readonly property bool isAdlibSinging: isCurrent && hasAdlib && effectiveAdlibWords.length > 0
                             && (root.player ? (root.player.position + 70) >= effectiveAdlibWords[0].startTime : false)
 
+                        readonly property bool isRightOnlyLine: hasAdlib && !hasMainText
+                        readonly property string displayTransText: {
+                            if (!hasTranslation || !modelData || !modelData.translation) return "";
+                            var tr = ("" + modelData.translation).trim();
+                            if (isRightOnlyLine) {
+                                tr = tr.replace(/^\s*\(([^()]+)\)\s*$/, "$1").trim();
+                            }
+                            return tr;
+                        }
+
                         readonly property var effectiveTransWords: {
                             if (!isCurrent || !hasTranslation) return [];
-                            return root.makeSyntheticWords(modelData ? modelData.translation : "", lineStartTime, lineDuration);
+                            return root.makeSyntheticWords(displayTransText, lineStartTime, lineDuration);
                         }
 
                         // ВАЖНО: точка масштабирования строго слева, чтобы строка расширялась вправо и никогда не срезала начальную букву слева
@@ -1583,7 +1593,7 @@ Item {
                                 anchors.right: parent.right
                                 anchors.rightMargin: Math.round(parent.width * 0.08) + 24
                                 height: lyricLineDelegate.isCurrent
-                                    ? Math.max(npAdlibKaraokeLine.implicitHeight, npAdlibKaraokeLine.height)
+                                    ? npAdlibKaraokeLine.implicitHeight
                                     : lyricLineAdlibBase.implicitHeight
 
                                 transformOrigin: Item.Right
@@ -1600,7 +1610,9 @@ Item {
                                 KaraokeWordLine {
                                     id: npAdlibKaraokeLine
                                     visible: lyricLineDelegate.hasAdlib && lyricLineDelegate.isCurrent
-                                    anchors.fill: parent
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
                                     alignment: Text.AlignRight
                                     words: lyricLineDelegate.effectiveAdlibWords
                                     currentPosition: root.player ? root.player.position : 0
@@ -1615,7 +1627,9 @@ Item {
                                 Text {
                                     id: lyricLineAdlibBase
                                     visible: lyricLineDelegate.hasAdlib && !lyricLineDelegate.isCurrent
-                                    anchors.fill: parent
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
                                     horizontalAlignment: Text.AlignRight
                                     text: lyricLineDelegate.adlibText
                                     wrapMode: Text.WordWrap
@@ -1636,6 +1650,7 @@ Item {
                                 anchors.leftMargin: 8
                                 anchors.right: parent.right
                                 anchors.rightMargin: Math.round(parent.width * 0.08) + 24
+                                alignment: lyricLineDelegate.isRightOnlyLine ? Text.AlignRight : Text.AlignLeft
                                 words: lyricLineDelegate.effectiveTransWords
                                 currentPosition: root.player ? root.player.position : 0
                                 enableScale: false
@@ -1665,7 +1680,8 @@ Item {
                                     anchors.left: parent.left
                                     anchors.top: parent.top
                                     width: parent.width
-                                    text: (modelData && modelData.translation) ? modelData.translation : ""
+                                    horizontalAlignment: lyricLineDelegate.isRightOnlyLine ? Text.AlignRight : Text.AlignLeft
+                                    text: lyricLineDelegate.displayTransText
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 16
                                     font.bold: false
