@@ -225,18 +225,29 @@ Item {
         return wordsList;
     }
 
-    // Отделяет хвостовой бэк-вокал в скобках (например, "(hey)" или "(Oh, woo, woo)")
-    // от основного текста строки и убирает внешние скобки для отдельного отображения справа.
+    // Отделяет бэк-вокал / продюсер-теги в скобках из любого места строки (начало, середина, конец)
+    // и убирает внешние скобки, сохраняя относительную позицию для синтетических таймингов LRC.
     function splitParentheticalLyrics(rawText) {
-        if (!rawText) return { main: "", adlib: "" };
+        if (!rawText) return { main: "", adlib: "", adlibRatio: 0.5 };
         var str = ("" + rawText).trim();
-        var m = str.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
-        if (!m) {
-            return { main: str, adlib: "" };
+        var re = /\(([^()]+)\)/g;
+        var matches = [];
+        var firstIdx = -1;
+        var match;
+        while ((match = re.exec(str)) !== null) {
+            if (firstIdx < 0) firstIdx = match.index;
+            var inner = (match[1] || "").trim();
+            if (inner.length > 0) matches.push(inner);
         }
+        if (matches.length === 0) {
+            return { main: str, adlib: "", adlibRatio: 0.5 };
+        }
+        var mainStr = str.replace(/\s*\([^()]+\)\s*/g, " ").replace(/\s+/g, " ").trim();
+        var ratio = (str.length > 0 && firstIdx >= 0) ? Math.max(0.0, Math.min(0.85, firstIdx / str.length)) : 0.5;
         return {
-            main: (m[1] || "").trim(),
-            adlib: (m[2] || "").trim()
+            main: mainStr,
+            adlib: matches.join("  "),
+            adlibRatio: ratio
         };
     }
 
@@ -246,9 +257,7 @@ Item {
         for (var k = 0; k < wordSlice.length; k++) {
             var item = wordSlice[k];
             var w = item && item.word ? ("" + item.word) : "";
-            if (k === 0) w = w.replace(/^\s*\(/, "");
-            if (k === wordSlice.length - 1) w = w.replace(/\)\s*$/, "");
-            w = w.trim();
+            w = w.replace(/^\s*\(/, "").replace(/\)\s*$/, "").trim();
             if (w.length > 0) {
                 out.push({
                     word: w,
@@ -270,16 +279,30 @@ Item {
         if (!mainText || mainText.length === 0) {
             return { mainWords: [], adlibWords: stripOuterParensFromWords(words) };
         }
-        for (var i = words.length - 1; i >= 0; i--) {
-            var w = words[i] && words[i].word ? ("" + words[i].word).trim() : "";
-            if (w.indexOf("(") === 0) {
-                return {
-                    mainWords: words.slice(0, i),
-                    adlibWords: stripOuterParensFromWords(words.slice(i))
-                };
+        // Выделяем слова внутри (...) в любом месте строки, сохраняя их реальные startTime/endTime
+        var mainWords = [];
+        var rawAdlibWords = [];
+        var inParen = false;
+        for (var i = 0; i < words.length; i++) {
+            var item = words[i];
+            var w = item && item.word ? ("" + item.word).trim() : "";
+            var startsParen = w.indexOf("(") >= 0;
+            var endsParen = w.indexOf(")") >= 0;
+            if (inParen || startsParen) {
+                rawAdlibWords.push(item);
+                if (startsParen && !endsParen) {
+                    inParen = true;
+                } else if (endsParen) {
+                    inParen = false;
+                }
+            } else {
+                mainWords.push(item);
             }
         }
-        return { mainWords: words, adlibWords: [] };
+        return {
+            mainWords: mainWords,
+            adlibWords: stripOuterParensFromWords(rawAdlibWords)
+        };
     }
 
 
@@ -1444,13 +1467,7 @@ Item {
                             if (modelData && modelData.words && modelData.words.length > 0) {
                                 return root.splitTimedWordsForAdlib(modelData.words, mainText, adlibText).mainWords;
                             }
-                            if (!hasAdlib) {
-                                return root.makeSyntheticWords(mainText, lineStartTime, lineDuration);
-                            }
-                            const mainLen = Math.max(1, mainText.replace(/\s+/g, "").length);
-                            const adlibLen = Math.max(1, adlibText.replace(/\s+/g, "").length);
-                            const mainDur = Math.max(400, Math.round(lineDuration * (mainLen / (mainLen + adlibLen))));
-                            return root.makeSyntheticWords(mainText, lineStartTime, mainDur);
+                            return root.makeSyntheticWords(mainText, lineStartTime, lineDuration);
                         }
 
                         readonly property var effectiveAdlibWords: {
@@ -1461,11 +1478,15 @@ Item {
                             if (!hasMainText) {
                                 return root.makeSyntheticWords(adlibText, lineStartTime, lineDuration);
                             }
-                            const mainLen = Math.max(1, mainText.replace(/\s+/g, "").length);
+                            // В обычном LRC без пословных меток запускаем бэк-вокал параллельно по его позиции в строке (или с середины),
+                            // а не строго после окончания всей основной фразы
+                            const startRatio = Math.min(0.55, parsedLine.adlibRatio !== undefined ? parsedLine.adlibRatio : 0.5);
+                            const adlibStart = lineStartTime + Math.round(lineDuration * startRatio);
                             const adlibLen = Math.max(1, adlibText.replace(/\s+/g, "").length);
-                            const mainDur = Math.max(400, Math.round(lineDuration * (mainLen / (mainLen + adlibLen))));
-                            const adlibDur = Math.max(300, lineDuration - mainDur);
-                            return root.makeSyntheticWords(adlibText, lineStartTime + mainDur, adlibDur);
+                            const mainLen = Math.max(1, mainText.replace(/\s+/g, "").length);
+                            const rawDur = Math.round(lineDuration * Math.min(0.75, Math.max(0.30, adlibLen / (mainLen + adlibLen) + 0.15)));
+                            const adlibDur = Math.max(350, Math.min(rawDur, (lineStartTime + lineDuration) - adlibStart));
+                            return root.makeSyntheticWords(adlibText, adlibStart, adlibDur);
                         }
 
                         readonly property bool isAdlibSinging: isCurrent && hasAdlib && effectiveAdlibWords.length > 0
