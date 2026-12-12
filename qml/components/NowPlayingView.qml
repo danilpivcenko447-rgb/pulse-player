@@ -226,11 +226,11 @@ Item {
     }
 
     // Отделяет хвостовой бэк-вокал в скобках (например, "(hey)" или "(Oh, woo, woo)")
-    // от основного текста строки для отдельного отображения справа в стиле Apple Music.
+    // от основного текста строки и убирает внешние скобки для отдельного отображения справа.
     function splitParentheticalLyrics(rawText) {
         if (!rawText) return { main: "", adlib: "" };
         var str = ("" + rawText).trim();
-        var m = str.match(/^(.*?)\s*(\([^()]+\))\s*$/);
+        var m = str.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
         if (!m) {
             return { main: str, adlib: "" };
         }
@@ -238,6 +238,26 @@ Item {
             main: (m[1] || "").trim(),
             adlib: (m[2] || "").trim()
         };
+    }
+
+    function stripOuterParensFromWords(wordSlice) {
+        if (!wordSlice || wordSlice.length === 0) return [];
+        var out = [];
+        for (var k = 0; k < wordSlice.length; k++) {
+            var item = wordSlice[k];
+            var w = item && item.word ? ("" + item.word) : "";
+            if (k === 0) w = w.replace(/^\s*\(/, "");
+            if (k === wordSlice.length - 1) w = w.replace(/\)\s*$/, "");
+            w = w.trim();
+            if (w.length > 0) {
+                out.push({
+                    word: w,
+                    startTime: item.startTime,
+                    endTime: item.endTime
+                });
+            }
+        }
+        return out;
     }
 
     function splitTimedWordsForAdlib(words, mainText, adlibText) {
@@ -248,14 +268,14 @@ Item {
             return { mainWords: [], adlibWords: [] };
         }
         if (!mainText || mainText.length === 0) {
-            return { mainWords: [], adlibWords: words };
+            return { mainWords: [], adlibWords: stripOuterParensFromWords(words) };
         }
         for (var i = words.length - 1; i >= 0; i--) {
             var w = words[i] && words[i].word ? ("" + words[i].word).trim() : "";
             if (w.indexOf("(") === 0) {
                 return {
                     mainWords: words.slice(0, i),
-                    adlibWords: words.slice(i)
+                    adlibWords: stripOuterParensFromWords(words.slice(i))
                 };
             }
         }
