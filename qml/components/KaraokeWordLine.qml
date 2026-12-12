@@ -28,14 +28,13 @@ Item {
 
     Flow {
         id: wordsFlow
-        // Центрируем или прижимаем вправо без конфликта left/right якорей
+        // Ширина всегда равна parent.width (иначе привязка к implicitWidth схлопывает Flow до 1 слова в строке),
+        // а горизонтальное смещение считаем по фактической ширине childrenRect.width.
         x: (root.alignment === Text.AlignHCenter)
-            ? Math.max(0, (parent.width - width) * 0.5)
-            : ((root.alignment === Text.AlignRight) ? Math.max(0, parent.width - width) : 0)
+            ? Math.max(0, (parent.width - childrenRect.width) * 0.5)
+            : ((root.alignment === Text.AlignRight) ? Math.max(0, parent.width - childrenRect.width) : 0)
         anchors.top: parent.top
-        width: (root.alignment === Text.AlignHCenter || root.alignment === Text.AlignRight)
-            ? Math.min(parent.width, implicitWidth)
-            : parent.width
+        width: parent.width
         spacing: (root.pixelSize < 20) ? 6 : 8
 
         Repeater {
