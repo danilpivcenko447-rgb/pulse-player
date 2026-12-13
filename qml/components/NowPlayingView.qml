@@ -268,7 +268,7 @@ Item {
         if (adlibParts.length === 0) {
             return { main: str, adlib: "", adlibRatio: 0.5 };
         }
-        var mainStr = mainParts.join(" ").replace(/\s+/g, " ").trim();
+        var mainStr = mainParts.join(" ").replace(/\s+/g, " ").replace(/\s+([.,!?;:])/g, "$1").trim();
         var ratio = (str.length > 0 && firstIdx >= 0) ? Math.max(0.0, Math.min(0.85, firstIdx / str.length)) : 0.5;
         return {
             main: mainStr,
@@ -1460,6 +1460,12 @@ Item {
                         readonly property bool hasAdlib: !isInstrumentalLine && adlibText.length > 0
 
                         readonly property bool hasTranslation: !!(root.lyricsManager && root.lyricsManager.isTranslated && modelData && modelData.translation)
+                        readonly property var parsedTransLine: root.splitParentheticalLyrics(hasTranslation ? modelData.translation : "")
+                        readonly property string transMainText: parsedTransLine.main
+                        readonly property string transAdlibText: parsedTransLine.adlib
+                        readonly property bool hasTransMain: hasTranslation && transMainText.length > 0
+                        readonly property bool hasTransAdlib: hasTranslation && transAdlibText.length > 0
+
                         readonly property real mainTextHeight: hasMainText
                             ? (isCurrent ? npKaraokeWordLine.implicitHeight : lyricLineTextBase.implicitHeight)
                             : 0
@@ -1467,11 +1473,14 @@ Item {
                             ? ((isCurrent ? npAdlibKaraokeLine.implicitHeight : lyricLineAdlibBase.implicitHeight) + (hasMainText ? 4 : 0))
                             : 0
 
-                        readonly property real transTextHeight: hasTranslation
-                            ? ((isCurrent ? Math.max(lyricLineTransKaraoke.implicitHeight, lyricLineTransKaraoke.height) : lyricLineTransBase.implicitHeight) + 8)
+                        readonly property real transMainHeight: hasTransMain
+                            ? ((isCurrent ? lyricLineTransKaraoke.implicitHeight : lyricLineTransBase.implicitHeight) + 8)
+                            : 0
+                        readonly property real transAdlibHeight: hasTransAdlib
+                            ? ((isCurrent ? npTransAdlibKaraokeLine.implicitHeight : lyricLineTransAdlibBase.implicitHeight) + (hasTransMain ? 4 : 8))
                             : 0
 
-                        height: isInstrumentalLine ? 48 : (mainTextHeight + adlibTextHeight + transTextHeight + 20)
+                        height: isInstrumentalLine ? 48 : (mainTextHeight + adlibTextHeight + transMainHeight + transAdlibHeight + 20)
 
                         readonly property bool isInstrumentalLine: !!modelData.isInstrumental
                             || (typeof modelData.text === "string" && (
@@ -1539,19 +1548,30 @@ Item {
                             && (root.player ? (root.player.position + 70) >= effectiveAdlibWords[0].startTime : false)
 
                         readonly property bool isRightOnlyLine: hasAdlib && !hasMainText
-                        readonly property string displayTransText: {
-                            if (!hasTranslation || !modelData || !modelData.translation) return "";
-                            var tr = ("" + modelData.translation).trim();
-                            if (isRightOnlyLine) {
-                                tr = tr.replace(/[()]/g, "").replace(/\s+/g, " ").trim();
-                            }
-                            return tr;
+
+                        readonly property var effectiveTransMainWords: {
+                            if (!isCurrent || !hasTransMain) return [];
+                            return root.makeSyntheticWords(transMainText, lineStartTime, lineDuration);
                         }
 
-                        readonly property var effectiveTransWords: {
-                            if (!isCurrent || !hasTranslation) return [];
-                            return root.makeSyntheticWords(displayTransText, lineStartTime, lineDuration);
+                        readonly property var effectiveTransAdlibWords: {
+                            if (!isCurrent || !hasTransAdlib) return [];
+                            if (!hasTransMain) {
+                                return root.makeSyntheticWords(transAdlibText, lineStartTime, lineDuration);
+                            }
+                            const startRatio = Math.min(0.55, parsedTransLine.adlibRatio !== undefined ? parsedTransLine.adlibRatio : 0.5);
+                            const adlibStart = (hasAdlib && effectiveAdlibWords.length > 0)
+                                ? effectiveAdlibWords[0].startTime
+                                : (lineStartTime + Math.round(lineDuration * startRatio));
+                            const adlibLen = Math.max(1, transAdlibText.replace(/\s+/g, "").length);
+                            const mainLen = Math.max(1, transMainText.replace(/\s+/g, "").length);
+                            const rawDur = Math.round(lineDuration * Math.min(0.75, Math.max(0.30, adlibLen / (mainLen + adlibLen) + 0.15)));
+                            const adlibDur = Math.max(350, Math.min(rawDur, (lineStartTime + lineDuration) - adlibStart));
+                            return root.makeSyntheticWords(transAdlibText, adlibStart, adlibDur);
                         }
+
+                        readonly property bool isTransAdlibSinging: isCurrent && hasTransAdlib && effectiveTransAdlibWords.length > 0
+                            && (root.player ? (root.player.position + 70) >= effectiveTransAdlibWords[0].startTime : false)
 
                         // ВАЖНО: точка масштабирования строго слева, чтобы строка расширялась вправо и никогда не срезала начальную букву слева
                         transformOrigin: Item.Left
@@ -1686,10 +1706,10 @@ Item {
                                 }
                             }
 
-                            // Караоке перевода для активной строки (последовательно по словам, исключая одновременную подсветку 2-х строк)
+                            // Караоке перевода для активной строки (с той же анимацией микро-подъёма и 2x чёткостью, как у оригинала)
                             KaraokeWordLine {
                                 id: lyricLineTransKaraoke
-                                visible: lyricLineDelegate.isCurrent && lyricLineDelegate.hasTranslation
+                                visible: lyricLineDelegate.isCurrent && lyricLineDelegate.hasTransMain
                                 anchors.top: lyricLineDelegate.hasAdlib ? adlibAnchorBlock.bottom : npKaraokeWordLine.bottom
                                 anchors.topMargin: 8
                                 anchors.left: parent.left
@@ -1697,21 +1717,21 @@ Item {
                                 anchors.right: parent.right
                                 anchors.rightMargin: Math.round(parent.width * 0.08) + 24
                                 alignment: lyricLineDelegate.isRightOnlyLine ? Text.AlignRight : Text.AlignLeft
-                                words: lyricLineDelegate.effectiveTransWords
+                                words: lyricLineDelegate.effectiveTransMainWords
                                 currentPosition: root.player ? root.player.position : 0
-                                enableScale: false
+                                enableScale: true
                                 accentColor: "#FFFFFF"
                                 primaryColor: "#FFFFFF"
                                 dimColor: Qt.rgba(255, 255, 255, 0.50)
                                 fontFamily: Theme.fontFamily
                                 pixelSize: 16
                                 bold: true
-            }
+                            }
 
                             // Статический перевод для неактивных строк
                             Item {
                                 id: lyricLineTranslationContainer
-                                visible: !lyricLineDelegate.isCurrent && lyricLineDelegate.hasTranslation
+                                visible: !lyricLineDelegate.isCurrent && lyricLineDelegate.hasTransMain
                                 anchors.top: lyricLineDelegate.hasAdlib ? adlibAnchorBlock.bottom : lyricLineTextContainer.bottom
                                 anchors.topMargin: 8
                                 anchors.left: parent.left
@@ -1727,12 +1747,73 @@ Item {
                                     anchors.top: parent.top
                                     width: parent.width
                                     horizontalAlignment: lyricLineDelegate.isRightOnlyLine ? Text.AlignRight : Text.AlignLeft
-                                    text: lyricLineDelegate.displayTransText
+                                    text: lyricLineDelegate.transMainText
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 16
                                     font.bold: false
                                     color: Qt.rgba(255, 255, 255, 0.58)
                                     wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            // Перевод текста в скобках справа (под правым блоком оригинала) с плавной анимацией
+                            Item {
+                                id: transAdlibBlock
+                                visible: lyricLineDelegate.hasTransAdlib
+                                anchors.top: lyricLineDelegate.hasTransMain
+                                    ? (lyricLineDelegate.isCurrent ? lyricLineTransKaraoke.bottom : lyricLineTranslationContainer.bottom)
+                                    : (lyricLineDelegate.hasAdlib ? adlibAnchorBlock.bottom : (lyricLineDelegate.isCurrent ? npKaraokeWordLine.bottom : lyricLineTextContainer.bottom))
+                                anchors.topMargin: lyricLineDelegate.hasTransMain ? 4 : 8
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.right: parent.right
+                                anchors.rightMargin: Math.round(parent.width * 0.08) + 24
+                                height: lyricLineDelegate.isCurrent
+                                    ? npTransAdlibKaraokeLine.implicitHeight
+                                    : lyricLineTransAdlibBase.implicitHeight
+
+                                transformOrigin: Item.Right
+                                scale: lyricLineDelegate.isCurrent ? (lyricLineDelegate.isTransAdlibSinging ? 1.04 : 0.97) : 0.94
+                                opacity: lyricLineDelegate.isCurrent ? (lyricLineDelegate.isTransAdlibSinging ? 0.95 : 0.68) : 0.60
+                                Behavior on scale { NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic } }
+                                Behavior on opacity { NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic } }
+
+                                transform: Translate {
+                                    y: lyricLineDelegate.isTransAdlibSinging ? -1.5 : 0
+                                    Behavior on y { NumberAnimation { duration: Theme.duration(260); easing.type: Easing.OutCubic } }
+                                }
+
+                                KaraokeWordLine {
+                                    id: npTransAdlibKaraokeLine
+                                    visible: lyricLineDelegate.hasTransAdlib && lyricLineDelegate.isCurrent
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    alignment: Text.AlignRight
+                                    words: lyricLineDelegate.effectiveTransAdlibWords
+                                    currentPosition: root.player ? root.player.position : 0
+                                    enableScale: true
+                                    accentColor: "#FFFFFF"
+                                    primaryColor: "#FFFFFF"
+                                    dimColor: Qt.rgba(255, 255, 255, 0.42)
+                                    fontFamily: Theme.fontFamily
+                                    pixelSize: 14
+                                    bold: true
+                                }
+
+                                Text {
+                                    id: lyricLineTransAdlibBase
+                                    visible: lyricLineDelegate.hasTransAdlib && !lyricLineDelegate.isCurrent
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    horizontalAlignment: Text.AlignRight
+                                    text: lyricLineDelegate.transAdlibText
+                                    wrapMode: Text.WordWrap
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 14
+                                    font.bold: false
+                                    color: Theme.alpha(Theme.textSecondary, 0.72)
                                 }
                             }
 
