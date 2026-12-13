@@ -282,15 +282,38 @@ Item {
         var out = [];
         for (var k = 0; k < wordSlice.length; k++) {
             var item = wordSlice[k];
-            var w = item && item.word ? ("" + item.word) : "";
-            // Убираем скобки даже перед знаками препинания (например, "wah)," -> "wah,")
-            w = w.replace(/[()]/g, "").trim();
+            var raw = item && item.word ? ("" + item.word) : "";
+            var w = raw.replace(/[()]/g, "").trim();
             if (w.length > 0) {
-                out.push({
+                var entry = {
                     word: w,
                     startTime: item.startTime,
                     endTime: item.endTime
-                });
+                };
+                if (item.syllables && item.syllables.length > 0) {
+                    var moved = [];
+                    var pos = 0;
+                    for (var c = 0; c < raw.length; c++) {
+                        moved.push(pos);
+                        var ch = raw.charAt(c);
+                        if (ch !== "(" && ch !== ")") pos++;
+                    }
+                    moved.push(pos);
+                    var syls = [];
+                    for (var s = 0; s < item.syllables.length; s++) {
+                        var syl = item.syllables[s];
+                        var sc = Math.max(0, Math.min(w.length, moved[Math.min(raw.length, Math.max(0, syl.startChar))] || 0));
+                        var ec = Math.max(sc, Math.min(w.length, moved[Math.min(raw.length, Math.max(0, syl.endChar))] || w.length));
+                        syls.push({
+                            startTime: syl.startTime,
+                            endTime: syl.endTime,
+                            startChar: sc,
+                            endChar: ec
+                        });
+                    }
+                    entry.syllables = syls;
+                }
+                out.push(entry);
             }
         }
         return out;

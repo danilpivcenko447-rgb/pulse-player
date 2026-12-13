@@ -17,6 +17,17 @@ class QNetworkAccessManager;
 class QNetworkReply;
 
 /**
+ * @brief Слог внутри слова с собственными временными границами (посимвольные сдвиги)
+ */
+struct LyricSyllableEntry
+{
+    qint64 startTimeMs = 0; // Время начала слога
+    qint64 endTimeMs = 0;   // Время окончания слога
+    int startChar = 0;      // Начальный индекс символа в слове
+    int endChar = 0;        // Конечный индекс символа в слове
+};
+
+/**
  * @brief Структура отдельного слова в строке караоке с временными границами
  */
 struct LyricWordEntry
@@ -24,6 +35,7 @@ struct LyricWordEntry
     qint64 startTimeMs = 0; // Время начала произношения/пения слова
     qint64 endTimeMs = 0;   // Время окончания слова
     QString word;           // Текст слова
+    QList<LyricSyllableEntry> syllables; // Слоги внутри слова (пусто, если слово не делилось)
 };
 
 /**

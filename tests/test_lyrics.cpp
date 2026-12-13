@@ -24,6 +24,7 @@ private slots:
     void testInstrumentalBreaks();
     void testEllipsisAsInstrumental();
     void testAvailableProvidersCatalog();
+    void testSyllableGluing();
 };
 
 void TestLyrics::testEmptyAndGarbageLrc()
@@ -439,6 +440,35 @@ void TestLyrics::testAvailableProvidersCatalog()
     QVERIFY(ids.contains(QStringLiteral("local_file")));
     QVERIFY(ids.contains(QStringLiteral("whisper")));
     QVERIFY(ids.contains(QStringLiteral("instrumental")));
+}
+
+void TestLyrics::testSyllableGluing()
+{
+    // Проверяем склейку слогов Enhanced LRC без пробела в единое слово с массивом LyricSyllableEntry
+    const QString elrc = QStringLiteral(
+        "[00:31.83]<00:31.83>e<00:31.99>nough <00:32.50>now\n"
+    );
+    QList<LyricLineEntry> lines;
+    qint64 offset = 0;
+    QVERIFY(LyricsManager::parseLrcString(elrc, lines, offset));
+    QCOMPARE(lines.size(), 1);
+    QCOMPARE(lines[0].words.size(), 2);
+
+    const auto &firstWord = lines[0].words[0];
+    QCOMPARE(firstWord.word, QStringLiteral("enough"));
+    QCOMPARE(firstWord.startTimeMs, 31830);
+    QCOMPARE(firstWord.syllables.size(), 2);
+    QCOMPARE(firstWord.syllables[0].startChar, 0);
+    QCOMPARE(firstWord.syllables[0].endChar, 1);
+    QCOMPARE(firstWord.syllables[0].startTimeMs, 31830);
+    QCOMPARE(firstWord.syllables[0].endTimeMs, 31990);
+    QCOMPARE(firstWord.syllables[1].startChar, 1);
+    QCOMPARE(firstWord.syllables[1].endChar, 6);
+    QCOMPARE(firstWord.syllables[1].startTimeMs, 31990);
+
+    const auto &secondWord = lines[0].words[1];
+    QCOMPARE(secondWord.word, QStringLiteral("now"));
+    QVERIFY(secondWord.syllables.isEmpty());
 }
 
 QTEST_MAIN(TestLyrics)

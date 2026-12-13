@@ -2,15 +2,14 @@ import QtQuick
 import QtQuick.Layouts
 import MusicPlayer
 
-// Пословное отображение строки караоке с ультра-плавной анимацией прогрессивной заливки по буквам
-// В стиле Spotify / Apple Music: стабильная типографика без дергания/зума слов, шелковистая интерполяция заливки
+// Пословное/послоговое отображение строки караоке (в стиле BitChord / Apple Music):
+// мягкий градиентный край заливки (12 px shader wipe), поддержка LyricSyllable внутри слова и плавный микро-подъём активного слова.
 Item {
     id: root
 
     property var words: []
     property real currentPosition: 0
     // Компенсация задержки аудиовывода WASAPI/буфера звуковой карты + зрительное опережение (~70 мс)
-    // Создаёт идеальное совпадение подсветки буквы со звуком вокала в наушниках/колонках (Apple Music style)
     property int leadInMs: 70
     readonly property real syncPosition: currentPosition + leadInMs
     property color accentColor: Theme.primary
@@ -19,8 +18,31 @@ Item {
     property string fontFamily: Theme.fontDisplay
     property int pixelSize: 24
     property bool bold: true
-    property bool enableScale: false
+    property bool enableScale: true
     property int alignment: Text.AlignLeft
+
+    function computeWordProgress(wordData, wordText, wStart, wEnd, syncPos) {
+        if (syncPos <= wStart) return 0.0;
+        if (syncPos >= wEnd) return 1.0;
+        if (wordData && wordData.syllables && wordData.syllables.length > 0 && wordText.length > 0) {
+            const syls = wordData.syllables;
+            const totalChars = Math.max(1, wordText.length);
+            for (let i = 0; i < syls.length; ++i) {
+                const syl = syls[i];
+                if (syncPos < syl.startTime) {
+                    return Math.max(0.0, Math.min(1.0, syl.startChar / totalChars));
+                }
+                if (syncPos < syl.endTime) {
+                    const span = Math.max(1, syl.endTime - syl.startTime);
+                    const through = (syncPos - syl.startTime) / span;
+                    const chars = syl.startChar + through * (syl.endChar - syl.startChar);
+                    return Math.max(0.0, Math.min(1.0, chars / totalChars));
+                }
+            }
+            return 1.0;
+        }
+        return Math.max(0.0, Math.min(1.0, (syncPos - wStart) / Math.max(1, (wEnd - wStart))));
+    }
 
     implicitWidth: wordsFlow.implicitWidth
     implicitHeight: Math.max(wordsFlow.implicitHeight, wordsFlow.childrenRect.height)
@@ -48,14 +70,20 @@ Item {
                 readonly property real wEnd: (modelData && modelData.endTime !== undefined) ? modelData.endTime : (wStart + 350)
                 readonly property bool isPast: root.syncPosition >= wEnd
                 readonly property bool isSinging: root.syncPosition >= wStart && root.syncPosition < wEnd
-                readonly property real wordProgress: isSinging
-                    ? Math.max(0.0, Math.min(1.0, (root.syncPosition - wStart) / Math.max(1, (wEnd - wStart))))
-                    : (isPast ? 1.0 : 0.0)
+                readonly property real wordProgress: root.computeWordProgress(
+                    modelData, wordText, wStart, wEnd, root.syncPosition
+                )
+                readonly property real singEnvelope: isSinging ? Math.sin(Math.PI * wordProgress) : 0.0
 
                 implicitWidth: baseText.implicitWidth
                 implicitHeight: baseText.implicitHeight
+                transformOrigin: Item.Bottom
+                scale: (root.enableScale && isSinging) ? (1.0 + 0.032 * singEnvelope) : 1.0
+                transform: Translate {
+                    y: (root.enableScale && wordDelegate.isSinging) ? (-1.8 * wordDelegate.singEnvelope) : 0.0
+                }
 
-                // 1. Базовый фоновый слой слова: приглушённый для будущих слов, яркий для уже спетых
+                // 1. Базовый текст слова; во время пения (isSinging) служит текстурой-источником для мягкого градиентного шейдера
                 Text {
                     id: baseText
                     anchors.fill: parent
@@ -64,27 +92,23 @@ Item {
                     font.pixelSize: root.pixelSize
                     font.bold: root.bold
                     color: wordDelegate.isPast ? root.primaryColor : root.dimColor
+                    layer.enabled: wordDelegate.isSinging
+                    layer.smooth: true
                 }
 
-                // 2. Слой прогрессивной активной заливки по буквам слева направо (субпиксельная ширина без лишних аллокаций аниматоров)
-                Item {
-                    id: fillContainer
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    width: wordDelegate.isPast ? parent.width : (wordDelegate.isSinging ? (parent.width * wordDelegate.wordProgress) : 0)
-                    clip: true
-                    visible: wordDelegate.isSinging || wordDelegate.isPast
+                // 2. Мягкий градиентный переход заливки шириной 12 px (без жёсткого среза clip: true)
+                ShaderEffect {
+                    anchors.fill: parent
+                    visible: wordDelegate.isSinging
 
-                    Text {
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        text: wordDelegate.wordText
-                        font.family: root.fontFamily
-                        font.pixelSize: root.pixelSize
-                        font.bold: root.bold
-                        color: root.primaryColor
-                    }
+                    property variant source: baseText
+                    property real progress: wordDelegate.wordProgress
+                    property real itemWidth: Math.max(1.0, wordDelegate.width)
+                    property real featherPx: 12.0
+                    property color activeColor: root.primaryColor
+                    property color dimColor: root.dimColor
+
+                    fragmentShader: "qrc:/qt/qml/MusicPlayer/shaders/karaoke_wipe.frag.qsb"
                 }
             }
         }

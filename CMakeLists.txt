@@ -93,7 +93,7 @@ target_include_directories(MusicPlayer PRIVATE
 # Определение для статической линковки TagLib (отключает __declspec(dllimport)) и текущей версии сборки
 target_compile_definitions(MusicPlayer PRIVATE
     TAGLIB_STATIC
-    PULSE_APP_VERSION="v2026.12.13.3"
+    PULSE_APP_VERSION="v2026.12.13.4"
 )
 
 # Строгие предупреждения компилятора для нашего кода
@@ -353,6 +353,7 @@ qt6_add_shaders(MusicPlayer "liquid_glass_shaders"
     FILES
         shaders/liquid_glass.frag
         shaders/glass_shadow.frag
+        shaders/karaoke_wipe.frag
 )
 
 # Линковка зависимостей Qt и TagLib

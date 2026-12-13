@@ -3058,6 +3058,98 @@ void LyricsManager::toggleInstrumental()
     setInstrumental(!m_isInstrumental);
 }
 
+namespace {
+struct TimedSyllableRun {
+    qint64 startMs = 0;
+    qint64 endMs = 0;
+    QString rawText;
+};
+
+bool isUnspacedScriptChar(QChar ch)
+{
+    const ushort u = ch.unicode();
+    return (u >= 0x3400 && u <= 0x9FFF)
+        || (u >= 0x3040 && u <= 0x30FF)
+        || (u >= 0x3000 && u <= 0x303F)
+        || (u >= 0xFF00 && u <= 0xFFEF)
+        || (u >= 0x0E00 && u <= 0x0E7F);
+}
+
+// Склеивает последовательные слоги без пробелов между ними в целые слова с массивом LyricSyllableEntry
+// (аналог BitChord SyllableRuns.wordsFromRuns: "e" + "nough " -> слово "enough" с 2 слогами).
+QList<LyricWordEntry> buildWordsFromTimedRuns(const QList<TimedSyllableRun> &runs)
+{
+    bool hasAnyWhitespace = false;
+    for (const auto &r : runs) {
+        for (QChar c : r.rawText) {
+            if (c.isSpace()) {
+                hasAnyWhitespace = true;
+                break;
+            }
+        }
+        if (hasAnyWhitespace) break;
+    }
+
+    QList<LyricWordEntry> words;
+    QString current;
+    QList<LyricSyllableEntry> parts;
+    qint64 wStart = 0;
+    qint64 wEnd = 0;
+
+    auto flushWord = [&]() {
+        if (!current.isEmpty()) {
+            LyricWordEntry entry;
+            entry.word = current;
+            entry.startTimeMs = wStart;
+            entry.endTimeMs = qMax(wStart, wEnd);
+            if (parts.size() > 1) {
+                entry.syllables = parts;
+            }
+            words.append(entry);
+        }
+        current.clear();
+        parts.clear();
+    };
+
+    for (const auto &run : runs) {
+        const QString content = run.rawText.trimmed();
+        if (content.isEmpty()) {
+            flushWord();
+            continue;
+        }
+        const bool startsWithSpace = run.rawText.at(0).isSpace();
+        const bool endsWithSpace = run.rawText.at(run.rawText.size() - 1).isSpace();
+        const bool joins = hasAnyWhitespace && !current.isEmpty() && !startsWithSpace
+            && !isUnspacedScriptChar(current.at(current.size() - 1))
+            && !isUnspacedScriptChar(content.at(0));
+
+        if (!joins) {
+            flushWord();
+        }
+        if (current.isEmpty()) {
+            wStart = run.startMs;
+            wEnd = run.startMs;
+        }
+        const int fromChar = current.length();
+        current.append(content);
+        const qint64 runEnd = qMax(run.startMs, run.endMs);
+        LyricSyllableEntry syl;
+        syl.startTimeMs = run.startMs;
+        syl.endTimeMs = runEnd;
+        syl.startChar = fromChar;
+        syl.endChar = current.length();
+        parts.append(syl);
+        wEnd = qMax(wEnd, runEnd);
+
+        if (!hasAnyWhitespace || endsWithSpace) {
+            flushWord();
+        }
+    }
+    flushWord();
+    return words;
+}
+} // namespace
+
 static qint64 parseTtmlTimestamp(const QString &str)
 {
     // Поддерживает "0.020", "21.145", "6:48.480", "01:23.456"
@@ -3099,30 +3191,47 @@ bool LyricsManager::parseTtmlString(const QString &ttmlContent, QList<LyricLineE
         line.endTimeMs = lineEndMs;
 
         auto spanMatches = spanRegex.globalMatch(pInner);
-        QString fullLineText;
+        QList<TimedSyllableRun> ttmlRuns;
+        int prevSpanEnd = 0;
         while (spanMatches.hasNext()) {
             auto spanMatch = spanMatches.next();
+            const QString gapBetween = pInner.mid(prevSpanEnd, spanMatch.capturedStart() - prevSpanEnd);
+            prevSpanEnd = spanMatch.capturedEnd();
+            const bool gapHasSpace = std::any_of(gapBetween.cbegin(), gapBetween.cend(), [](QChar c) { return c.isSpace(); });
+
             const QString sBeginStr = spanMatch.captured(1);
             const QString sEndStr = spanMatch.captured(2);
-            QString wordText = spanMatch.captured(3).trimmed();
+            QString wordText = spanMatch.captured(3);
 
-            // Очистка XML мнемоник
+            // Очистка XML мнемоник с сохранением ведущих/хвостовых пробелов для определения границ слов
             wordText.replace(QStringLiteral("&apos;"), QStringLiteral("'"));
             wordText.replace(QStringLiteral("&quot;"), QStringLiteral("\""));
             wordText.replace(QStringLiteral("&amp;"), QStringLiteral("&"));
             wordText.replace(QStringLiteral("&lt;"), QStringLiteral("<"));
             wordText.replace(QStringLiteral("&gt;"), QStringLiteral(">"));
 
-            if (wordText.isEmpty()) continue;
+            if (wordText.trimmed().isEmpty()) {
+                if (!ttmlRuns.isEmpty() && !ttmlRuns.last().rawText.endsWith(QLatin1Char(' '))) {
+                    ttmlRuns.last().rawText += QLatin1Char(' ');
+                }
+                continue;
+            }
+            if (gapHasSpace && !ttmlRuns.isEmpty() && !ttmlRuns.last().rawText.endsWith(QLatin1Char(' '))) {
+                ttmlRuns.last().rawText += QLatin1Char(' ');
+            }
 
-            LyricWordEntry word;
-            word.startTimeMs = parseTtmlTimestamp(sBeginStr);
-            word.endTimeMs = parseTtmlTimestamp(sEndStr);
-            word.word = wordText;
-            line.words.append(word);
+            TimedSyllableRun run;
+            run.startMs = parseTtmlTimestamp(sBeginStr);
+            run.endMs = parseTtmlTimestamp(sEndStr);
+            run.rawText = wordText;
+            ttmlRuns.append(run);
+        }
 
+        line.words = buildWordsFromTimedRuns(ttmlRuns);
+        QString fullLineText;
+        for (const auto &w : line.words) {
             if (!fullLineText.isEmpty()) fullLineText += QLatin1Char(' ');
-            fullLineText += wordText;
+            fullLineText += w.word;
         }
 
         if (line.words.isEmpty()) {
@@ -3286,11 +3395,13 @@ void LyricsManager::computeWordTimings(QList<LyricLineEntry> &lines)
         }
 
         if (!matches.isEmpty()) {
-            // Если перед первой временной меткой есть начальное слово без тега
+            QList<TimedSyllableRun> elrcRuns;
+
+            // Если перед первой временной меткой есть начальное слово/слог без тега
             if (matches[0].capturedStart() > 0) {
-                QString preWord = lineEntry.text.left(matches[0].capturedStart()).trimmed();
-                preWord.remove(anyTagRx);
-                if (!preWord.isEmpty()) {
+                QString preRaw = lineEntry.text.left(matches[0].capturedStart());
+                preRaw.remove(anyTagRx);
+                if (!preRaw.trimmed().isEmpty()) {
                     const auto &firstM = matches[0];
                     const qint64 fMin = firstM.captured(1).toLongLong();
                     const qint64 fSec = firstM.captured(2).toLongLong();
@@ -3302,11 +3413,11 @@ void LyricsManager::computeWordTimings(QList<LyricLineEntry> &lines)
                         else fFrac = s.left(3).toLongLong();
                     }
                     const qint64 firstWordStart = qMax<qint64>(0, fMin * 60000 + fSec * 1000 + fFrac + lineOffset);
-                    LyricWordEntry preEntry;
-                    preEntry.word = preWord;
-                    preEntry.startTimeMs = qMax<qint64>(0, lineStart);
-                    preEntry.endTimeMs = qMax<qint64>(preEntry.startTimeMs + 200, firstWordStart);
-                    lineEntry.words.append(preEntry);
+                    TimedSyllableRun preRun;
+                    preRun.rawText = preRaw;
+                    preRun.startMs = qMax<qint64>(0, lineStart);
+                    preRun.endMs = qMax<qint64>(preRun.startMs + 200, firstWordStart);
+                    elrcRuns.append(preRun);
                 }
             }
 
@@ -3325,14 +3436,17 @@ void LyricsManager::computeWordTimings(QList<LyricLineEntry> &lines)
 
                 const int wordTextStart = m.capturedEnd();
                 const int wordTextEnd = (k + 1 < matches.size()) ? matches[k + 1].capturedStart() : lineEntry.text.length();
-                QString rawWord = lineEntry.text.mid(wordTextStart, wordTextEnd - wordTextStart).trimmed();
-                rawWord.remove(anyTagRx);
-                rawWord.replace(QStringLiteral("&apos;"), QStringLiteral("'"))
-                       .replace(QStringLiteral("&#x27;"), QStringLiteral("'"))
-                       .replace(QStringLiteral("&quot;"), QStringLiteral("\""))
-                       .replace(QStringLiteral("&amp;"), QStringLiteral("&"));
+                QString rawSegment = lineEntry.text.mid(wordTextStart, wordTextEnd - wordTextStart);
+                rawSegment.remove(anyTagRx);
+                rawSegment.replace(QStringLiteral("&apos;"), QStringLiteral("'"))
+                          .replace(QStringLiteral("&#x27;"), QStringLiteral("'"))
+                          .replace(QStringLiteral("&quot;"), QStringLiteral("\""))
+                          .replace(QStringLiteral("&amp;"), QStringLiteral("&"));
 
-                if (rawWord.isEmpty()) {
+                if (rawSegment.trimmed().isEmpty()) {
+                    if (!rawSegment.isEmpty() && !elrcRuns.isEmpty() && !elrcRuns.last().rawText.endsWith(QLatin1Char(' '))) {
+                        elrcRuns.last().rawText += QLatin1Char(' ');
+                    }
                     continue;
                 }
 
@@ -3357,12 +3471,14 @@ void LyricsManager::computeWordTimings(QList<LyricLineEntry> &lines)
                     wordEnd = wordStart + 250;
                 }
 
-                LyricWordEntry wordEntry;
-                wordEntry.word = rawWord;
-                wordEntry.startTimeMs = wordStart;
-                wordEntry.endTimeMs = wordEnd;
-                lineEntry.words.append(wordEntry);
+                TimedSyllableRun run;
+                run.rawText = rawSegment;
+                run.startMs = wordStart;
+                run.endMs = wordEnd;
+                elrcRuns.append(run);
             }
+
+            lineEntry.words = buildWordsFromTimedRuns(elrcRuns);
 
             if (!lineEntry.words.isEmpty()) {
                 lineEntry.endTimeMs = lineEntry.words.last().endTimeMs;
@@ -3690,6 +3806,19 @@ void LyricsManager::rebuildLinesVariant()
             wMap.insert(QStringLiteral("word"), w.word);
             wMap.insert(QStringLiteral("startTime"), w.startTimeMs);
             wMap.insert(QStringLiteral("endTime"), w.endTimeMs);
+            if (!w.syllables.isEmpty()) {
+                QVariantList sylVariant;
+                sylVariant.reserve(w.syllables.size());
+                for (const auto &syl : w.syllables) {
+                    QVariantMap sMap;
+                    sMap.insert(QStringLiteral("startTime"), syl.startTimeMs);
+                    sMap.insert(QStringLiteral("endTime"), syl.endTimeMs);
+                    sMap.insert(QStringLiteral("startChar"), syl.startChar);
+                    sMap.insert(QStringLiteral("endChar"), syl.endChar);
+                    sylVariant.append(sMap);
+                }
+                wMap.insert(QStringLiteral("syllables"), sylVariant);
+            }
             wordsVariant.append(wMap);
         }
         map.insert(QStringLiteral("words"), wordsVariant);
