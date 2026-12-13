@@ -18,7 +18,7 @@ Item {
     property string fontFamily: Theme.fontDisplay
     property int pixelSize: 24
     property bool bold: true
-    property bool enableScale: true
+    property bool enableScale: false
     property int alignment: Text.AlignLeft
 
     function computeWordProgress(wordData, wordText, wStart, wEnd, syncPos) {
@@ -73,17 +73,11 @@ Item {
                 readonly property real wordProgress: root.computeWordProgress(
                     modelData, wordText, wStart, wEnd, root.syncPosition
                 )
-                readonly property real singEnvelope: isSinging ? Math.sin(Math.PI * wordProgress) : 0.0
 
                 implicitWidth: baseText.implicitWidth
                 implicitHeight: baseText.implicitHeight
-                transformOrigin: Item.Bottom
-                scale: (root.enableScale && isSinging) ? (1.0 + 0.032 * singEnvelope) : 1.0
-                transform: Translate {
-                    y: (root.enableScale && wordDelegate.isSinging) ? (-1.8 * wordDelegate.singEnvelope) : 0.0
-                }
 
-                // 1. Базовый текст слова; во время пения (isSinging) служит текстурой-источником для мягкого градиентного шейдера
+                // 1. Базовый текст слова; во время пения (isSinging) рендерится в HiDPI-текстуру для чёткого шейдера
                 Text {
                     id: baseText
                     anchors.fill: parent
@@ -93,10 +87,16 @@ Item {
                     font.bold: root.bold
                     color: wordDelegate.isPast ? root.primaryColor : root.dimColor
                     layer.enabled: wordDelegate.isSinging
-                    layer.smooth: true
+                    layer.smooth: false
+                    layer.textureSize: {
+                        const dpr = (root.Window.window && root.Window.window.devicePixelRatio > 0)
+                            ? root.Window.window.devicePixelRatio
+                            : 1.0;
+                        return Qt.size(Math.max(1, Math.ceil(width * dpr)), Math.max(1, Math.ceil(height * dpr)));
+                    }
                 }
 
-                // 2. Мягкий градиентный переход заливки шириной 12 px (без жёсткого среза clip: true)
+                // 2. Деликатный мягкий край заливки (5 px), сохраняющий чёткость букв
                 ShaderEffect {
                     anchors.fill: parent
                     visible: wordDelegate.isSinging
@@ -104,7 +104,7 @@ Item {
                     property variant source: baseText
                     property real progress: wordDelegate.wordProgress
                     property real itemWidth: Math.max(1.0, wordDelegate.width)
-                    property real featherPx: 12.0
+                    property real featherPx: 5.0
                     property color activeColor: root.primaryColor
                     property color dimColor: root.dimColor
 
