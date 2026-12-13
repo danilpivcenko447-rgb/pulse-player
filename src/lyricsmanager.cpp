@@ -790,9 +790,15 @@ void LyricsManager::sortAndCacheSearchResults(const QString &cacheKey)
     std::stable_sort(m_searchResults.begin(), m_searchResults.end(), [](const QVariant &a, const QVariant &b) {
         const QVariantMap ma = a.toMap();
         const QVariantMap mb = b.toMap();
-        const bool sa = ma.value(QStringLiteral("isSynced")).toBool();
-        const bool sb = mb.value(QStringLiteral("isSynced")).toBool();
-        if (sa != sb) return sa > sb;
+        // Приоритет: 1) готовое LRC караоке, 2) непроверенные онлайн-варианты (требуют догрузки), 3) обычный текст
+        auto rank = [](const QVariantMap &m) {
+            if (m.value(QStringLiteral("needsFetch")).toBool()) return 1;
+            if (m.value(QStringLiteral("isSynced")).toBool()) return 2;
+            return 0;
+        };
+        const int ra = rank(ma);
+        const int rb = rank(mb);
+        if (ra != rb) return ra > rb;
         const int da = ma.value(QStringLiteral("diff"), 999).toInt();
         const int db = mb.value(QStringLiteral("diff"), 999).toInt();
         return da < db;
@@ -1025,6 +1031,7 @@ void LyricsManager::searchCustom(const QString &customArtist,
                     item.insert(QStringLiteral("diffText"), formatDiffBadge(durSec, targetDurationSec));
                     item.insert(QStringLiteral("isWithin5Sec"), diff <= 5);
                     item.insert(QStringLiteral("isSynced"), true);
+                    item.insert(QStringLiteral("needsFetch"), true);
                     item.insert(QStringLiteral("isInstrumental"), false);
                     item.insert(QStringLiteral("matchedInfo"), QStringLiteral("%1 — %2 (%3, %4)").arg(sArtist, sTitle, sAlbum, durText));
                     item.insert(QStringLiteral("source"), QStringLiteral("NetEase Music"));
@@ -1096,6 +1103,7 @@ void LyricsManager::searchCustom(const QString &customArtist,
                     item.insert(QStringLiteral("diffText"), formatDiffBadge(durSec, targetDurationSec));
                     item.insert(QStringLiteral("isWithin5Sec"), diff <= 5);
                     item.insert(QStringLiteral("isSynced"), true);
+                    item.insert(QStringLiteral("needsFetch"), true);
                     item.insert(QStringLiteral("isInstrumental"), false);
                     item.insert(QStringLiteral("matchedInfo"), QStringLiteral("%1 — %2 (%3, %4)").arg(sArtist, sTitle, sAlbum, durText));
                     item.insert(QStringLiteral("source"), QStringLiteral("QQMusic"));
@@ -1269,6 +1277,7 @@ void LyricsManager::searchCustom(const QString &customArtist,
                     item.insert(QStringLiteral("diffText"), formatDiffBadge(durSec, targetDurationSec));
                     item.insert(QStringLiteral("isWithin5Sec"), diff <= 5);
                     item.insert(QStringLiteral("isSynced"), true);
+                    item.insert(QStringLiteral("needsFetch"), true);
                     item.insert(QStringLiteral("isInstrumental"), false);
                     item.insert(QStringLiteral("matchedInfo"), QStringLiteral("%1 — %2 (%3)").arg(sArtist, sTitle, durText));
                     item.insert(QStringLiteral("source"), QStringLiteral("KuGou"));

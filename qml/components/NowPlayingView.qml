@@ -1217,7 +1217,19 @@ Item {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
                                 color: "#FFFFFF"
-            }
+                            }
+
+                            // Статус выбора/сохранения текста (например, если в выбранной базе нет текста)
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.maximumWidth: 320
+                                visible: !!(root.lyricsManager && root.lyricsManager.saveNotification && root.lyricsManager.saveNotification.length > 0)
+                                text: root.lyricsManager ? root.lyricsManager.saveNotification : ""
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                                color: (root.lyricsManager && root.lyricsManager.saveNotificationIsError) ? "#FF8A80" : Theme.primary
+                            }
                         }
 
                         Item { Layout.fillWidth: true }

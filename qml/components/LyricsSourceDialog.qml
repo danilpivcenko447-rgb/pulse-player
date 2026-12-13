@@ -658,9 +658,10 @@ Popup {
                             anchors.rightMargin: 16
                             spacing: 12
                             Icon {
-                                name: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? "lyrics" : "menu_book"
+                                readonly property bool isReadySynced: !!(modelData && !modelData.needsFetch && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0)))
+                                name: (modelData && modelData.needsFetch) ? "cloud_download" : (isReadySynced ? "lyrics" : "menu_book")
                                 size: 20
-                                color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Theme.primary : Theme.textSecondary
+                                color: isReadySynced ? Theme.primary : Theme.textSecondary
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -702,17 +703,20 @@ Popup {
                                 }
                             }
                             Rectangle {
+                                readonly property bool isReadySynced: !!(modelData && !modelData.needsFetch && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0)))
                                 Layout.preferredHeight: 20
                                 radius: 10
                                 Layout.preferredWidth: resBadge.implicitWidth + 12
-                                color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22) : Qt.rgba(1, 1, 1, 0.10)
+                                color: isReadySynced ? Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.22) : Qt.rgba(1, 1, 1, 0.10)
                                 Text {
                                     id: resBadge
                                     anchors.centerIn: parent
-                                    text: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? qsTr("LRC Караоке") : qsTr("Текст")
+                                    text: (modelData && modelData.needsFetch)
+                                        ? qsTr("Проверить")
+                                        : (parent.isReadySynced ? qsTr("LRC Караоке") : qsTr("Текст"))
                                     font.pixelSize: 10
                                     font.bold: true
-                                    color: (modelData && (modelData.isSynced || (modelData.syncedLyrics && modelData.syncedLyrics.length > 0))) ? Theme.primary : Theme.textSecondary
+                                    color: parent.isReadySynced ? Theme.primary : Theme.textSecondary
                                 }
                             }
                         }
