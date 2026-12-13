@@ -25,8 +25,8 @@ void main()
     }
 
     float w = max(itemWidth, 1.0);
-    float feather = clamp(featherPx / w, 0.02, 0.35);
-    // Плавный градиентный переход шириной ~12 px на фронте заливки (в стиле Apple Music / BitChord)
+    float feather = clamp(featherPx / w, 0.04, 0.45);
+    // Плавный градиентный переход на фронте заливки (в стиле Apple Music / BitChord)
     float edge = mix(-feather, 1.0 + feather, clamp(progress, 0.0, 1.0));
     float mask = 1.0 - smoothstep(edge - feather, edge + feather, qt_TexCoord0.x);
 

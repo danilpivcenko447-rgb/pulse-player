@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Layouts
 import MusicPlayer
 
@@ -65,65 +66,85 @@ Item {
             delegate: Item {
                 id: wordDelegate
 
+                property bool entered: false
+                Component.onCompleted: entered = true
+
                 readonly property string wordText: (modelData && modelData.word) ? modelData.word : ""
                 readonly property real wStart: (modelData && modelData.startTime !== undefined) ? modelData.startTime : 0
                 readonly property real wEnd: (modelData && modelData.endTime !== undefined) ? modelData.endTime : (wStart + 350)
                 readonly property bool isPast: root.syncPosition >= wEnd
                 readonly property bool isSinging: root.syncPosition >= wStart && root.syncPosition < wEnd
+                readonly property bool liftActive: entered && isSinging
+                readonly property bool pastSettled: entered && isPast
                 readonly property real wordProgress: root.computeWordProgress(
                     modelData, wordText, wStart, wEnd, root.syncPosition
                 )
+
                 implicitWidth: baseText.implicitWidth
                 implicitHeight: baseText.implicitHeight
-                transformOrigin: Item.Bottom
-                scale: (root.enableScale && isSinging) ? 1.07 : 1.0
+                width: implicitWidth
+                height: implicitHeight
+                transformOrigin: Item.Center
+                scale: (root.enableScale && liftActive) ? 1.045 : 1.0
                 Behavior on scale {
                     enabled: root.enableScale
-                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
                 }
                 transform: Translate {
                     y: {
                         if (!root.enableScale) return 0.0;
-                        if (wordDelegate.isSinging) return -4.0;
-                        if (wordDelegate.isPast) return -1.2;
+                        if (wordDelegate.liftActive) return -3.0;
+                        if (wordDelegate.pastSettled) return -1.4;
                         return 0.0;
                     }
                     Behavior on y {
                         enabled: root.enableScale
-                        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
                     }
                 }
 
-                // 1. Базовый текст слова; во время пения (isSinging) рендерится с 2x суперсэмплингом для идеальной чёткости при подъёме
+                // 1. Чистая альфа-маска глифов (#FFFFFF, alpha = 1.0).
+                //    Скрыта из прямого рендера через hideSource в ShaderEffectSource, чтобы не было двойной отрисовки
+                //    и чтобы шейдер всегда получал tex.a == 1.0 внутри букв для 100% яркости activeColor.
                 Text {
                     id: baseText
-                    anchors.fill: parent
+                    width: implicitWidth
+                    height: implicitHeight
                     text: wordDelegate.wordText
                     font.family: root.fontFamily
                     font.pixelSize: root.pixelSize
                     font.bold: root.bold
-                    color: wordDelegate.isPast ? root.primaryColor : root.dimColor
-                    layer.enabled: wordDelegate.isSinging
-                    layer.smooth: true
-                    layer.textureSize: {
-                        const dpr = (root.Window.window && root.Window.window.devicePixelRatio > 0)
-                            ? root.Window.window.devicePixelRatio
-                            : 1.0;
+                    color: "#FFFFFF"
+                }
+
+                // 2. Явный 2x-суперсэмплированный текстурный источник — гарантирует валидный QSGTextureProvider
+                //    для ВСЕХ слов строки (0..N), а не только для первого слова в момент создания делегата.
+                ShaderEffectSource {
+                    id: wordTextureSource
+                    sourceItem: baseText
+                    hideSource: true
+                    live: true
+                    visible: false
+                    smooth: true
+                    textureSize: {
+                        const dpr = (Screen.devicePixelRatio > 0) ? Screen.devicePixelRatio : 1.0;
                         const ss = Math.max(2.0, dpr * 1.5);
-                        return Qt.size(Math.max(1, Math.ceil(width * ss)), Math.max(1, Math.ceil(height * ss)));
+                        return Qt.size(
+                            Math.max(1, Math.ceil(baseText.implicitWidth * ss)),
+                            Math.max(1, Math.ceil(baseText.implicitHeight * ss))
+                        );
                     }
                 }
 
-                // 2. Чёткий, но мягкий край заливки (5 px) поверх 2x суперсэмплированной текстуры
+                // 3. Мягкая градиентная заливка (10 px) слева направо + плавная волна подъёма для каждого слова
                 ShaderEffect {
                     anchors.fill: parent
-                    visible: wordDelegate.isSinging
                     smooth: true
 
-                    property variant source: baseText
+                    property variant source: wordTextureSource
                     property real progress: wordDelegate.wordProgress
                     property real itemWidth: Math.max(1.0, wordDelegate.width)
-                    property real featherPx: 5.0
+                    property real featherPx: 10.0
                     property color activeColor: root.primaryColor
                     property color dimColor: root.dimColor
 
