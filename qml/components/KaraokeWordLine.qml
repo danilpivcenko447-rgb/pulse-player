@@ -18,7 +18,7 @@ Item {
     property string fontFamily: Theme.fontDisplay
     property int pixelSize: 24
     property bool bold: true
-    property bool enableScale: false
+    property bool enableScale: true
     property int alignment: Text.AlignLeft
 
     function computeWordProgress(wordData, wordText, wStart, wEnd, syncPos) {
@@ -73,11 +73,17 @@ Item {
                 readonly property real wordProgress: root.computeWordProgress(
                     modelData, wordText, wStart, wEnd, root.syncPosition
                 )
+                readonly property real singEnvelope: isSinging ? Math.sin(Math.PI * wordProgress) : 0.0
 
                 implicitWidth: baseText.implicitWidth
                 implicitHeight: baseText.implicitHeight
+                transformOrigin: Item.Bottom
+                scale: (root.enableScale && isSinging) ? (1.0 + 0.028 * singEnvelope) : 1.0
+                transform: Translate {
+                    y: (root.enableScale && wordDelegate.isSinging) ? (-1.6 * wordDelegate.singEnvelope) : 0.0
+                }
 
-                // 1. Базовый текст слова; во время пения (isSinging) рендерится в HiDPI-текстуру для чёткого шейдера
+                // 1. Базовый текст слова; во время пения (isSinging) рендерится с 2x суперсэмплингом для идеальной чёткости при подъёме
                 Text {
                     id: baseText
                     anchors.fill: parent
@@ -87,19 +93,21 @@ Item {
                     font.bold: root.bold
                     color: wordDelegate.isPast ? root.primaryColor : root.dimColor
                     layer.enabled: wordDelegate.isSinging
-                    layer.smooth: false
+                    layer.smooth: true
                     layer.textureSize: {
                         const dpr = (root.Window.window && root.Window.window.devicePixelRatio > 0)
                             ? root.Window.window.devicePixelRatio
                             : 1.0;
-                        return Qt.size(Math.max(1, Math.ceil(width * dpr)), Math.max(1, Math.ceil(height * dpr)));
+                        const ss = Math.max(2.0, dpr * 1.5);
+                        return Qt.size(Math.max(1, Math.ceil(width * ss)), Math.max(1, Math.ceil(height * ss)));
                     }
                 }
 
-                // 2. Деликатный мягкий край заливки (5 px), сохраняющий чёткость букв
+                // 2. Чёткий, но мягкий край заливки (5 px) поверх 2x суперсэмплированной текстуры
                 ShaderEffect {
                     anchors.fill: parent
                     visible: wordDelegate.isSinging
+                    smooth: true
 
                     property variant source: baseText
                     property real progress: wordDelegate.wordProgress
