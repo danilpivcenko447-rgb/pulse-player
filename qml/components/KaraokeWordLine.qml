@@ -78,9 +78,22 @@ Item {
                 implicitWidth: baseText.implicitWidth
                 implicitHeight: baseText.implicitHeight
                 transformOrigin: Item.Bottom
-                scale: (root.enableScale && isSinging) ? (1.0 + 0.028 * singEnvelope) : 1.0
+                scale: (root.enableScale && isSinging) ? (1.0 + 0.036 * singEnvelope) : 1.0
+                Behavior on scale {
+                    enabled: root.enableScale
+                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                }
                 transform: Translate {
-                    y: (root.enableScale && wordDelegate.isSinging) ? (-1.6 * wordDelegate.singEnvelope) : 0.0
+                    y: {
+                        if (!root.enableScale) return 0.0;
+                        if (wordDelegate.isSinging) return -2.5 * (0.55 + 0.45 * wordDelegate.singEnvelope);
+                        if (wordDelegate.isPast) return -1.0;
+                        return 0.0;
+                    }
+                    Behavior on y {
+                        enabled: root.enableScale
+                        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                    }
                 }
 
                 // 1. Базовый текст слова; во время пения (isSinging) рендерится с 2x суперсэмплингом для идеальной чёткости при подъёме
