@@ -73,12 +73,10 @@ Item {
                 readonly property real wordProgress: root.computeWordProgress(
                     modelData, wordText, wStart, wEnd, root.syncPosition
                 )
-                readonly property real singEnvelope: isSinging ? Math.sin(Math.PI * wordProgress) : 0.0
-
                 implicitWidth: baseText.implicitWidth
                 implicitHeight: baseText.implicitHeight
                 transformOrigin: Item.Bottom
-                scale: (root.enableScale && isSinging) ? (1.0 + 0.036 * singEnvelope) : 1.0
+                scale: (root.enableScale && isSinging) ? 1.07 : 1.0
                 Behavior on scale {
                     enabled: root.enableScale
                     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
@@ -86,8 +84,8 @@ Item {
                 transform: Translate {
                     y: {
                         if (!root.enableScale) return 0.0;
-                        if (wordDelegate.isSinging) return -2.5 * (0.55 + 0.45 * wordDelegate.singEnvelope);
-                        if (wordDelegate.isPast) return -1.0;
+                        if (wordDelegate.isSinging) return -4.0;
+                        if (wordDelegate.isPast) return -1.2;
                         return 0.0;
                     }
                     Behavior on y {
