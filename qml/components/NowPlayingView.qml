@@ -225,28 +225,54 @@ Item {
         return wordsList;
     }
 
-    // Отделяет бэк-вокал / продюсер-теги в скобках из любого места строки (начало, середина, конец)
-    // и убирает внешние скобки, сохраняя относительную позицию для синтетических таймингов LRC.
+    // Отделяет бэк-вокал / продюсер-теги в скобках из любого места строки (включая вложенные скобки)
+    // и убирает все скобки, сохраняя относительную позицию для синтетических таймингов LRC.
     function splitParentheticalLyrics(rawText) {
         if (!rawText) return { main: "", adlib: "", adlibRatio: 0.5 };
         var str = ("" + rawText).trim();
-        var re = /\(([^()]+)\)/g;
-        var matches = [];
+        var depth = 0;
+        var blockStart = -1;
         var firstIdx = -1;
-        var match;
-        while ((match = re.exec(str)) !== null) {
-            if (firstIdx < 0) firstIdx = match.index;
-            var inner = (match[1] || "").trim();
-            if (inner.length > 0) matches.push(inner);
+        var mainParts = [];
+        var adlibParts = [];
+        var mainSegStart = 0;
+
+        for (var i = 0; i < str.length; i++) {
+            var ch = str.charAt(i);
+            if (ch === "(") {
+                if (depth === 0) {
+                    if (i > mainSegStart) {
+                        mainParts.push(str.slice(mainSegStart, i));
+                    }
+                    blockStart = i;
+                    if (firstIdx < 0) firstIdx = i;
+                }
+                depth++;
+            } else if (ch === ")" && depth > 0) {
+                depth--;
+                if (depth === 0 && blockStart >= 0) {
+                    var inner = str.slice(blockStart + 1, i).replace(/[()]/g, "").trim();
+                    if (inner.length > 0) adlibParts.push(inner);
+                    mainSegStart = i + 1;
+                    blockStart = -1;
+                }
+            }
         }
-        if (matches.length === 0) {
+        // Если осталась незакрытая скобка — возвращаем остаток в основной текст, не ломая строку
+        if (depth > 0 && blockStart >= 0) {
+            mainParts.push(str.slice(blockStart));
+        } else if (mainSegStart < str.length) {
+            mainParts.push(str.slice(mainSegStart));
+        }
+
+        if (adlibParts.length === 0) {
             return { main: str, adlib: "", adlibRatio: 0.5 };
         }
-        var mainStr = str.replace(/\s*\([^()]+\)\s*/g, " ").replace(/\s+/g, " ").trim();
+        var mainStr = mainParts.join(" ").replace(/\s+/g, " ").trim();
         var ratio = (str.length > 0 && firstIdx >= 0) ? Math.max(0.0, Math.min(0.85, firstIdx / str.length)) : 0.5;
         return {
             main: mainStr,
-            adlib: matches.join("  "),
+            adlib: adlibParts.join("  "),
             adlibRatio: ratio
         };
     }
@@ -257,7 +283,8 @@ Item {
         for (var k = 0; k < wordSlice.length; k++) {
             var item = wordSlice[k];
             var w = item && item.word ? ("" + item.word) : "";
-            w = w.replace(/^\s*\(/, "").replace(/\)\s*$/, "").trim();
+            // Убираем скобки даже перед знаками препинания (например, "wah)," -> "wah,")
+            w = w.replace(/[()]/g, "").trim();
             if (w.length > 0) {
                 out.push({
                     word: w,
@@ -279,22 +306,18 @@ Item {
         if (!mainText || mainText.length === 0) {
             return { mainWords: [], adlibWords: stripOuterParensFromWords(words) };
         }
-        // Выделяем слова внутри (...) в любом месте строки, сохраняя их реальные startTime/endTime
+        // Учитываем вложенную глубину скобок среди пословных меток
         var mainWords = [];
         var rawAdlibWords = [];
-        var inParen = false;
+        var parenDepth = 0;
         for (var i = 0; i < words.length; i++) {
             var item = words[i];
             var w = item && item.word ? ("" + item.word).trim() : "";
-            var startsParen = w.indexOf("(") >= 0;
-            var endsParen = w.indexOf(")") >= 0;
-            if (inParen || startsParen) {
+            var openCount = (w.match(/\(/g) || []).length;
+            var closeCount = (w.match(/\)/g) || []).length;
+            if (parenDepth > 0 || openCount > 0) {
                 rawAdlibWords.push(item);
-                if (startsParen && !endsParen) {
-                    inParen = true;
-                } else if (endsParen) {
-                    inParen = false;
-                }
+                parenDepth = Math.max(0, parenDepth + openCount - closeCount);
             } else {
                 mainWords.push(item);
             }
@@ -1497,7 +1520,7 @@ Item {
                             if (!hasTranslation || !modelData || !modelData.translation) return "";
                             var tr = ("" + modelData.translation).trim();
                             if (isRightOnlyLine) {
-                                tr = tr.replace(/^\s*\(([^()]+)\)\s*$/, "$1").trim();
+                                tr = tr.replace(/[()]/g, "").replace(/\s+/g, " ").trim();
                             }
                             return tr;
                         }
