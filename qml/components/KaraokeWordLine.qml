@@ -117,23 +117,31 @@ Item {
                     color: "#FFFFFF"
                 }
 
-                // 2. Явный 2x-суперсэмплированный текстурный источник — гарантирует валидный QSGTextureProvider
-                //    для ВСЕХ слов строки (0..N), а не только для первого слова в момент создания делегата.
+                // 2. Явный 2x-суперсэмплированный текстурный источник (live: false — рендерится 1 раз при появлении слова,
+                //    а не каждый кадр, чтобы не нагружать GPU лишними FBO-проходами).
                 ShaderEffectSource {
                     id: wordTextureSource
                     sourceItem: baseText
                     hideSource: true
-                    live: true
+                    live: false
                     visible: false
                     smooth: true
                     textureSize: {
                         const dpr = (Screen.devicePixelRatio > 0) ? Screen.devicePixelRatio : 1.0;
-                        const ss = Math.max(2.0, dpr * 1.5);
+                        const ss = Math.min(2.0, Math.max(1.5, dpr));
                         return Qt.size(
                             Math.max(1, Math.ceil(baseText.implicitWidth * ss)),
                             Math.max(1, Math.ceil(baseText.implicitHeight * ss))
                         );
                     }
+                    Component.onCompleted: Qt.callLater(wordTextureSource.scheduleUpdate)
+                }
+
+                Connections {
+                    target: baseText
+                    function onTextChanged() { wordTextureSource.scheduleUpdate(); }
+                    function onImplicitWidthChanged() { wordTextureSource.scheduleUpdate(); }
+                    function onImplicitHeightChanged() { wordTextureSource.scheduleUpdate(); }
                 }
 
                 // 3. Мягкая градиентная заливка (10 px) слева направо + плавная волна подъёма для каждого слова
