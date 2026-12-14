@@ -1625,7 +1625,7 @@ Item {
                                 currentPosition: root.player ? root.player.position : 0
                                 accentColor: "#FFFFFF"
                                 primaryColor: "#FFFFFF"
-                                dimColor: Qt.rgba(255, 255, 255, 0.45)
+                                dimColor: Qt.rgba(255, 255, 255, 0.56)
                                 fontFamily: Theme.fontDisplay
                                 pixelSize: 22
                                 bold: true
@@ -1654,7 +1654,7 @@ Item {
                                     font.family: Theme.fontDisplay
                                     font.pixelSize: 22
                                     font.bold: true
-                                    color: Theme.textSecondary
+                                    color: Qt.rgba(255, 255, 255, 0.86)
                                 }
                             }
 
@@ -1696,7 +1696,7 @@ Item {
                                     currentPosition: root.player ? root.player.position : 0
                                     accentColor: "#FFFFFF"
                                     primaryColor: "#FFFFFF"
-                                    dimColor: Qt.rgba(255, 255, 255, 0.38)
+                                    dimColor: Qt.rgba(255, 255, 255, 0.48)
                                     fontFamily: Theme.fontDisplay
                                     pixelSize: 16
                                     bold: true
@@ -1734,7 +1734,7 @@ Item {
                                 enableScale: true
                                 accentColor: "#FFFFFF"
                                 primaryColor: "#FFFFFF"
-                                dimColor: Qt.rgba(255, 255, 255, 0.50)
+                                dimColor: Qt.rgba(255, 255, 255, 0.58)
                                 fontFamily: Theme.fontFamily
                                 pixelSize: 16
                                 bold: true
@@ -1807,7 +1807,7 @@ Item {
                                     enableScale: true
                                     accentColor: "#FFFFFF"
                                     primaryColor: "#FFFFFF"
-                                    dimColor: Qt.rgba(255, 255, 255, 0.42)
+                                    dimColor: Qt.rgba(255, 255, 255, 0.50)
                                     fontFamily: Theme.fontFamily
                                     pixelSize: 14
                                     bold: true

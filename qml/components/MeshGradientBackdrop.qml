@@ -230,19 +230,19 @@ Item {
         gradient: Gradient {
             GradientStop {
                 position: 0.0
-                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.46) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.42)
+                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.52) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.46)
             }
             GradientStop {
                 position: 0.28
-                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.16) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.18)
+                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.34) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.28)
             }
             GradientStop {
                 position: 0.66
-                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.32) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.36)
+                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.42) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.40)
             }
             GradientStop {
                 position: 1.0
-                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.18) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.22)
+                color: Theme.isDark ? Qt.rgba(0.02, 0.02, 0.04, 0.28) : Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.26)
             }
         }
     }
