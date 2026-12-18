@@ -640,6 +640,11 @@ QVariantList AudioPlayer::queueTracks() const
     return m_playbackQueue.displayTracks();
 }
 
+QAbstractListModel *AudioPlayer::queueModel() const
+{
+    return m_playbackQueue.displayModel();
+}
+
 void AudioPlayer::clearQueue()
 {
     m_playbackQueue.clear();

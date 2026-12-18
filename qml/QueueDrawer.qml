@@ -19,15 +19,6 @@ Item {
         }
     }
 
-    function keepScrollAndRun(fn) {
-        var savedY = queueListView.contentY;
-        fn();
-        Qt.callLater(function() {
-            var maxY = Math.max(0, queueListView.contentHeight - queueListView.height);
-            queueListView.contentY = Math.min(savedY, maxY);
-        });
-    }
-
     onIsOpenChanged: {
         if (isOpen) {
             Qt.callLater(root.scrollToCurrentTrack);
@@ -221,7 +212,23 @@ Item {
                 spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
 
-                model: player.queueTracks
+                model: player.queueModel
+
+                move: Transition {
+                    NumberAnimation { properties: "x,y"; duration: Theme.duration(260); easing.type: Easing.OutCubic }
+                }
+                moveDisplaced: Transition {
+                    NumberAnimation { properties: "x,y"; duration: Theme.duration(260); easing.type: Easing.OutCubic }
+                }
+                remove: Transition {
+                    ParallelAnimation {
+                        NumberAnimation { property: "opacity"; to: 0.0; duration: Theme.duration(180); easing.type: Easing.OutCubic }
+                        NumberAnimation { property: "scale"; to: 0.94; duration: Theme.duration(180); easing.type: Easing.OutCubic }
+                    }
+                }
+                removeDisplaced: Transition {
+                    NumberAnimation { properties: "x,y"; duration: Theme.duration(240); easing.type: Easing.OutCubic }
+                }
 
                 ScrollBar.vertical: ScrollBar {
                     active: true
@@ -233,9 +240,10 @@ Item {
                     width: queueListView.width
                     implicitHeight: 52
                     radius: Theme.radiusMedium
+                    readonly property var trackData: model.track || ({})
                     readonly property bool rowHovered: rowHover.hovered || queueItemMouse.containsMouse || playNextBtn.hovered || moveUpBtn.hovered || moveDownBtn.hovered || removeBtn.hovered
                     color: {
-                        const isCurrentPlaying = (modelData.filePath === player.currentFilePath);
+                        const isCurrentPlaying = (trackData.filePath === player.currentFilePath);
                         if (isCurrentPlaying || index === player.queueIndex) {
                             return Theme.alpha(Theme.primary, Theme.isDark ? 0.28 : 0.22);
                         }
@@ -258,7 +266,7 @@ Item {
                         onDoubleClicked: player.playQueueIndex(index)
                         onClicked: (mouse) => {
                             if (mouse.button === Qt.RightButton) {
-                                trackContextMenu.openForTrack(modelData, queueItemMouse, mouse.x, mouse.y);
+                                trackContextMenu.openForTrack(queueItemRect.trackData, queueItemMouse, mouse.x, mouse.y);
                             } else {
                                 player.playQueueIndex(index);
                             }
@@ -278,7 +286,7 @@ Item {
 
                             WaveformBars {
                                 anchors.centerIn: parent
-                                visible: modelData.filePath === player.currentFilePath
+                                visible: queueItemRect.trackData.filePath === player.currentFilePath
                                 playing: player.isPlaying
                                 barCount: 3
                                 maxHeight: 12
@@ -287,7 +295,7 @@ Item {
 
                             Text {
                                 anchors.centerIn: parent
-                                visible: modelData.filePath !== player.currentFilePath
+                                visible: queueItemRect.trackData.filePath !== player.currentFilePath
                                 text: String(index + 1)
                                 font.pixelSize: Theme.fontCaption
                                 font.family: Theme.fontFamily
@@ -306,7 +314,7 @@ Item {
                                 id: queueThumb
                                 anchors.fill: parent
                                 radius: Theme.radiusSmall
-                                source: modelData.coverUri ? modelData.coverUri : ""
+                                source: queueItemRect.trackData.coverUri ? queueItemRect.trackData.coverUri : ""
                                 fillMode: Image.PreserveAspectCrop
                                 visible: hasValidImage
                             }
@@ -327,7 +335,7 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: modelData.title || qsTr("Без названия")
+                                text: queueItemRect.trackData.title || qsTr("Без названия")
                                 font.pixelSize: Theme.fontBody
                                 font.bold: index === player.queueIndex
                                 font.family: Theme.fontFamily
@@ -337,7 +345,7 @@ Item {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: modelData.artist || qsTr("Неизвестный исполнитель")
+                                text: queueItemRect.trackData.artist || qsTr("Неизвестный исполнитель")
                                 font.pixelSize: Theme.fontCaption
                                 font.family: Theme.fontFamily
                                 color: index === player.queueIndex ? Theme.primaryContainerText : Theme.textSecondary
@@ -347,8 +355,12 @@ Item {
 
                         // Кнопки управления порядком (Играть следующим / Move Up / Move Down / Remove) при наведении
                         RowLayout {
-                            visible: queueItemRect.rowHovered
                             spacing: 2
+                            opacity: queueItemRect.rowHovered ? 1.0 : 0.0
+                            scale: queueItemRect.rowHovered ? 1.0 : 0.92
+                            visible: opacity > 0.01
+                            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
                             // Играть следующим (сразу после текущего)
                             IconButton {
@@ -360,7 +372,7 @@ Item {
                                 iconSize: 14
                                 iconName: "skip_next"
                                 tooltipText: qsTr("Играть следующим")
-                                onClicked: root.keepScrollAndRun(function() { player.moveQueueTrackNext(index); })
+                                onClicked: player.moveQueueTrackNext(index)
                             }
 
                             // Вверх
@@ -372,7 +384,7 @@ Item {
                                 iconSize: 14
                                 iconName: "arrow_upward"
                                 tooltipText: qsTr("Переместить выше")
-                                onClicked: root.keepScrollAndRun(function() { player.moveQueueTrack(index, index - 1); })
+                                onClicked: player.moveQueueTrack(index, index - 1)
                             }
 
                             // Вниз
@@ -384,7 +396,7 @@ Item {
                                 iconSize: 14
                                 iconName: "arrow_downward"
                                 tooltipText: qsTr("Переместить ниже")
-                                onClicked: root.keepScrollAndRun(function() { player.moveQueueTrack(index, index + 1); })
+                                onClicked: player.moveQueueTrack(index, index + 1)
                             }
 
                             // Удалить
@@ -395,7 +407,7 @@ Item {
                                 iconSize: 14
                                 iconName: "close"
                                 tooltipText: qsTr("Удалить из очереди")
-                                onClicked: root.keepScrollAndRun(function() { player.removeQueueIndex(index); })
+                                onClicked: player.removeQueueIndex(index)
                             }
                         }
                     }

@@ -1,11 +1,37 @@
 #pragma once
 
+#include <QAbstractListModel>
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QString>
 #include <QList>
 #include <QRandomGenerator>
+
+class PlaybackQueue;
+
+/**
+ * @brief Реактивная модель списка очереди для QML ListView с поддержкой
+ * нативных анимаций перемещения (beginMoveRows) и удаления (beginRemoveRows).
+ */
+class QueueListModel : public QAbstractListModel
+{
+    Q_OBJECT
+public:
+    enum Roles {
+        TrackRole = Qt::UserRole + 1
+    };
+
+    explicit QueueListModel(PlaybackQueue *queue, QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+private:
+    friend class PlaybackQueue;
+    PlaybackQueue *m_queue{nullptr};
+};
 
 /**
  * @brief Класс управления очередью воспроизведения.
@@ -75,6 +101,8 @@ public:
 
     // Список треков для отображения в интерфейсе (при включенном Shuffle возвращает перемешанный порядок)
     QVariantList displayTracks() const;
+    QVariantMap displayTrackAt(int index) const;
+    QAbstractListModel *displayModel() const;
 
     // Отображаемый индекс текущего трека (при Shuffle возвращает позицию в перемешанном списке)
     int displayIndex() const;
@@ -103,7 +131,9 @@ signals:
 
 private:
     void rebuildShuffleList(int currentTrackOriginalIndex);
+    bool removeTrackInternal(int index, bool notifyModelReset);
 
+    QueueListModel *m_model{nullptr};
     QVariantList m_items;
     int m_currentIndex{-1};
     RepeatMode m_repeatMode{RepeatMode::Off};

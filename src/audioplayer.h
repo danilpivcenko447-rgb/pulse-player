@@ -65,6 +65,7 @@ class AudioPlayer : public QObject
     Q_PROPERTY(int queueIndex READ queueIndex NOTIFY queueIndexChanged)
     Q_PROPERTY(int queueCount READ queueCount NOTIFY queueCountChanged)
     Q_PROPERTY(QVariantList queueTracks READ queueTracks NOTIFY queueTracksChanged)
+    Q_PROPERTY(QAbstractListModel* queueModel READ queueModel CONSTANT)
 
     // Свойства метаданных трека и обложки
     Q_PROPERTY(QString trackTitle READ trackTitle NOTIFY trackTitleChanged)
@@ -172,6 +173,7 @@ public:
     int queueIndex() const;
     int queueCount() const;
     QVariantList queueTracks() const;
+    QAbstractListModel *queueModel() const;
 
     qreal audioLevel() const { return m_audioLevel; }
     qreal beatLevel() const { return m_beatLevel; }

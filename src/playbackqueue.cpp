@@ -2,8 +2,41 @@
 #include <algorithm>
 #include <random>
 
+QueueListModel::QueueListModel(PlaybackQueue *queue, QObject *parent)
+    : QAbstractListModel(parent)
+    , m_queue(queue)
+{
+}
+
+int QueueListModel::rowCount(const QModelIndex &parent) const
+{
+    if (parent.isValid() || !m_queue) {
+        return 0;
+    }
+    return m_queue->count();
+}
+
+QVariant QueueListModel::data(const QModelIndex &index, int role) const
+{
+    if (!m_queue || !index.isValid() || index.row() < 0 || index.row() >= m_queue->count()) {
+        return QVariant();
+    }
+    if (role == TrackRole) {
+        return m_queue->displayTrackAt(index.row());
+    }
+    return QVariant();
+}
+
+QHash<int, QByteArray> QueueListModel::roleNames() const
+{
+    return {
+        { TrackRole, "track" }
+    };
+}
+
 PlaybackQueue::PlaybackQueue(QObject *parent)
     : QObject(parent)
+    , m_model(new QueueListModel(this, this))
 {
 }
 
@@ -74,6 +107,9 @@ void PlaybackQueue::setShuffle(bool enabled)
         return;
     }
 
+    if (m_model) {
+        m_model->beginResetModel();
+    }
     m_shuffle = enabled;
     if (m_shuffle && !m_items.isEmpty()) {
         // При включении случайного порядка всегда строим свежий случайный список,
@@ -85,6 +121,9 @@ void PlaybackQueue::setShuffle(bool enabled)
         m_shuffledIndices.clear();
         m_shufflePos = -1;
     }
+    if (m_model) {
+        m_model->endResetModel();
+    }
 
     emit shuffleChanged(m_shuffle);
     emit queueChanged();
@@ -93,12 +132,18 @@ void PlaybackQueue::setShuffle(bool enabled)
 
 void PlaybackQueue::setTracks(const QVariantList &tracks, int startIndex)
 {
+    if (m_model) {
+        m_model->beginResetModel();
+    }
     m_items = tracks;
 
     if (m_items.isEmpty()) {
         m_currentIndex = -1;
         m_shufflePos = -1;
         m_shuffledIndices.clear();
+        if (m_model) {
+            m_model->endResetModel();
+        }
         emit queueChanged();
         emit currentIndexChanged(-1);
         emit currentTrackChanged(QVariantMap());
@@ -116,6 +161,9 @@ void PlaybackQueue::setTracks(const QVariantList &tracks, int startIndex)
     } else {
         m_shuffledIndices.clear();
         m_shufflePos = -1;
+    }
+    if (m_model) {
+        m_model->endResetModel();
     }
 
     emit queueChanged();
@@ -137,6 +185,9 @@ void PlaybackQueue::insertTrack(int index, const QVariantMap &track)
         index = m_items.size();
     }
 
+    if (m_model) {
+        m_model->beginResetModel();
+    }
     m_items.insert(index, track);
 
     // Корректировка m_currentIndex при вставке перед текущим элементом
@@ -165,6 +216,9 @@ void PlaybackQueue::insertTrack(int index, const QVariantMap &track)
             }
         }
     }
+    if (m_model) {
+        m_model->endResetModel();
+    }
 
     emit queueChanged();
     emit currentIndexChanged(m_currentIndex);
@@ -175,10 +229,18 @@ void PlaybackQueue::insertTrack(int index, const QVariantMap &track)
 
 bool PlaybackQueue::removeTrack(int index)
 {
+    return removeTrackInternal(index, true);
+}
+
+bool PlaybackQueue::removeTrackInternal(int index, bool notifyModelReset)
+{
     if (index < 0 || index >= m_items.size()) {
         return false;
     }
 
+    if (notifyModelReset && m_model) {
+        m_model->beginResetModel();
+    }
     const bool removingCurrent = (index == m_currentIndex);
     m_items.removeAt(index);
 
@@ -186,6 +248,9 @@ bool PlaybackQueue::removeTrack(int index)
         m_currentIndex = -1;
         m_shufflePos = -1;
         m_shuffledIndices.clear();
+        if (notifyModelReset && m_model) {
+            m_model->endResetModel();
+        }
         emit queueChanged();
         emit currentIndexChanged(-1);
         emit currentTrackChanged(QVariantMap());
@@ -199,6 +264,9 @@ bool PlaybackQueue::removeTrack(int index)
         }
         if (m_shuffle) {
             rebuildShuffleList(m_currentIndex);
+        }
+        if (notifyModelReset && m_model) {
+            m_model->endResetModel();
         }
         emit queueChanged();
         emit currentIndexChanged(m_currentIndex);
@@ -227,6 +295,9 @@ bool PlaybackQueue::removeTrack(int index)
             }
         }
 
+        if (notifyModelReset && m_model) {
+            m_model->endResetModel();
+        }
         emit queueChanged();
         emit currentIndexChanged(m_currentIndex);
     }
@@ -243,6 +314,13 @@ bool PlaybackQueue::moveTrack(int from, int to)
 {
     if (from < 0 || from >= m_items.size() || to < 0 || to >= m_items.size() || from == to) {
         return false;
+    }
+
+    const bool animateDirect = !m_shuffle && m_model;
+    if (animateDirect) {
+        m_model->beginMoveRows(QModelIndex(), from, from, QModelIndex(), to > from ? to + 1 : to);
+    } else if (m_model) {
+        m_model->beginResetModel();
     }
 
     m_items.move(from, to);
@@ -267,6 +345,12 @@ bool PlaybackQueue::moveTrack(int from, int to)
         }
     }
 
+    if (animateDirect) {
+        m_model->endMoveRows();
+    } else if (m_model) {
+        m_model->endResetModel();
+    }
+
     emit queueChanged();
     emit currentIndexChanged(m_currentIndex);
     return true;
@@ -274,10 +358,16 @@ bool PlaybackQueue::moveTrack(int from, int to)
 
 void PlaybackQueue::clear()
 {
+    if (m_model) {
+        m_model->beginResetModel();
+    }
     m_items.clear();
     m_currentIndex = -1;
     m_shufflePos = -1;
     m_shuffledIndices.clear();
+    if (m_model) {
+        m_model->endResetModel();
+    }
 
     emit queueChanged();
     emit currentIndexChanged(-1);
@@ -476,6 +566,9 @@ void PlaybackQueue::reshuffle()
         return;
     }
 
+    if (m_model) {
+        m_model->beginResetModel();
+    }
     m_shuffle = true;
     if (m_currentIndex >= 0 && m_currentIndex < m_items.size()) {
         // Перемешиваем очередь заново, оставляя текущий звучащий трек во главе (позиция 0)
@@ -490,6 +583,9 @@ void PlaybackQueue::reshuffle()
             emit currentTrackChanged(currentItem());
         }
     }
+    if (m_model) {
+        m_model->endResetModel();
+    }
 
     emit shuffleChanged(m_shuffle);
     emit queueChanged();
@@ -499,11 +595,15 @@ void PlaybackQueue::reshuffle()
 void PlaybackQueue::restoreTracks(const QVariantList &tracks, int currentIndex, bool shuffle,
                                    const QList<int> &shuffledIndices, int shufflePos)
 {
-    m_items = tracks;
-    if (m_items.isEmpty()) {
+    if (tracks.isEmpty()) {
         clear();
         return;
     }
+
+    if (m_model) {
+        m_model->beginResetModel();
+    }
+    m_items = tracks;
 
     if (currentIndex >= 0 && currentIndex < m_items.size()) {
         m_currentIndex = currentIndex;
@@ -523,11 +623,36 @@ void PlaybackQueue::restoreTracks(const QVariantList &tracks, int currentIndex, 
         m_shuffledIndices.clear();
         m_shufflePos = -1;
     }
+    if (m_model) {
+        m_model->endResetModel();
+    }
 
     emit queueChanged();
     emit shuffleChanged(m_shuffle);
     emit currentIndexChanged(m_currentIndex);
     emit currentTrackChanged(currentItem());
+}
+
+QVariantMap PlaybackQueue::displayTrackAt(int index) const
+{
+    if (index < 0 || index >= m_items.size()) {
+        return QVariantMap();
+    }
+    if (m_shuffle && !m_shuffledIndices.isEmpty()) {
+        if (index < m_shuffledIndices.size()) {
+            const int origIdx = m_shuffledIndices.at(index);
+            if (origIdx >= 0 && origIdx < m_items.size()) {
+                return m_items.at(origIdx).toMap();
+            }
+        }
+        return QVariantMap();
+    }
+    return m_items.at(index).toMap();
+}
+
+QAbstractListModel *PlaybackQueue::displayModel() const
+{
+    return m_model;
 }
 
 QVariantList PlaybackQueue::displayTracks() const
@@ -584,7 +709,17 @@ bool PlaybackQueue::playDisplayIndex(int index)
 bool PlaybackQueue::removeDisplayIndex(int index)
 {
     if (!m_shuffle) {
-        return removeTrack(index);
+        if (index < 0 || index >= m_items.size()) {
+            return false;
+        }
+        if (m_model) {
+            m_model->beginRemoveRows(QModelIndex(), index, index);
+        }
+        const bool ok = removeTrackInternal(index, false);
+        if (m_model) {
+            m_model->endRemoveRows();
+        }
+        return ok;
     }
 
     if (index < 0 || index >= m_shuffledIndices.size()) {
@@ -592,7 +727,20 @@ bool PlaybackQueue::removeDisplayIndex(int index)
     }
 
     const int originalIndex = m_shuffledIndices.at(index);
-    return removeTrack(originalIndex);
+    const bool removingCurrent = (originalIndex == m_currentIndex);
+    if (removingCurrent) {
+        // При удалении текущего трека в режиме Shuffle список перемешивается заново
+        return removeTrackInternal(originalIndex, true);
+    }
+
+    if (m_model) {
+        m_model->beginRemoveRows(QModelIndex(), index, index);
+    }
+    const bool ok = removeTrackInternal(originalIndex, false);
+    if (m_model) {
+        m_model->endRemoveRows();
+    }
+    return ok;
 }
 
 bool PlaybackQueue::moveDisplayIndex(int from, int to)
@@ -607,6 +755,9 @@ bool PlaybackQueue::moveDisplayIndex(int from, int to)
         return false;
     }
 
+    if (m_model) {
+        m_model->beginMoveRows(QModelIndex(), from, from, QModelIndex(), to > from ? to + 1 : to);
+    }
     m_shuffledIndices.move(from, to);
 
     if (m_shufflePos == from) {
@@ -617,6 +768,9 @@ bool PlaybackQueue::moveDisplayIndex(int from, int to)
         m_shufflePos++;
     }
 
+    if (m_model) {
+        m_model->endMoveRows();
+    }
     emit queueChanged();
     emit currentIndexChanged(m_currentIndex);
     return true;
