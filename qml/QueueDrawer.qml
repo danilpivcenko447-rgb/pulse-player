@@ -19,6 +19,15 @@ Item {
         }
     }
 
+    function keepScrollAndRun(fn) {
+        var savedY = queueListView.contentY;
+        fn();
+        Qt.callLater(function() {
+            var maxY = Math.max(0, queueListView.contentHeight - queueListView.height);
+            queueListView.contentY = Math.min(savedY, maxY);
+        });
+    }
+
     onIsOpenChanged: {
         if (isOpen) {
             Qt.callLater(root.scrollToCurrentTrack);
@@ -224,7 +233,7 @@ Item {
                     width: queueListView.width
                     implicitHeight: 52
                     radius: Theme.radiusMedium
-                    readonly property bool rowHovered: rowHover.hovered || queueItemMouse.containsMouse || moveUpBtn.hovered || moveDownBtn.hovered || removeBtn.hovered
+                    readonly property bool rowHovered: rowHover.hovered || queueItemMouse.containsMouse || playNextBtn.hovered || moveUpBtn.hovered || moveDownBtn.hovered || removeBtn.hovered
                     color: {
                         const isCurrentPlaying = (modelData.filePath === player.currentFilePath);
                         if (isCurrentPlaying || index === player.queueIndex) {
@@ -336,10 +345,23 @@ Item {
                             }
                         }
 
-                        // Кнопки управления порядком (Move Up / Move Down / Remove) при наведении
+                        // Кнопки управления порядком (Играть следующим / Move Up / Move Down / Remove) при наведении
                         RowLayout {
                             visible: queueItemRect.rowHovered
                             spacing: 2
+
+                            // Играть следующим (сразу после текущего)
+                            IconButton {
+                                id: playNextBtn
+                                visible: index !== player.queueIndex
+                                enabled: player.queueIndex >= 0 && index !== player.queueIndex + 1
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                iconSize: 14
+                                iconName: "skip_next"
+                                tooltipText: qsTr("Играть следующим")
+                                onClicked: root.keepScrollAndRun(function() { player.moveQueueTrackNext(index); })
+                            }
 
                             // Вверх
                             IconButton {
@@ -350,7 +372,7 @@ Item {
                                 iconSize: 14
                                 iconName: "arrow_upward"
                                 tooltipText: qsTr("Переместить выше")
-                                onClicked: player.moveQueueTrack(index, index - 1)
+                                onClicked: root.keepScrollAndRun(function() { player.moveQueueTrack(index, index - 1); })
                             }
 
                             // Вниз
@@ -362,7 +384,7 @@ Item {
                                 iconSize: 14
                                 iconName: "arrow_downward"
                                 tooltipText: qsTr("Переместить ниже")
-                                onClicked: player.moveQueueTrack(index, index + 1)
+                                onClicked: root.keepScrollAndRun(function() { player.moveQueueTrack(index, index + 1); })
                             }
 
                             // Удалить
@@ -373,7 +395,7 @@ Item {
                                 iconSize: 14
                                 iconName: "close"
                                 tooltipText: qsTr("Удалить из очереди")
-                                onClicked: player.removeQueueIndex(index)
+                                onClicked: root.keepScrollAndRun(function() { player.removeQueueIndex(index); })
                             }
                         }
                     }

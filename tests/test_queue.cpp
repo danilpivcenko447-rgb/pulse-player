@@ -26,6 +26,7 @@ private slots:
     void testDisplayTracksShuffled();
     void testPlayAndRemoveDisplayIndex();
     void testMoveTrack();
+    void testMoveDisplayIndexShuffled();
 
 private:
     QVariantList createSampleTracks(int count);
@@ -308,6 +309,32 @@ void TestQueue::testMoveTrack()
     QVERIFY(queue.moveTrack(2, 4));
     QCOMPARE(queue.currentIndex(), 4);
     QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), QStringLiteral("Title 1"));
+}
+
+void TestQueue::testMoveDisplayIndexShuffled()
+{
+    PlaybackQueue queue;
+    queue.setTracks(createSampleTracks(6), 0);
+    queue.setShuffle(true);
+
+    QVERIFY(queue.playDisplayIndex(2));
+    const QString curTitle = queue.currentItem().value(QStringLiteral("title")).toString();
+    const QVariantList before = queue.displayTracks();
+    const QString movedTitle = before.at(4).toMap().value(QStringLiteral("title")).toString();
+
+    // Перемещаем элемент 4 сразу после текущего (индекс 3)
+    QVERIFY(queue.moveDisplayIndex(4, 3));
+    const QVariantList after = queue.displayTracks();
+    QCOMPARE(after.at(3).toMap().value(QStringLiteral("title")).toString(), movedTitle);
+    QCOMPARE(queue.displayIndex(), 2);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), curTitle);
+
+    // Перемещаем элемент 0 (до текущего) на индекс 2 (после текущего -> текущий сдвигается на 1)
+    const QString earlyTitle = after.at(0).toMap().value(QStringLiteral("title")).toString();
+    QVERIFY(queue.moveDisplayIndex(0, 2));
+    QCOMPARE(queue.displayIndex(), 1);
+    QCOMPARE(queue.displayTracks().at(2).toMap().value(QStringLiteral("title")).toString(), earlyTitle);
+    QCOMPARE(queue.currentItem().value(QStringLiteral("title")).toString(), curTitle);
 }
 
 QTEST_MAIN(TestQueue)

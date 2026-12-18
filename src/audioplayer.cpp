@@ -759,7 +759,17 @@ QString AudioPlayer::currentFormatInfo() const
 
 void AudioPlayer::moveQueueTrack(int from, int to)
 {
-    m_playbackQueue.moveTrack(from, to);
+    m_playbackQueue.moveDisplayIndex(from, to);
+}
+
+void AudioPlayer::moveQueueTrackNext(int index)
+{
+    const int cur = m_playbackQueue.displayIndex();
+    if (cur < 0 || index == cur || index == cur + 1) {
+        return;
+    }
+    const int target = (index < cur) ? cur : (cur + 1);
+    m_playbackQueue.moveDisplayIndex(index, target);
 }
 
 QString AudioPlayer::artist() const

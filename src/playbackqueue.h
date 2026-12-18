@@ -88,6 +88,9 @@ public:
     // Безопасное удаление трека по отображаемому индексу
     bool removeDisplayIndex(int index);
 
+    // Перемещение трека по отображаемому индексу (учитывает режим Shuffle)
+    bool moveDisplayIndex(int from, int to);
+
     // Список перемешанных индексов (для отладки и тестов)
     QList<int> shuffledIndices() const;
 

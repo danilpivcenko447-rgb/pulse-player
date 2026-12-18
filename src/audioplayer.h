@@ -291,6 +291,7 @@ public slots:
     void playQueueIndex(int index);
     void removeQueueIndex(int index);
     Q_INVOKABLE void moveQueueTrack(int from, int to);
+    Q_INVOKABLE void moveQueueTrackNext(int index);
     Q_INVOKABLE void clearQueue();
     void playNext();
     void playPrevious();

@@ -595,6 +595,33 @@ bool PlaybackQueue::removeDisplayIndex(int index)
     return removeTrack(originalIndex);
 }
 
+bool PlaybackQueue::moveDisplayIndex(int from, int to)
+{
+    if (!m_shuffle) {
+        return moveTrack(from, to);
+    }
+
+    if (from < 0 || from >= m_shuffledIndices.size()
+        || to < 0 || to >= m_shuffledIndices.size()
+        || from == to) {
+        return false;
+    }
+
+    m_shuffledIndices.move(from, to);
+
+    if (m_shufflePos == from) {
+        m_shufflePos = to;
+    } else if (from < m_shufflePos && to >= m_shufflePos) {
+        m_shufflePos--;
+    } else if (from > m_shufflePos && to <= m_shufflePos) {
+        m_shufflePos++;
+    }
+
+    emit queueChanged();
+    emit currentIndexChanged(m_currentIndex);
+    return true;
+}
+
 QList<int> PlaybackQueue::shuffledIndices() const
 {
     return m_shuffledIndices;
