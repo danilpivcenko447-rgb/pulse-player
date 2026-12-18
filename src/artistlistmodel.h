@@ -48,6 +48,7 @@ signals:
 
 private slots:
     void onDatabaseUpdated();
+    void onArtistPhotoChanged(int artistId, const QString &photoCachePath);
 
 private:
     void applyFilter();

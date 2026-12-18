@@ -247,6 +247,7 @@ signals:
     void databaseUpdated();
     void foldersUpdated();
     void trackRatingChanged(int trackId, int rating);
+    void artistPhotoChanged(int artistId, const QString &photoCachePath);
     void playRecorded();
 
 private:

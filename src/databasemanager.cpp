@@ -1460,7 +1460,8 @@ bool DatabaseManager::updateArtistPhoto(int artistId, const QString &photoCacheP
     q.bindValue(QStringLiteral(":id"), artistId);
     const bool ok = q.exec();
     if (ok) {
-        emit databaseUpdated();
+        // Не шлём databaseUpdated(), чтобы не перегружать все 2400+ треков и альбомов при каждом скачанном фото
+        emit artistPhotoChanged(artistId, photoCachePath);
     }
     return ok;
 }

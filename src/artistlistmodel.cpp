@@ -6,6 +6,8 @@ ArtistListModel::ArtistListModel(QObject *parent)
 {
     connect(&DatabaseManager::instance(), &DatabaseManager::databaseUpdated,
             this, &ArtistListModel::onDatabaseUpdated);
+    connect(&DatabaseManager::instance(), &DatabaseManager::artistPhotoChanged,
+            this, &ArtistListModel::onArtistPhotoChanged);
     reload();
 }
 
@@ -102,6 +104,30 @@ void ArtistListModel::reload()
 void ArtistListModel::onDatabaseUpdated()
 {
     reload();
+}
+
+void ArtistListModel::onArtistPhotoChanged(int artistId, const QString &photoCachePath)
+{
+    for (int i = 0; i < m_allArtists.size(); ++i) {
+        if (m_allArtists[i].id == artistId) {
+            m_allArtists[i].photoCachePath = photoCachePath;
+            if (!photoCachePath.isEmpty()) {
+                m_allArtists[i].coverCachePath = photoCachePath;
+            }
+            break;
+        }
+    }
+    for (int i = 0; i < m_filteredArtists.size(); ++i) {
+        if (m_filteredArtists[i].id == artistId) {
+            m_filteredArtists[i].photoCachePath = photoCachePath;
+            if (!photoCachePath.isEmpty()) {
+                m_filteredArtists[i].coverCachePath = photoCachePath;
+            }
+            const QModelIndex idx = index(i);
+            emit dataChanged(idx, idx, { CoverUriRole, HasPhotoRole });
+            break;
+        }
+    }
 }
 
 static QVariantMap artistRecordToVariantMap(const ArtistRecord &artist)
