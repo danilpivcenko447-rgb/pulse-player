@@ -61,7 +61,7 @@ private:
     void searchDeezer(const FetchTask &task, const QString &query);
     void downloadImage(const FetchTask &task, const QUrl &imageUrl);
     void finishCurrentTask(bool success, const QString &photoPath = QString());
-    QString findLocalArtistImage(int artistId) const;
+    QString findLocalArtistImage(int artistId, const QString &artistName) const;
     static QString cleanArtistName(const QString &rawName);
 
     QNetworkAccessManager *m_netManager{nullptr};

@@ -309,6 +309,20 @@ bool DatabaseManager::createTables()
         }
     }
 
+    // Очищаем ошибочно привязанные общие cover.jpg / folder.jpg из плоской папки музыки,
+    // которые попали сразу нескольким разным исполнителям
+    query.exec(QStringLiteral(
+        "UPDATE artists SET photo_cache_path = NULL "
+        "WHERE photo_cache_path IS NOT NULL AND photo_cache_path != '' "
+        "  AND (LOWER(photo_cache_path) LIKE '%/cover.jpg' OR LOWER(photo_cache_path) LIKE '%/folder.jpg' "
+        "       OR LOWER(photo_cache_path) LIKE '%\\cover.jpg' OR LOWER(photo_cache_path) LIKE '%\\folder.jpg') "
+        "  AND photo_cache_path IN ("
+        "      SELECT photo_cache_path FROM artists "
+        "      WHERE photo_cache_path IS NOT NULL AND photo_cache_path != '' "
+        "      GROUP BY photo_cache_path HAVING COUNT(*) > 1"
+        "  );"
+    ));
+
     return true;
 }
 

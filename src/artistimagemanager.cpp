@@ -97,9 +97,10 @@ void ArtistImageManager::fetchPhotoForArtist(int artistId, const QString &name)
     }
 }
 
-QString ArtistImageManager::findLocalArtistImage(int artistId) const
+QString ArtistImageManager::findLocalArtistImage(int artistId, const QString &artistName) const
 {
     // Проверяем папку с треками этого исполнителя на наличие локальных файлов artist.jpg/png и т.д.
+    // ВАЖНО: в общей папке вроде "D:/flac music" со множеством артистов нельзя присваивать общий cover.jpg/folder.jpg всем подряд.
     const QStringList trackPaths = DatabaseManager::instance().getArtistTrackPaths(artistId, 3);
     static const QStringList candidateNames = {
         QStringLiteral("artist.jpg"), QStringLiteral("artist.png"),
@@ -108,22 +109,21 @@ QString ArtistImageManager::findLocalArtistImage(int artistId) const
         QStringLiteral("folder.jpg"), QStringLiteral("cover.jpg")
     };
 
+    const QString cleanTarget = cleanArtistName(artistName).toLower();
+    auto dirMatchesArtist = [&cleanTarget](const QDir &dir) {
+        if (cleanTarget.isEmpty()) return false;
+        const QString dirName = dir.dirName().trimmed().toLower();
+        return dirName == cleanTarget || (cleanTarget.length() >= 3 && dirName.contains(cleanTarget));
+    };
+
     for (const QString &trackPath : trackPaths) {
         const QFileInfo fi(trackPath);
         const QDir trackDir = fi.dir();
 
-        for (const QString &cName : candidateNames) {
-            const QString candidate = trackDir.filePath(cName);
-            if (QFileInfo::exists(candidate) && QFileInfo(candidate).size() > 1024) {
-                // Если имя folder.jpg/cover.jpg, используем только если папка названа именем артиста
-                if (cName == QStringLiteral("folder.jpg") || cName == QStringLiteral("cover.jpg")) {
-                    const QString dirName = trackDir.dirName().toLower();
-                    const ArtistRecord ar = DatabaseManager::instance().getAllArtists().value(0); // эвристика
-                    Q_UNUSED(ar);
-                    if (!dirName.contains(QStringLiteral("album"), Qt::CaseInsensitive)) {
-                        return candidate;
-                    }
-                } else {
+        if (dirMatchesArtist(trackDir)) {
+            for (const QString &cName : candidateNames) {
+                const QString candidate = trackDir.filePath(cName);
+                if (QFileInfo::exists(candidate) && QFileInfo(candidate).size() > 1024) {
                     return candidate;
                 }
             }
@@ -131,7 +131,7 @@ QString ArtistImageManager::findLocalArtistImage(int artistId) const
 
         // Также проверяем родительскую папку (если треки лежат по схеме Artist/Album/Track.mp3)
         QDir parentDir = trackDir;
-        if (parentDir.cdUp()) {
+        if (parentDir.cdUp() && dirMatchesArtist(parentDir)) {
             for (const QString &cName : candidateNames) {
                 const QString candidate = parentDir.filePath(cName);
                 if (QFileInfo::exists(candidate) && QFileInfo(candidate).size() > 1024) {
@@ -172,7 +172,7 @@ void ArtistImageManager::processNextTask()
     emit queueCountChanged();
 
     // 1. Сначала проверяем локальные файлы
-    const QString localImg = findLocalArtistImage(m_currentTask.artistId);
+    const QString localImg = findLocalArtistImage(m_currentTask.artistId, m_currentTask.artistName);
     if (!localImg.isEmpty()) {
         finishCurrentTask(true, localImg);
         return;
