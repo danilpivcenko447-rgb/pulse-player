@@ -224,15 +224,21 @@ Item {
                     width: queueListView.width
                     implicitHeight: 52
                     radius: Theme.radiusMedium
+                    readonly property bool rowHovered: rowHover.hovered || queueItemMouse.containsMouse || moveUpBtn.hovered || moveDownBtn.hovered || removeBtn.hovered
                     color: {
                         const isCurrentPlaying = (modelData.filePath === player.currentFilePath);
                         if (isCurrentPlaying || index === player.queueIndex) {
                             return Theme.alpha(Theme.primary, Theme.isDark ? 0.28 : 0.22);
                         }
-                        return queueItemMouse.containsMouse ? Theme.glassButtonHover : "transparent";
+                        return rowHovered ? Theme.glassButtonHover : "transparent";
                     }
 
                     Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                    // HoverHandler отслеживает наведение на всю строку, не теряя фокус при наведении на дочерние IconButton
+                    HoverHandler {
+                        id: rowHover
+                    }
 
                     MouseArea {
                         id: queueItemMouse
@@ -330,37 +336,38 @@ Item {
                             }
                         }
 
-                        // Кнопки управления порядком (Move Up / Move Down) при наведении
+                        // Кнопки управления порядком (Move Up / Move Down / Remove) при наведении
                         RowLayout {
-                            visible: queueItemMouse.containsMouse
+                            visible: queueItemRect.rowHovered
                             spacing: 2
 
                             // Вверх
                             IconButton {
+                                id: moveUpBtn
                                 enabled: index > 0
                                 implicitWidth: 24
                                 implicitHeight: 24
                                 iconSize: 14
-                                iconName: "arrow_back"
-                                rotation: 90
+                                iconName: "arrow_upward"
                                 tooltipText: qsTr("Переместить выше")
                                 onClicked: player.moveQueueTrack(index, index - 1)
                             }
 
                             // Вниз
                             IconButton {
+                                id: moveDownBtn
                                 enabled: index < player.queueCount - 1
                                 implicitWidth: 24
                                 implicitHeight: 24
                                 iconSize: 14
-                                iconName: "arrow_back"
-                                rotation: -90
+                                iconName: "arrow_downward"
                                 tooltipText: qsTr("Переместить ниже")
                                 onClicked: player.moveQueueTrack(index, index + 1)
                             }
 
                             // Удалить
                             IconButton {
+                                id: removeBtn
                                 implicitWidth: 24
                                 implicitHeight: 24
                                 iconSize: 14
